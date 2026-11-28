@@ -273,6 +273,13 @@
         "::_connect\\(\\)$"
       ],
       "why": "Camera::connect calls the pure virtual Camera::_connect() (lib/furble/Camera.cpp:608), and GCC writes an indirect call there, so without this rule the walk stops at the wrapper and follows none of the vendor connect implementations. The rule names every linked _connect(), which over-approximates the other three indirect sites in the same function (the NimBLEClient virtuals at Camera.cpp:610, 651 and 665) and is the safe direction. The control task spends its life in this path."
+    },
+    {
+      "caller": "Furble::Ethernet::getIP\\(\\)$",
+      "targets": [
+        "EspEthTransport::assignedAddress\\(\\)$"
+      ],
+      "why": "Ethernet::getIP() calls the pure virtual Transport::assignedAddress() (src/FurbleEthernet.cpp:550). EspEthTransport is the only Transport the firmware links (MockEthNetif is host-only), so the rule is exact. It applies on every task that reaches getIP(): main, wifi through wiredNetworkActive(), and webui through networkReady() and /api/status. The demangled caller is \"static std::string Furble::Ethernet::getIP()\", so the pattern is anchored at the end only."
     }
   ],
   "panic": {
