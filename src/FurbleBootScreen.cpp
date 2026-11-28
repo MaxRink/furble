@@ -9,7 +9,7 @@
 
 #include "FurbleBoard.h"
 #include "FurbleBoardCaps.h"
-#if FURBLE_LILYGO_BOARD
+#if FURBLE_HAS_OWN_PANEL
 #include "FurbleDisplay.h"
 #endif
 #include "FurbleBootScreen.h"
@@ -72,6 +72,53 @@ const char *resetReason(void) {
   }
 }
 
+#if FURBLE_PANEL_PAIRED_WINDOW
+// A paired-window panel (the CO5300) drops every draw whose column or width is
+// odd, which is most of a text run, so the splash is drawn into a full-frame
+// canvas in PSRAM and pushed whole: a window at 0,0 spanning the even panel
+// size is always a valid pair. 410x502 at 16 bits is 411,640 bytes, held only
+// from begin() to finish().
+lgfx::LGFX_Sprite g_Canvas;
+
+lgfx::LGFX_Sprite &surface(void) {
+  return g_Canvas;
+}
+
+bool openSurface(void) {
+  g_Canvas.setPsram(true);
+  g_Canvas.setColorDepth(16);
+  return g_Canvas.createSprite(Display::screen().width(), Display::screen().height()) != nullptr;
+}
+
+void present(void) {
+  if (g_Canvas.getBuffer() != nullptr) {
+    g_Canvas.pushSprite(&Display::screen(), 0, 0);
+  }
+}
+
+void closeSurface(void) {
+  g_Canvas.deleteSprite();
+}
+#else
+#if FURBLE_HAS_OWN_PANEL
+lgfx::LGFX_Device &surface(void) {
+  return Display::screen();
+}
+#else
+M5GFX &surface(void) {
+  return M5.Display;
+}
+#endif
+
+bool openSurface(void) {
+  return true;
+}
+
+void present(void) {}
+
+void closeSurface(void) {}
+#endif
+
 }  // namespace
 
 void BootScreen::begin(uint8_t totalStages) {
@@ -85,11 +132,12 @@ void BootScreen::begin(uint8_t totalStages) {
     return;
   }
 
-#if FURBLE_LILYGO_BOARD
-  auto &display = Display::screen();
-#else
-  auto &display = M5.Display;
-#endif
+  if (!openSurface()) {
+    // The panel did not come up, so there is nothing to size a canvas from.
+    s_Enabled = false;
+    return;
+  }
+  auto &display = surface();
   s_Width = display.width();
   s_Height = display.height();
   if ((s_Width <= 0) || (s_Height <= 0)) {
@@ -142,11 +190,7 @@ void BootScreen::begin(uint8_t totalStages) {
 }
 
 void BootScreen::drawProgress(const char *label) {
-#if FURBLE_LILYGO_BOARD
-  auto &display = Display::screen();
-#else
-  auto &display = M5.Display;
-#endif
+  auto &display = surface();
   const auto bg = display.color565(BG_R, BG_G, BG_B);
   const auto bar = display.color565(BAR_R, BAR_G, BAR_B);
 
@@ -169,6 +213,7 @@ void BootScreen::drawProgress(const char *label) {
   display.setTextSize(1);
   display.setTextColor(display.color565(220, 226, 236), bg);
   display.drawString(label, s_Width / 2, s_LabelY);
+  present();
 }
 
 void BootScreen::step(const char *label) {
@@ -205,6 +250,7 @@ void BootScreen::finish(void) {
   }
 #endif
 
+  closeSurface();
   BootTimeline::mark(BootTimeline::BOOT_SPLASH_DONE);
 }
 

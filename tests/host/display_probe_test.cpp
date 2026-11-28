@@ -1,19 +1,23 @@
 // The T-Beam Supreme display: the address probe and the panel geometry.
 //
-// Two things on that path are decisions rather than wiring, and neither can be
-// seen on a device without a panel that fails to answer:
+// Three things on the display path are decisions rather than wiring, and none
+// can be seen on a device without a panel that misbehaves:
 //
 //   1. which address the driver talks to after probing 0x3C and 0x3D, where a
 //      NACK on the first must not be read as an ACK and a NACK on both must
 //      leave the display unready;
-//   2. the multiplex ratio the 128x64 module needs, where M5GFX's class default
-//      is the 128-row value.
+//   2. the init stream the 128x64 module gets, whose multiplex ratio M5GFX's
+//      class default sets for 128 rows;
+//   3. the paired-window rounder the CO5300 needs, where a window starting on
+//      an odd column or spanning an odd width is dropped by M5GFX.
 //
-// Both live in include/FurbleDisplay.h as pure functions so this test can drive
-// them with a bus double whose NACK is a real answer, not an error the code
-// swallows. The geometry half is checked against the constants the simulator
-// builds its window with, so the model and the driver cannot describe different
-// panels.
+// All three live in include/FurbleDisplay.h, and src/FurbleDisplay.cpp and
+// src/FurbleUI.cpp call exactly these: Sh1106Panel::start() runs
+// Detail::probePanel() with Detail::probeAddress() over the lgfx::i2c begin and
+// end calls, Sh1106Panel64 returns Detail::SH1106_128X64_INIT, and the UI's
+// LV_EVENT_INVALIDATE_AREA handler calls Detail::roundToPairs(). The bus double
+// answers the begin and the stop separately, because M5GFX reports a NACK
+// through the stop, and the earlier probe bug read the begin alone.
 
 #include "FurbleDisplay.h"
 
@@ -33,22 +37,34 @@ void check(bool condition, const char *what) {
   }
 }
 
-// A two-address I2C bus with one device, or none. `probe()` is what the driver
-// calls: an address byte followed by a stop, answered only by the device that
-// owns the address. A NACK is a `false` return, which is exactly the signal the
-// M5GFX endTransaction() result carries.
+// A two-address I2C bus with one device, or none. The driver's probe is an
+// address-only begin followed by a stop. M5GFX queues the address on begin and
+// learns the acknowledgement in i2c_wait(), so the begin always succeeds and
+// the stop carries the NACK, which is a `false` return here exactly as it is
+// from the endTransaction() result.
 class FakeBus {
  public:
   FakeBus(std::initializer_list<int> devices) : m_Devices(devices.begin(), devices.end()) {}
 
-  bool probe(uint8_t address) {
+  bool begin(uint8_t address) {
     m_Probes.push_back(address);
+    m_Pending = address;
+    return true;
+  }
+
+  bool end(void) {
     for (const int device : m_Devices) {
-      if (device == address) {
+      if (device == m_Pending) {
         return true;
       }
     }
     return false;
+  }
+
+  // The production probe, over this bus.
+  bool probe(uint8_t address) {
+    return Furble::Display::Detail::probeAddress([this, address]() { return begin(address); },
+                                                 [this]() { return end(); });
   }
 
   const std::vector<uint8_t> &probes(void) const { return m_Probes; }
@@ -59,13 +75,13 @@ class FakeBus {
   // host build catches (display-probe aborted under ASan).
   std::vector<int> m_Devices;
   std::vector<uint8_t> m_Probes;
+  int m_Pending = -1;
 };
 
-// The driver's probe order, written once and used by every case below.
+// The production probe order and decision, over the double.
 uint8_t probeBoth(FakeBus &bus) {
-  const bool ackPrimary = bus.probe(0x3C);
-  const bool ackSecondary = bus.probe(0x3D);
-  return Furble::Display::Detail::choosePanelAddress(ackPrimary, ackSecondary);
+  return Furble::Display::Detail::probePanel(
+      [&bus](uint8_t address) { return bus.probe(address); });
 }
 
 void testPanelAtPrimary(void) {
@@ -73,6 +89,7 @@ void testPanelAtPrimary(void) {
   const uint8_t address = probeBoth(bus);
   check(address == 0x3C, "a panel at 0x3C with nothing at 0x3D is taken at 0x3C");
   check(bus.probes().size() == 2, "both addresses are probed even when the first answers");
+  check(bus.probes()[0] == 0x3C && bus.probes()[1] == 0x3D, "0x3C is probed before 0x3D");
 }
 
 void testPanelAtSecondary(void) {
@@ -89,11 +106,7 @@ void testMagnetometerAtPrimary(void) {
   // The variant where the magnetometer straps to 0x3C and the panel to 0x3D.
   // Both answer; the panel is the one the row can draw through.
   FakeBus bus({0x3C, 0x3D});
-  const bool magnetometer = bus.probe(0x3C);
-  const bool panel = bus.probe(0x3D);
-  check(magnetometer && panel, "the double answers both addresses in this variant");
-  check(Furble::Display::Detail::choosePanelAddress(magnetometer, panel) == 0x3D,
-        "both addresses answering selects the 0x3D panel");
+  check(probeBoth(bus) == 0x3D, "both addresses answering selects the 0x3D panel");
 }
 
 void testNoPanel(void) {
@@ -112,6 +125,54 @@ void testGeometry(void) {
   check(sh1106MuxRatio(128) == 0x7F, "the same expression reproduces the 128-row default");
 }
 
+void testInitStream(void) {
+  using Furble::Display::Detail::SH1106_128X64_INIT;
+  constexpr size_t n = sizeof(SH1106_128X64_INIT);
+  check(SH1106_128X64_INIT[0] == 0xAE, "the init stream starts with the display off");
+  check(n >= 2 && SH1106_128X64_INIT[n - 2] == 0xFF && SH1106_128X64_INIT[n - 1] == 0xFF,
+        "the init stream ends with the 0xFF 0xFF terminator Panel_SH110x reads");
+  check(SH1106_128X64_INIT[n - 3] == 0xAF, "the display is switched on last");
+  int multiplex = -1;
+  for (size_t i = 0; i + 1 < n; ++i) {
+    if (SH1106_128X64_INIT[i] == 0xA8) {  // CMD_SETMULTIPLEX
+      multiplex = SH1106_128X64_INIT[i + 1];
+      break;
+    }
+  }
+  check(multiplex == 0x3F, "the stream the panel is sent programs multiplex 0x3F for 64 rows");
+}
+
+void testRoundToPairs(void) {
+  using Furble::Display::Detail::roundToPairs;
+  // An odd start and an odd span, both of which M5GFX's Panel_AMOLED drops.
+  int32_t x1 = 3, y1 = 7, x2 = 10, y2 = 7;
+  roundToPairs(x1, y1, x2, y2);
+  check(x1 == 2 && y1 == 6 && x2 == 11 && y2 == 7, "an odd area widens to the enclosing pairs");
+  check((x1 % 2) == 0 && ((x2 - x1 + 1) % 2) == 0, "the column start and width are even");
+  check((y1 % 2) == 0 && ((y2 - y1 + 1) % 2) == 0, "the row start and height are even");
+
+  // An area already in pairs is left alone, so a full frame stays a full frame.
+  x1 = 0, y1 = 0, x2 = 409, y2 = 501;
+  roundToPairs(x1, y1, x2, y2);
+  check(x1 == 0 && y1 == 0 && x2 == 409 && y2 == 501,
+        "a full 410x502 frame is already pairs and stays inside the panel");
+
+  // A single pixel becomes a 2x2 block, never an empty or inverted area.
+  x1 = 5, y1 = 5, x2 = 5, y2 = 5;
+  roundToPairs(x1, y1, x2, y2);
+  check(x1 == 4 && x2 == 5 && y1 == 4 && y2 == 5, "a single pixel becomes its 2x2 pair");
+
+  // Every rounded area covers the original and is even in both axes.
+  for (int32_t a = 0; a < 8; ++a) {
+    for (int32_t b = a; b < 12; ++b) {
+      int32_t rx1 = a, ry1 = a, rx2 = b, ry2 = b;
+      roundToPairs(rx1, ry1, rx2, ry2);
+      check(rx1 <= a && rx2 >= b, "the rounded columns cover the dirty ones");
+      check((rx1 % 2) == 0 && ((rx2 - rx1 + 1) % 2) == 0, "every rounded column span is a pair");
+    }
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -120,10 +181,12 @@ int main() {
   testMagnetometerAtPrimary();
   testNoPanel();
   testGeometry();
+  testInitStream();
+  testRoundToPairs();
   if (g_Failures != 0) {
     std::fprintf(stderr, "%d display probe check(s) failed\n", g_Failures);
     return EXIT_FAILURE;
   }
-  std::printf("display-probe PASS: address probe and 128x64 geometry\n");
+  std::printf("display-probe PASS: address probe, 128x64 init stream and paired windows\n");
   return EXIT_SUCCESS;
 }

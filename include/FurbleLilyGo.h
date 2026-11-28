@@ -42,24 +42,34 @@ enum class PanelKind : uint8_t {
   CO5300_QSPI,  // M5GFX lgfx::Panel_CO5300 over QSPI
 };
 
-/** One SPI bus: the pins and the ESP SPI host the port drives it on. */
+/**
+ * The SPI bus an SPI panel hangs from, all -1 on a quad-SPI panel.
+ *
+ * `host` is an ESP-IDF `spi_host_device_t` value, not an index: SPI2_HOST is 1
+ * and SPI3_HOST is 2, the two general purpose hosts of the ESP32-S3 (SPI0 and
+ * SPI1 are the flash and PSRAM buses). A microSD card on the same wires is the
+ * board row's business (`Board::Profile::sd`), not this table's.
+ */
 struct SpiBus {
   int8_t sck;
   int8_t miso;
   int8_t mosi;
-  // ESP-IDF host id, not an index: 2 is SPI2_HOST, which is the only general
-  // purpose host on the ESP32-S3 (SPI0/SPI1 are the flash and PSRAM buses).
   uint8_t host;
   uint32_t frequency;
 };
 
-/** The quad-SPI panel bus: one clock and four data lines, no MISO/MOSI pair. */
+/**
+ * The quad-SPI panel bus: one clock and four data lines, no MISO/MOSI pair,
+ * and the host it is driven on. All pins -1 on an SPI panel.
+ */
 struct QspiBus {
   int8_t sck;
   int8_t io0;
   int8_t io1;
   int8_t io2;
   int8_t io3;
+  uint8_t host;
+  uint32_t frequency;
 };
 
 /**
@@ -71,8 +81,12 @@ struct QspiBus {
  * M5GFX swaps both the size and the offsets for an odd rotation, so the size the
  * UI draws in is drivenWidth()/drivenHeight(). Keeping the native numbers here
  * is what makes the driver's column window checkable: the CO5300's own init
- * programs columns 22 to 431, which is a 410 column panel at offset 22, and a
- * 502 wide fact with that offset would put 92 columns of every frame off it.
+ * programs columns 22 to 431, which is a 410 column panel at offset 22.
+ *
+ * An odd rotation needs a controller that can exchange rows and columns. The
+ * ST7789 can (MADCTL MV); the CO5300 cannot, because its MADCTL has MY, MX and
+ * RGB and no MV bit (CO5300 datasheet V0.01, 7.5.29 MADCTL, p. 172), so that
+ * panel is driven at its native rotation 0.
  */
 struct PanelWiring {
   PanelKind kind;
@@ -103,10 +117,12 @@ struct I2cWiring {
   int8_t sda;
   int8_t scl;
   uint8_t port;
-  uint8_t keyboardAddress;   // 0 when the board has no I2C key matrix
-  int8_t keyboardInterrupt;  // -1 when none
-  uint8_t pmicAddress;       // 0 when the board has no PMIC
-  uint8_t expanderAddress;   // 0 when the board has no IO expander
+  // 0 when the board has no I2C key matrix. The T-Deck schematic routes a
+  // C3_INT net to GPIO46, but the shipped keyboard firmware never drives it,
+  // so the controller is polled and no interrupt pin is a fact here.
+  uint8_t keyboardAddress;
+  uint8_t pmicAddress;      // 0 when the board has no PMIC
+  uint8_t expanderAddress;  // 0 when the board has no IO expander
 };
 
 /**
@@ -138,6 +154,9 @@ struct SpeakerWiring {
   uint8_t port;
 };
 
+/** The most chip selects a board holds high before its shared bus is used. */
+constexpr int IDLE_HIGH_PINS = 3;
+
 /** Everything one LilyGO board's bring-up needs. */
 struct Facts {
   BoardId id;
@@ -159,6 +178,15 @@ struct Facts {
   int8_t peripheralPower;
   /** Battery voltage divider input, -1 when the board has no ADC divider. */
   int8_t batteryAdc;
+  /**
+   * Chip selects driven high when the peripherals power up, -1 for an unused
+   * slot. A shared SPI bus may carry only one selected device, and a part
+   * furble does not drive (a radio, an NFC reader) must not float its select
+   * while the panel or the card is clocked. The vendor sets the same pins in
+   * the same place: T-Deck UnitTest.ino setup(), LilyGoLib
+   * LilyGoUltra::initShareSPIPins().
+   */
+  int8_t idleHigh[IDLE_HIGH_PINS];
 };
 
 /** The fact row for one board. Valid for every BoardId. */
@@ -188,25 +216,49 @@ enum class Nav : uint8_t {
 Nav decodeKey(uint8_t byte);
 
 /**
- * Decode the trackball's four direction switches.
+ * The T-Deck trackball, turned from line toggles into navigation steps.
  *
- * The switches are active-low and read as levels, so a held direction repeats
- * through LVGL's long-press repeat. Up and Down take the same roles as Left and
- * Right because the UI's rows are one-dimensional.
+ * The four direction lines are AN48841B Hall switches (T-Deck schematic UZ1 to
+ * UZ4), not switches to ground: each line toggles as a magnet pole passes and
+ * rests at whatever level the last pole left. A level therefore means nothing,
+ * and reading one as "held" repeats a direction forever after the ball stops.
+ * Motion is the edges. The vendor counts them the same way: T-Deck
+ * UnitTest.ino mouse_read() steps once per level change, and LilyGoLib attaches
+ * one FALLING interrupt per line, which is one step per two edges.
+ *
+ * Left and Up fold into LEFT, Right and Down into RIGHT, because every list in
+ * the UI is one-dimensional. A role steps once per `EDGES_PER_STEP` edges on
+ * its lines, and partial counts are dropped after `IDLE_RESET_SAMPLES` quiet
+ * samples, so one stray edge cannot combine with another minutes later.
  */
-Nav decodeDirection(bool left, bool right, bool up, bool down);
+class TrackballSteps {
+ public:
+  /**
+   * Edges per navigation step. Two is one full magnet period, the vendor's
+   * one-FALLING-edge-per-step rate. A calibration knob, not a datasheet value:
+   * the ball's feel on the bench decides it.
+   */
+  static constexpr uint8_t EDGES_PER_STEP = 2;
+  /** Quiet samples after which a partial count is dropped (about 0.5 s). */
+  static constexpr uint16_t IDLE_RESET_SAMPLES = 100;
 
-/**
- * The same decode with the axis priority selectable.
- *
- * The three-role surface folds up into LEFT and down into RIGHT, so a diagonal
- * that holds, say, left and down matches both roles at once. Testing the
- * horizontal pair first every time would report LEFT for as long as the ball
- * sits in the corner and never report RIGHT, which starves half the diagonal.
- * The sampler flips `horizontalFirst` on alternate samples, so a held diagonal
- * alternates between the two roles and neither is starved.
- */
-Nav decodeDirection(bool left, bool right, bool up, bool down, bool horizontalFirst);
+  /**
+   * Feed one sample of the four line levels. The first sample only primes the
+   * last levels, so power-on resting levels are never motion. Returns LEFT or
+   * RIGHT when a step completes, otherwise NONE.
+   */
+  Nav sample(bool left, bool right, bool up, bool down);
+
+  /** Forget the last levels and any partial count. */
+  void reset(void) { *this = TrackballSteps(); }
+
+ private:
+  uint8_t m_Last = 0;
+  bool m_Primed = false;
+  uint8_t m_Back = 0;
+  uint8_t m_Forward = 0;
+  uint16_t m_Idle = 0;
+};
 
 /**
  * The board's input devices, sampled once per UI cycle.
@@ -214,8 +266,9 @@ Nav decodeDirection(bool left, bool right, bool up, bool down, bool horizontalFi
  * The three roles are the ones the UI already has: LEFT and RIGHT move the
  * focused row, SELECT activates it. On the T-Deck the trackball drives all
  * three and the keyboard's Enter and Backspace drive SELECT and LEFT; on the
- * T-Watch Ultra the side button drives SELECT. A keyboard key is a one-shot
- * event, so it is latched here and consumed by the next sample.
+ * T-Watch Ultra the side button drives SELECT. A keyboard key and a trackball
+ * step are one-shot events, so they are latched here and consumed by the next
+ * read; the click and the side button are real switches and read as levels.
  */
 class Buttons {
  public:
@@ -230,8 +283,8 @@ class Buttons {
   /**
    * True when `role` reads as pressed.
    *
-   * The level devices (the trackball, the side button) answer directly. A key
-   * event is a one-shot: the first call that sees it reports pressed and arms a
+   * The level devices (the trackball click, the side button) answer directly.
+   * A key or trackball event is a one-shot: the first call that sees it reports pressed and arms a
    * release, and the next call for that role reports released. That keeps a
    * press alive until LVGL actually reads the input device, which polls at
    * about 33 ms against this driver's 5 ms sample, so a press cannot be
@@ -270,16 +323,18 @@ class Buttons {
   uint8_t m_Releasing = 0;  // key events whose press was read, release next
   uint8_t m_Held = 0;       // simulator-only held roles
   uint32_t m_Samples = 0;
+  TrackballSteps m_Trackball;
 };
 
 /**
  * Bring the board's power rails and peripheral gates up.
  *
- * The T-Deck only needs its peripheral gate. The T-Watch Ultra needs the
- * AXP2101 rails its panel, SD, speaker and GNSS hang from, and the XL9555
- * output that enables the panel supply, before the panel can answer. Returns
- * false when a device the board needs did not answer; the caller keeps the
- * panel off rather than drawing into a dark screen.
+ * The T-Deck needs its peripheral gate, then its idle chip selects high and a
+ * settle before the panel's first command. The T-Watch Ultra needs the AXP2101
+ * rails its panel, SD, speaker and GNSS hang from, and the XL9555 output that
+ * enables the panel supply, before the panel can answer. Returns false when a
+ * device the board needs did not answer; the caller keeps the panel off rather
+ * than drawing into a dark screen.
  */
 bool powerOn(void);
 

@@ -30,6 +30,7 @@ bool Buttons::begin(void) {
   m_Releasing = 0;
   m_Held = 0;
   m_Samples = 0;
+  m_Trackball.reset();
   return true;
 }
 
@@ -57,10 +58,23 @@ namespace LilyGo {
 namespace {
 
 constexpr uint32_t I2C_FREQ = 400000;
-// Poll the keyboard even when its interrupt line is quiet: 20 samples at the
-// UI's 5 ms active cycle is 100 ms, so a missed edge delays a key by at most a
-// tenth of a second instead of losing it.
-constexpr uint32_t KEYBOARD_POLL_SAMPLES = 20;
+// The keyboard is polled, because nothing tells the host a key is waiting: the
+// schematic's C3_INT net to GPIO46 is never driven by the shipped keyboard
+// firmware (T-Deck examples/Keyboard_ESP32C3/Keyboard_ESP32C3.ino has no
+// output on it), so the line idles at its pull-up. That firmware also keeps a
+// single byte, overwritten by the next key, so a second key inside one poll
+// interval is lost. Four samples of the UI's 5 ms active cycle is 20 ms, inside
+// one LVGL read period, at about 50 one-byte reads a second on a 100 kHz bus.
+constexpr uint32_t KEYBOARD_POLL_SAMPLES = 4;
+// The ST7789V leaves reset within tRT, at most 120 ms (ST7789V datasheet v1.3,
+// 7.4.5 Reset Timing, Table 9, p. 48), and the T-Deck has no reset line: the
+// panel resets with its supply, which GPIO10 switches on. The panel's first
+// command must not arrive inside that window.
+constexpr uint32_t PERIPHERAL_SETTLE_MS = 120;
+// The AXP2101 identity read gets three attempts, as on the T-Beam: one lost
+// transaction must not cost the panel its rails for the whole session.
+constexpr uint8_t PMIC_PROBE_ATTEMPTS = 3;
+constexpr uint32_t PMIC_PROBE_RETRY_MS = 2;
 // The T-Deck keyboard controller runs its bus at 100 kHz: the vendor's
 // Keyboard_T_Deck_Master example calls Wire.begin(SDA, SCL) and its slave
 // firmware calls Wire.begin(0x55, SDA, SCL, 100000UL). A faster clock is a
@@ -73,10 +87,10 @@ void configureInputPin(int8_t pin) {
   }
   const auto gpio = static_cast<gpio_num_t>(pin);
   (void)gpio_set_direction(gpio, GPIO_MODE_INPUT);
-  // The direction switches and the side button are passive switches to ground:
-  // the vendor firmware configures them as INPUT_PULLUP and reads a low pin as
-  // pressed, and the trackball center switch shares the BOOT strapping pin,
-  // which already has the board's external pull-up.
+  // The vendor configures every one of these INPUT_PULLUP. The click and the
+  // side button are switches to ground, the click sharing the BOOT strapping
+  // pin and its external pull-up; the four trackball lines are push-pull Hall
+  // switch outputs, where the pull-up only holds a line whose rail is off.
   (void)gpio_pullup_en(gpio);
 }
 
@@ -166,7 +180,14 @@ bool bringUpUltra(void) {
   // No rail is protected here: this is board bring-up, not a power backend
   // that hands rails to a holder, so the mask that would keep one on is empty.
   HAL::AXP2101 pmic(axp_bus, 0);
-  if (!pmic.probe()) {
+  bool identified = false;
+  for (uint8_t attempt = 0; (attempt < PMIC_PROBE_ATTEMPTS) && !identified; ++attempt) {
+    identified = pmic.probe();
+    if (!identified) {
+      lgfx::delay(PMIC_PROBE_RETRY_MS);
+    }
+  }
+  if (!identified) {
     return false;
   }
 
@@ -193,20 +214,37 @@ bool bringUpUltra(void) {
   return expander.setOutput(EXPANDER_DISPLAY_ENABLE, true);
 }
 
+void driveHigh(int8_t pin) {
+  if (pin < 0) {
+    return;
+  }
+  const auto gpio = static_cast<gpio_num_t>(pin);
+  (void)gpio_set_level(gpio, 1);
+  (void)gpio_set_direction(gpio, GPIO_MODE_OUTPUT);
+}
+
 }  // namespace
 
 bool powerOn(void) {
   const Facts &f = facts();
+  // The supplies first, the gate or the PMIC rails, so a select is never
+  // driven into an unpowered part.
+  bool powered = true;
   if (f.peripheralPower >= 0) {
-    const auto gpio = static_cast<gpio_num_t>(f.peripheralPower);
-    (void)gpio_set_direction(gpio, GPIO_MODE_OUTPUT);
-    (void)gpio_set_level(gpio, 1);
+    driveHigh(f.peripheralPower);
   }
-
   if (f.panel.kind == PanelKind::CO5300_QSPI) {
-    return bringUpUltra();
+    powered = bringUpUltra();
   }
-  return true;
+  // Every other device on a shared SPI bus is deselected before anything is
+  // clocked on it, as the vendor does right after the supply.
+  for (const int8_t pin : f.idleHigh) {
+    driveHigh(pin);
+  }
+  if (f.peripheralPower >= 0) {
+    lgfx::delay(PERIPHERAL_SETTLE_MS);
+  }
+  return powered;
 }
 
 bool Buttons::begin(void) {
@@ -217,13 +255,13 @@ bool Buttons::begin(void) {
   configureInputPin(f.input.trackballDown);
   configureInputPin(f.input.trackballClick);
   configureInputPin(f.input.sideButton);
-  configureInputPin(f.i2c.keyboardInterrupt);
 
   m_Levels = 0;
   m_Pending = 0;
   m_Releasing = 0;
   m_Held = 0;
   m_Samples = 0;
+  m_Trackball.reset();
 
   if (f.i2c.keyboardAddress == 0) {
     return true;
@@ -245,33 +283,25 @@ void Buttons::sample(void) {
   const Facts &f = facts();
   uint8_t levels = 0;
 
-  // Alternate the axis priority so a held diagonal reports both roles instead
-  // of pinning one of them for as long as the ball stays in the corner.
-  const Nav direction = decodeDirection(
-      readPin(f.input.trackballLeft), readPin(f.input.trackballRight), readPin(f.input.trackballUp),
-      readPin(f.input.trackballDown), (m_Samples & 1) == 0);
-  if (direction == Nav::LEFT) {
-    levels |= 0x01;
-  } else if (direction == Nav::RIGHT) {
-    levels |= 0x02;
+  // The trackball reports motion as line toggles, so a completed step is a
+  // one-shot event, exactly like a key, and a ball at rest reports nothing.
+  // ponytail: sampled once per UI cycle, so two toggles of one line inside a
+  // cycle cancel out; a GPIO edge interrupt or PCNT unit is the upgrade if a
+  // fast roll on the bench undercounts.
+  const Nav step =
+      m_Trackball.sample(readPin(f.input.trackballLeft), readPin(f.input.trackballRight),
+                         readPin(f.input.trackballUp), readPin(f.input.trackballDown));
+  if (step != Nav::NONE) {
+    injectNav(step);
   }
   if (readPin(f.input.trackballClick) || readPin(f.input.sideButton)) {
     levels |= 0x04;
   }
 
-  if (f.i2c.keyboardAddress != 0) {
-    // The controller raises its interrupt line when it has a byte, so the bus is
-    // read on that edge and on a slow poll only. Reading every 5 ms sample cost
-    // about 200 transactions a second for a device that reports at most one
-    // byte per press, and it left the interrupt line unused.
-    // readPin() is true for a low pin, and the controller's interrupt is active
-    // low, so a true read here means "a key byte is waiting".
-    const bool hasByte = f.i2c.keyboardInterrupt < 0 || readPin(f.i2c.keyboardInterrupt);
-    const bool poll = (m_Samples % KEYBOARD_POLL_SAMPLES) == 0;
+  if ((f.i2c.keyboardAddress != 0) && ((m_Samples % KEYBOARD_POLL_SAMPLES) == 0)) {
     uint8_t key = 0;
-    if ((hasByte || poll)
-        && lgfx::i2c::transactionRead(f.i2c.port, f.i2c.keyboardAddress, &key, 1, KEYBOARD_I2C_FREQ)
-               .has_value()
+    if (lgfx::i2c::transactionRead(f.i2c.port, f.i2c.keyboardAddress, &key, 1, KEYBOARD_I2C_FREQ)
+            .has_value()
         && (key != 0)) {
       // Queued, never latched for one sample: LVGL reads the input devices every
       // 33 ms and this sampler runs every 5 ms, so a key that lived for a
