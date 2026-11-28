@@ -119,9 +119,9 @@ visible on the same retained record as the update result.
 
 The boot health check itself runs on every boot (`src/FurbleOTABoot.cpp`,
 policy `OTA::BootMonitor` in `include/FurbleOTA.h`): it marks a pending image
-valid after every gate passes and rolls back to the previous slot when a gate
-still fails 30 seconds after boot. It logs its verdict under the `ota_boot`
-tag. It does not yet hand that verdict to the MQTT task, so `slot` reads
+valid once every gate passes after 20 seconds of uptime, and rolls back to the
+previous slot when a gate still fails 60 seconds after boot. It logs its
+verdict under the `ota_boot` tag. It does not yet hand that verdict to the MQTT task, so `slot` reads
 `undefined` and `boot` reads `no_action` until the HTTPS client of plan 115
 attaches the handler and publishes it.
 

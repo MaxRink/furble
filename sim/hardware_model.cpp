@@ -4099,6 +4099,13 @@ extern "C" uint32_t furble_sim_hw_reset_reason(void) {
 // esp_ota_current_ota_is_workable()).
 namespace {
 const esp_partition_t SIM_RUNNING_PARTITION {};
+
+// What esp_ota_current_ota_is_workable() returns when the running slot has no
+// record. The single-factory table has no otadata partition, so read_otadata()
+// fails with ESP_ERR_NOT_FOUND. An unrecorded OTA slot is modelled the same
+// way, a table whose otadata cannot be read; with a readable otadata and no
+// active entry the source returns ESP_FAIL instead.
+constexpr esp_err_t OTA_MARK_WITHOUT_RECORD = ESP_ERR_NOT_FOUND;
 }  // namespace
 
 extern "C" const esp_partition_t *esp_ota_get_running_partition(void) {
@@ -4127,7 +4134,7 @@ extern "C" esp_err_t esp_ota_mark_app_valid_cancel_rollback(void) {
   hardware_state_t &hw = state();
   if (hw.otaBoot == "factory" || hw.otaBoot == "unrecorded") {
     hw.otaMarksRefused++;
-    return ESP_FAIL;
+    return OTA_MARK_WITHOUT_RECORD;
   }
   if (hw.otaRollback) {
     hw.otaRollback = false;
@@ -4142,7 +4149,7 @@ extern "C" esp_err_t esp_ota_mark_app_invalid_rollback(void) {
   hardware_state_t &hw = state();
   if (hw.otaBoot == "factory" || hw.otaBoot == "unrecorded") {
     hw.otaMarksRefused++;
-    return ESP_FAIL;
+    return OTA_MARK_WITHOUT_RECORD;
   }
   if (hw.otaBoot == "pending_no_fallback") {
     hw.otaMarksRefused++;
