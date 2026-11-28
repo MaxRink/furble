@@ -501,8 +501,9 @@ with a calendar RTC chip still seed from it on every boot.
   command uses `OperationRequest {0x01, 0x01}` for capture with autofocus.
 - A full per-camera command queue makes room for a release instead of dropping
   it, because a lost release leaves the camera holding the shutter. It displaces
-  the oldest waiting press or other request, wherever it sits in the queue, and
-  puts the release at the tail. A release already in the queue is kept, since on
+  the oldest waiting GPS update, which the next fix replaces, or failing that
+  the oldest waiting press, wherever it sits in the queue, and puts the release
+  at the tail. A release already in the queue is kept, since on
   most cameras the two release kinds are not interchangeable: a focus release
   does not let go of the shutter, and a shutter release does not end a held half
   press. A press displaced that way fires nothing, and the release behind it is

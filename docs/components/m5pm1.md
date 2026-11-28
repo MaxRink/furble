@@ -89,7 +89,7 @@ The manual states the rule the firmware was written around: after idle sleep the
 first I2C transaction only wakes the chip and fails, and a second incomplete
 address inside 300 ms puts it back to sleep (`M5PM1-UM` page 15 of 33, note 2).
 `m5pm1Access()` runs the access, retries it once on failure, and counts both
-outcomes for the console (`include/FurblePlatform.h:370-386`). Every PMIC call in
+outcomes for the console (`include/FurblePlatform.h:516-539`). Every PMIC call in
 `src/FurblePlatform.cpp` goes through it, which is why a wake from light sleep
 does not lose the access that follows it. Do not call a raw `M5PM1` method.
 
@@ -97,15 +97,15 @@ does not lose the access that follows it. Do not call a raw `M5PM1` method.
 
 The status LED stays lit at display off unless it is cleared. `PWR_CFG` bit 4 is
 the LED enable, so the firmware clears it through `updatePowerConfig()` and
-restores the previous level afterwards (`src/FurblePlatform.cpp:387-410`).
+restores the previous level afterwards (`src/FurblePlatform.cpp:606-639`).
 
 ## Flash and download recovery
 
 - `prepareFlash()` disables the watchdog, verifies the count is zero, unlocks
   long-press download recovery and refuses to proceed when the PMIC rejects
-  either step (`src/FurblePlatform.cpp:202-226`).
+  either step (`src/FurblePlatform.cpp:512-538`).
 - `cancelFlashPreparation()` restores the watchdog and reports failure when the
-  restore cannot be confirmed (`src/FurblePlatform.cpp:232-243`).
+  restore cannot be confirmed (`src/FurblePlatform.cpp:548-555`).
 - The recovery path stays available after a cancel on purpose. Manual rescue of a
   wedged device depends on it.
 - Download mode is `SYS_CMD` command 11, and the manual states that I2C idle
@@ -114,23 +114,24 @@ restores the previous level afterwards (`src/FurblePlatform.cpp:387-410`).
 
 ## Where the code implements it
 
-- `src/FurblePlatform.cpp:208` to `:210`: `begin()`, then single-click reset and
+- `src/FurblePlatform.cpp:434` to `:436`: `begin()`, then single-click reset and
   double-click power off are disabled so a button gesture cannot reset the
   board under the UI.
-- `src/FurblePlatform.cpp:253` to `:370`: download recovery, watchdog readback
+- `src/FurblePlatform.cpp:479` to `:581`: download recovery, watchdog readback
   and the watchdog set path, all through the retrying access helper.
-- `src/FurbleFeedback.cpp:306` to `:312`: wakes the chip before the amplifier
+- `src/FurbleFeedback.cpp:360` to `:365`: wakes the chip before the amplifier
   access that follows an idle sleep.
-- `include/FurblePlatform.h:104` to `:115`: the watchdog feed, the wake helper
-  and the retry contract.
-- `src/FurbleConsole.cpp:2490`: reports the retry count so a bench session can
+- `include/FurblePlatform.h:110` to `:122`: the watchdog feed and the wake
+  helper, and `:516` to `:539` for the retry contract.
+- `src/FurbleConsole.cpp:2628`: reports the retry count so a bench session can
   see the idle-sleep behaviour.
 
 ## Error handling
 
 Every PMIC failure logs at WARN or ERROR with the operation name and returns
-false. `watchdogEnable()` re-arms on a verify failure so a half-configured
-watchdog cannot leave the device unwatched (`src/FurblePlatform.cpp:252-268`).
+false. `prepareFlash()` re-arms the watchdog when the disable does not verify,
+so a half-configured watchdog cannot leave the device unwatched
+(`src/FurblePlatform.cpp:516-527`).
 
 ## Citation gaps
 

@@ -102,7 +102,7 @@ The inventory is the audit artifact and it omits a called API:
 `src/FurbleUI.cpp:123`. It has a coverage row at :73 and an abort case
 (`prefer-exhausted`), so only the inventory table is short. Add the row.
 
-## 6. The heap-trace allocation is unreachable and not listed as a limit (src/FurbleConsole.cpp:2162, 2181)
+## 6. The heap-trace allocation is unreachable and not listed as a limit (src/FurbleConsole.cpp:2158, 2181)
 
 The fifth `heap_caps_malloc` site allocates the trace buffer behind
 `#if defined(CONFIG_HEAP_TRACING_STANDALONE)`. The modelled board turns tracing

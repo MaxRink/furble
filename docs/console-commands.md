@@ -426,7 +426,7 @@ with a calendar RTC chip still seed from it on every boot.
 
 `ntp sync` fails with `NTP needs WiFi, an IP address and an enabled setting`
 when the WiFi station is not up, so a board on Ethernet only cannot sync this way
-(`src/FurbleConsole.cpp:2411-2419`).
+(`src/FurbleConsole.cpp:2549-2555`).
 
 ## provision
 
@@ -440,11 +440,11 @@ On success the command prints `provision: decoded <n> bytes as hex` or
 `base64`, then one line per applied field. The four MQTT fields print
 `provision: mqtt_uri applied` and the like in an MQTT image, which stores them
 as settings 57 to 60, and `provision: mqtt_uri parsed (not applied; backend
-pending #53)` in an image without MQTT, where they count as deferred. On
-failure it prints
+pending #53)` in an image without MQTT, where they count as deferred
+(`src/FurbleConsole.cpp:1110-1119`). On failure it prints
 `error: provision: <code> at offset <n>` for a text or record decode error, or
 `error: provision: <reason>` with the failing wire id for an apply error, and
-returns 1 (`src/FurbleConsole.cpp:1177-1253`). A batch that stops on a refused
+returns 1 (`src/FurbleConsole.cpp:1189-1223`). A batch that stops on a refused
 NVS write also prints
 `provision: <n> field(s) applied, <m> field(s) deferred, 1 field(s) failed`, so
 the counts stay visible and no field is claimed as applied.
@@ -454,7 +454,7 @@ One provisioning line must fit the console line limit. The console runs at most
 buffer with `strlcpy()`. A longer line is refused with
 `error: line longer than 255 bytes, command not run` and is never handed to the
 command, so an oversized blob cannot be clipped into a shorter bundle that
-still applies (`src/FurbleConsole.cpp:3797-3798`). With the 17-character
+still applies (`src/FurbleConsole.cpp:3950-3955`). With the 17-character
 `provision base64:` prefix that leaves about 178 blob bytes per line.
 
 The [web installer](https://maxrink.github.io/furble/) sends this command over
@@ -517,8 +517,9 @@ The record layout, the tag numbers, the size limits and every error code are in
   command uses `OperationRequest {0x01, 0x01}` for capture with autofocus.
 - A full per-camera command queue makes room for a release instead of dropping
   it, because a lost release leaves the camera holding the shutter. It displaces
-  the oldest waiting press or other request, wherever it sits in the queue, and
-  puts the release at the tail. A release already in the queue is kept, since on
+  the oldest waiting GPS update, which the next fix replaces, or failing that
+  the oldest waiting press, wherever it sits in the queue, and puts the release
+  at the tail. A release already in the queue is kept, since on
   most cameras the two release kinds are not interchangeable: a focus release
   does not let go of the shutter, and a shutter release does not end a held half
   press. A press displaced that way fires nothing, and the release behind it is

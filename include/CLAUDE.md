@@ -45,8 +45,10 @@ Public headers for the app layer in src/, one header per module
   the whole session has been replaced.
 - `Control::Target::sendCommand()` bounds every command by the per-target
   queue, one of 8, except a shutter or focus release, which takes the slot of the
-  oldest waiting request rather than being dropped, wherever that request sits,
-  and goes to the tail (`Target::makeRoomForRelease()`). A queued release is
+  oldest waiting GPS update, or failing that the oldest waiting request, rather
+  than being dropped, wherever that request sits, and goes to the tail
+  (`Target::makeRoomForRelease()`). A GPS update only re-sends the stored fix,
+  so it goes before a press. A queued release is
   kept, except in a queue of releases alone, which gives up one that a later
   release of the same kind repeats; eight releases of two kinds always repeat
   one, so a full queue never refuses a release (plans 374 and 546). The press a

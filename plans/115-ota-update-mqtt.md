@@ -298,16 +298,21 @@ Fixed:
 - `check` had no busy gate. A check during a transfer overwrote the version
   and the update-available answer the running update reports, and with a real
   source it would fetch a manifest on the MQTT owner task mid-download. It is
-  now refused `busy` (`src/FurbleOTACommand.cpp:192`), and `ota-mqtt-handler`
+  now refused `busy` (`src/FurbleOTACommand.cpp:194`), and `ota-mqtt-handler`
   asserts the refusal, that no manifest is read and that the running update
   stays available.
 - A bare `check` re-checked `m_LastUrl` by copying it onto itself, a
   self-`memcpy`. `rememberUrl()` skips that copy
-  (`src/FurbleOTACommand.cpp:390`).
-- Both URL checks accepted `https://@/x`, a userinfo with no host. The host is
-  now what follows the last `@` (`src/FurbleOTACommand.cpp:56`,
-  `src/FurbleOTAHTTPS.cpp:51`), and `ota-mqtt-handler` and `ota-https` assert
-  the refusal.
+  (`src/FurbleOTACommand.cpp:391`).
+- Both URL checks accepted `https://@/x`, a userinfo with no host, and
+  `https://:443/x` or `https://user@:443/x`, a port with no host. The host is
+  now what follows the last `@`, and it must be non-empty before any port
+  (`src/FurbleOTACommand.cpp:57`, `src/FurbleOTAHTTPS.cpp:47`).
+  `ota-mqtt-handler` and `ota-https` assert all three refusals.
+- The `check` path assigned `conditions.updateBusy` after the busy return had
+  already handled it. The dead assignment is gone.
+- A `cmd/ota` payload that does not parse, with no handler attached, publishes
+  `ota none refused: transport_unavailable`; `docs/protocols/mqtt.md` says so.
 - Docs. `docs/protocols/mqtt.md` now says a retained `cmd/ota` is rejected by
   the hub's generic retained check before the handler sees it, so
   `retained_command` is unreachable over MQTT, and that `check` is refused

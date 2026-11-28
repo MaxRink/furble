@@ -194,7 +194,7 @@ their state. Neither this plan nor its review record is listed against itself.
 | [173-sim-scheduler-visibility.md](../173-sim-scheduler-visibility.md) | The README ownership table still assigns it issues #283 and #289, and the document records CI and hardware validation as pending. |
 | [18-gps-motion.md](../18-gps-motion.md) | "Phase 2 receiver policy is still open: nothing consumes `isStationary()`." Confirmed by `src/FurbleGPS.cpp:2416`. |
 | [18-review-feedback.md](../18-review-feedback.md) | Stays with plan 18. |
-| [25-multiconnect-ui.md](../25-multiconnect-ui.md) | The plan 10 reconciliation is unfinished: `Control::updateConnStats()` exists at `src/FurbleControl.cpp:174` while the Cameras rows still carry "No live RSSI here" in `src/FurbleUI.cpp`, so the rows never read the cached snapshot. |
+| [25-multiconnect-ui.md](../25-multiconnect-ui.md) | The plan 10 reconciliation is unfinished: `Control::updateConnStats()` exists at `src/FurbleControl.cpp:210` while the Cameras rows still carry "No live RSSI here" in `src/FurbleUI.cpp`, so the rows never read the cached snapshot. |
 | [28-emulator.md](../28-emulator.md) | Carries a `## Remaining work` section; the screenshot command is still open. |
 | [287-mcu-portability-and-bundle-hardware.md](../287-mcu-portability-and-bundle-hardware.md) | Research and hardware survey. No implementation is claimed. |
 | [29-virtual-test-rig.md](../29-virtual-test-rig.md) | "Phase 4, phase 5, and phase 6 are intentionally not implemented here." |

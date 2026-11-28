@@ -252,10 +252,10 @@ The values are 48 on StickC and StickC Plus and 32 everywhere else
 
 The console reads the USB-Serial/JTAG peripheral on boards that make it primary,
 and UART0 on the ESP32 boards behind the USB-UART bridge
-(`src/FurbleConsole.cpp:3685-3706`). The ESP32 path takes an
+(`src/FurbleConsole.cpp:3877-3901`). The ESP32 path takes an
 `ESP_PM_APB_FREQ_MAX` lock for the console's lifetime, which is why no power
 measurement may be taken from a build that contains it
-(`src/FurbleConsole.cpp:3692-3703`).
+(`src/FurbleConsole.cpp:3888-3899`).
 
 ## Board peripherals
 
@@ -317,10 +317,10 @@ output the board lacks is skipped rather than logged as a failure
 
 | Item | Value | Citation |
 | :--- | :--- | :--- |
-| S3 native USB | USB-Serial/JTAG, and the console reads it through its own driver | `src/FurbleConsole.cpp:3684-3690` |
-| ESP32 boards | UART0 behind a USB-UART bridge, read through the same driver the IDF REPL installs | `src/FurbleConsole.cpp:3691-3704` |
-| Console capability | `FURBLE_HAS_USB_SERIAL_JTAG_CONSOLE` | `include/FurbleBoardCaps.h:40,42` |
-| VBUS sense | the Waveshare board has none, so it never infers external power | `include/FurbleBoardCaps.h:54,56` |
+| S3 native USB | USB-Serial/JTAG, and the console reads it through its own driver | `src/FurbleConsole.cpp:3878-3882` |
+| ESP32 boards | UART0 behind a USB-UART bridge, read through the same driver the IDF REPL installs | `src/FurbleConsole.cpp:3883-3886` |
+| Console capability | `FURBLE_HAS_USB_SERIAL_JTAG_CONSOLE` | `include/FurbleBoardCaps.h:56,58` |
+| VBUS sense | the Waveshare board has none, so it never infers external power | `include/FurbleBoardCaps.h:79,81` |
 | Reset on port open | the S3 resets on each host port open, which the flash helper uses as the safe state transition | `CLAUDE.md`, hardware traps |
 
 ## Status LED on the Waveshare board

@@ -297,7 +297,7 @@ entry first called the plan closed on the premise that every remaining idea
 needs a 32.768 kHz part; C2 did not, and the plan's own status lists C3, C5, C8,
 C9 and C10 as open with their gates. Evidence: C1 at line 80 is the retained
 wall clock, and `src/FurbleTimeKeeper.cpp:52` defines `FURBLE_TIME_RETAINED` as
-`RTC_NOINIT_ATTR`, documented at `src/CLAUDE.md:78`. C4's timed wake landed
+`RTC_NOINIT_ATTR`, documented at `src/CLAUDE.md:79`. C4's timed wake landed
 through plan 350. The ideas that do need a 32.768 kHz source stay blocked on
 it, which `plans/00-hardware-experiments.md` records the StickS3 lacks.
 Reopen if: not applicable while it is open. Close it when the open ideas are
