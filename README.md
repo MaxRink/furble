@@ -214,30 +214,30 @@ Initially targeted at the M5StickC, the following controllers are supported:
 * M5Core Basic
 * M5Core2 (8 MB PSRAM enabled)
 * M5Tough (untested)
-* LilyGO T-Beam Supreme (ESP32-S3, bench port, no device run yet)
 
-Two [LilyGO](https://lilygo.cc/) handhelds are also supported, with their own
-image each because M5Unified cannot detect them:
-* LilyGO T-Deck, and the T-Deck Plus which shares its image and adds the GNSS
-* LilyGO T-Watch Ultra (input is the single BOOT button; its touch controller has
-  no driver yet)
+Three [LilyGO](https://lilygo.cc/) boards are also supported, with their own
+image each because M5Unified cannot detect them. None has run on a device yet:
+* LilyGO T-Deck, and the T-Deck Plus which shares its image and adds the GNSS.
+  Its trackball steps the focus and its keyboard's Enter and Backspace select
+  and go back; the microSD slot is on the panel's SPI bus.
+* LilyGO T-Watch Ultra, drawn in portrait at the AMOLED's native 410x502 (input
+  is the single BOOT button; its touch controller has no driver yet). Its
+  microSD slot has an SPI bus of its own.
+* LilyGO T-Beam Supreme (128x64 OLED, BOOT and the PMIC key, microSD on its own
+  SPI bus). Its receiver is detected at runtime, so an L76K and a MAX-M10S unit
+  share the image.
 
-furble defines eight firmware environments, one per board. Six are the release
-images; the two LilyGO environments are new and not in the release matrix yet.
-M5Unified detects the exact M5 board at runtime, so one image covers a board
-family; the two LilyGO images are single-board, with their panel, keyboard and
-trackball wired from `include/FurbleLilyGo.h`. The
-M5Tough is not a build environment. It shares the M5Core2 image through
-M5Unified board detection, but it has not been verified on hardware. See
-furble builds six release firmware images, one per M5 board environment, plus
-the T-Beam Supreme bench environment. M5Unified detects the exact board at
-runtime, so one image covers a board family. The M5Tough is not a build
-environment. It shares the M5Core2 image through M5Unified board detection, but
-it has not been verified on hardware. The T-Beam Supreme is the first non-M5
-board and is not a release image yet: no M5Unified detection exists for it, so
-its image answers with the compile-time row and drives the AXP2101 through
-`lib/hal` and the SH1106 OLED through M5GFX's `Panel_SH110x`. Its receiver is
-detected at runtime, so an L76K and a MAX-M10S unit share the image; see
+furble builds six release firmware images, one per M5 board environment and the
+Waveshare ESP32-S3-ETH hub. M5Unified detects the exact M5 board at runtime, so
+one image covers a board family. The M5Tough is not a build environment. It
+shares the M5Core2 image through M5Unified board detection, but it has not been
+verified on hardware. The three LilyGO images are single-board and are not in
+the release, Pages or web-installer matrices: CI builds `lilygo-tdeck` and
+`lilygo-twatch-ultra` with their `-debug` profiles, and the reproducible build
+workflow builds the `lilygo-tbeam-supreme` bench environment and its `-debug`
+profile. Each answers with its compile-time board row. The T-Deck and T-Watch
+Ultra take their wiring from `include/FurbleLilyGo.h`; the T-Beam Supreme drives
+its AXP2101 through `lib/hal` and its SH1106 through M5GFX's `Panel_SH110x`. See
 [docs/supported-hardware.md](docs/supported-hardware.md) for the board to
 environment matrix and the bench items a device still needs. Hardware that is not supported but is a candidate for a
 port or a purchase is catalogued in

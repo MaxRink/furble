@@ -7,25 +7,21 @@ it matches the shipped behaviour. For a friendly overview see the top level
 
 ## Controllers and build environments
 
-furble defines eight firmware environments. Six are the release matrix, and
-M5Unified detects the exact board at runtime, so one M5 image covers a board
-family. An image that runs on exactly one board pins it at build time instead,
-which skips detection and drops the other boards' probes and display drivers.
-The other two are LilyGO boards, which M5Unified cannot detect at all: their
-row, panel, input devices and rails come from `include/FurbleLilyGo.h` and the
-seams it feeds. **Those two are not in the CI or release matrix yet**: neither
-has been built, so neither has a recorded size or stack budget, and the table
-below describes the code as written rather than a shipped image. Every
-environment except `lilygo-twatch-ultra` has a matching `-debug` variant that
-adds verbose logging and the USB serial console.
-furble builds six release firmware images and one bench image. M5Unified
-detects the exact M5 board at runtime, so one image covers a board family. An
-image that runs on exactly one board pins it at build time instead, which skips
-detection and drops the other boards' probes and display drivers. The LilyGO
-T-Beam Supreme is not an M5 board and is not a release image: its environment
-names the compile-time row and drives the AXP2101 and the SH1106 OLED itself.
-Every environment also has a matching `-debug` variant that adds verbose
-logging and the USB serial console.
+furble defines nine firmware environments, one per board family. Six are the
+release matrix: M5Unified detects the exact M5 board at runtime, so one M5
+image covers a board family, and an image that runs on exactly one board pins
+it at build time instead, which skips detection and drops the other boards'
+probes and display drivers. The other three are LilyGO boards, which M5Unified
+cannot detect at all, so each image answers with its compile-time row and wires
+its panel, input devices and rails itself: the T-Deck and the T-Watch Ultra from
+`include/FurbleLilyGo.h`, the T-Beam Supreme from `src/FurbleDisplay.cpp` and the
+`lib/hal` AXP2101 driver. **None of the three is in the release, Pages or
+web-installer matrix, and none has run on a device.** CI (`main.yml`) builds
+`lilygo-tdeck` and `lilygo-twatch-ultra` with their `-debug` profiles and checks
+both against `tools/size_budget.json` and `tools/stack_budget.json`; the
+reproducible build workflow builds `lilygo-tbeam-supreme` and its `-debug`
+profile against the same budgets. Every environment has a matching `-debug`
+variant that adds verbose logging and the USB serial console.
 
 | Build env | Chip | Flash | MQTT | Boards it runs on | Touch | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -35,9 +31,9 @@ logging and the USB serial console.
 | `m5stack-core` | ESP32 | 4 MB | No | M5Stack Core (Basic/Gray) | No | No Auto off or Low battery. No IR emitter, no RTC, no software power off. |
 | `m5stack-core2` | ESP32 | 16 MB | Yes | M5Stack Core2, M5Tough (untested) | Yes | PSRAM enabled. On-screen shutter buttons, touch calibration, power-button screen lock. The firmware detects the M5Tough and branches for it, but it has not been verified on hardware. The Tough shares the Core2 SD slot, speaker and BM8563; no backup cell is recorded for its RTC. |
 | `waveshare-s3-eth` | ESP32-S3 | 16 MB | Yes | Waveshare ESP32-S3-ETH | No | Display-less wired-Ethernet node pinned to the display-less StampS3, so no M5 probe touches the W5500 pins. Wi-Fi and BLE 5 on the SoC, W5500 for wired Ethernet. No PMIC, battery, RTC part, IMU or IR, and no software power-off path. Hardware verification remains outstanding. |
-| `lilygo-tdeck` | ESP32-S3 | 16 MB | Yes | LilyGO T-Deck and T-Deck Plus | No | A 2.8 inch 320x240 ST7789, an ESP32-C3 keyboard over I2C, a five-switch trackball, a MAX98357A speaker and a microSD slot. No PMIC and no gauge: the battery divider on GPIO4 is not read yet, so no battery level or voltage is shown. No software power-off, no IR, no IMU, no RTC part. GPS pins are the Grove UART the T-Deck Plus puts its MIA-M10Q on. |
-| `lilygo-twatch-ultra` | ESP32-S3 | 16 MB | Yes | LilyGO T-Watch Ultra | No | A 2.06 inch 502x410 CO5300 AMOLED over quad SPI, an AXP2101 whose rails this image brings up, an MIA-M10Q GNSS, a MAX98357A speaker and a microSD slot. **Input is one button**: the CST9217 touch controller has no driver, so the UI can activate the focused row but not move focus. No battery level, voltage or charging state is reported and there is no software power-off, because the AXP2101 power backend is a separate change. The BHI260AP and the DRV2605 have no backend. |
-| `lilygo-tbeam-supreme` | ESP32-S3 | 8 MB | Yes | LilyGO T-Beam Supreme, L76K or MAX-M10S trim | No | Bench port with no device run yet. 8 MB quad PSRAM, 8 MB flash, AXP2101 battery level, voltage and charge direction, 128x64 1-bit SH1106 OLED, GPS on UART RX 9 / TX 8, 32.768 kHz crystal on XTAL_32K. No touch, IR, LED, speaker, vibration motor or SD mount. |
+| `lilygo-tdeck` | ESP32-S3 | 16 MB | Yes | LilyGO T-Deck and T-Deck Plus | No | A 2.8 inch 320x240 ST7789, an ESP32-C3 keyboard over I2C (polled, because its firmware drives no interrupt line), a Hall-sensor trackball whose roll steps the focus, a MAX98357A speaker and a microSD slot on the panel's SPI bus (CS 39). No PMIC and no gauge: the battery divider on GPIO4 is not read yet, so no battery level or voltage is shown. No software power-off, no IR, no IMU, no RTC part. GPS pins are the Grove UART the T-Deck Plus puts its MIA-M10Q on. |
+| `lilygo-twatch-ultra` | ESP32-S3 | 16 MB | Yes | LilyGO T-Watch Ultra | No | A 2.06 inch CO5300 AMOLED over quad SPI, drawn in portrait at its native 410x502 because the controller cannot exchange rows and columns, 8 MB quad PSRAM, an AXP2101 whose rails this image brings up, an MIA-M10Q GNSS, a MAX98357A speaker and a microSD slot on its own SPI bus (SCK 35, MISO 33, MOSI 34, CS 21). **Input is one button**: the CST9217 touch controller has no driver, so the UI can activate the focused row but not move focus. No battery level, voltage or charging state is reported and there is no software power-off, because the AXP2101 power backend is a separate change. The BHI260AP and the DRV2605 have no backend. |
+| `lilygo-tbeam-supreme` | ESP32-S3 | 8 MB | Yes | LilyGO T-Beam Supreme, L76K or MAX-M10S trim | No | Bench port with no device run yet. 8 MB quad PSRAM, 8 MB flash, AXP2101 battery level, voltage and charge direction, 128x64 1-bit SH1106 OLED, GPS on UART RX 9 / TX 8, 32.768 kHz crystal on XTAL_32K, microSD on its own SPI bus (SCK 36, MISO 37, MOSI 35, CS 47). No touch, IR, LED, speaker or vibration motor. |
 
 The LilyGO T-Beam Supreme is the first non-M5 board. M5Unified cannot detect
 it, so the image pins M5GFX at the display-less StampS3 family only to take the
@@ -50,7 +46,8 @@ SCL 18) with its address probed at 0x3C and then 0x3D, and is drawn at its real
 only rail furble switches; ALDO1 (OLED, BME280, magnetometer and their I2C
 pull-ups) is never cut. No enable pin is driven, because GPIO7 is the L76K's
 WAKE_UP while pin 5 of the MAX-M10S is EXTINT, and an image cannot tell the
-trims apart. The microSD slot is on its own SPI bus and is not mounted, the
+trims apart. The microSD slot is on its own SPI bus, which the SD service
+brings up from the row's wiring on SPI2_HOST; the card is on BLDO1. The
 SX1262 radio is left unpowered rather than slept, the QMI8658 IMU has no
 backend, the RTC part is not read because the vendor wiki and the schematic
 disagree on it (PCF85063ATL against PCF8563), and the row keeps the
@@ -157,8 +154,7 @@ for both bands of each enabled constellation. The answer appears as `bands` in
 | Module GPS v2.1 | AT6668 | SMA | Core, Core2 only | M5-Bus module | Planned, not yet in firmware. Needs a Core/Core2 gated port setting before it works. |
 | Atomic GPS Base v2.0 | AT6668 | SMA | None | Atom base | Out of scope. furble targets no Atom board. |
 | Generic M10 UART module | u-blox MAX-M10S or other M10 | Module dependent | All five | Grove Port A, 3.3 V logic | Simulator-tested, hardware-untested. MAX-M10S runs at 9600 baud and MIA-M10Q at 38400, so select `Auto`. |
-| LilyGO T-Beam Supreme M10S | u-blox MAX-M10S | SMA | Not a furble board yet | On board | Receiver supported, board not ported. See plan 318. |
-| LilyGO T-Watch Ultra | u-blox MIA-M10Q | Built in | `lilygo-twatch-ultra` | On board | Ported in plan 387. The GNSS is on the UBX path through the pin seam; the receiver is on ALDO1/BLDO1 rails the image brings up. |
+| LilyGO T-Watch Ultra | u-blox MIA-M10Q | Built in | `lilygo-twatch-ultra` | On board | Ported in plan 387. The GNSS is on the UBX path through the pin seam; the receiver is on BLDO1, which the image brings up, with VRTC as its backup supply. |
 | LilyGO T-LoRa Pager | u-blox MIA-M10Q | Built in | Not a furble board yet | On board | Receiver supported, board not ported. See plan 387. |
 | Generic dual-band UART module | u-blox NEO-F10N or other F10 | Dual-band L1/L5 antenna required | All five | Grove Port A, 3.3 V logic | Simulator-tested, hardware-untested. Both bands of each constellation run together and there is no power save mode. See [ublox-neo-f10n.md](components/ublox-neo-f10n.md). |
 | LilyGO T-Beam Supreme M10S | u-blox MAX-M10S | SMA | T-Beam Supreme image | On board, RX 9 / TX 8 | Simulator-tested, hardware-untested. Detected by the UBX-MON-VER poll; the factory default 38400 baud needs `Auto` or an explicit 38400. GPIO7 is not an enable on this trim and furble drives no enable pin. |
