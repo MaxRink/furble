@@ -108,7 +108,7 @@ wake command.
   relink re-runs is `Ricoh::_connect()`, which rewrites `m_Progress` from 0
   (`lib/furble/Ricoh.cpp:186`), and the companion snapshot
   (`src/FurbleCompanionService.cpp:399`) and the MQTT camera state
-  (`src/FurbleMQTT.cpp:1769`) both send `getConnectProgress()` unconditionally,
+  (`src/FurbleMQTT.cpp:1777`) both send `getConnectProgress()` unconditionally,
   so a status reader sampling across the relink sees the reset. It is acceptable
   because it carries no information the reader does not already have: the link
   really is down for the settle, so the same reader reports the camera

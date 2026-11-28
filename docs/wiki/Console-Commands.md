@@ -253,7 +253,9 @@ setting, its default, and when it applies.
 every setting in it. The blob is a tag, type, length, value record sequence; an
 explicit `hex:` or `base64:` prefix selects the encoding. On success the command
 prints `provision: decoded <n> bytes as base64` and one line per applied field,
-then `provision: <n> field(s) applied, <m> field(s) deferred`. On failure it
+then `provision: <n> field(s) applied, <m> field(s) deferred`. The MQTT fields
+are applied in an MQTT image and deferred in an image without MQTT, and each
+line says which. On failure it
 prints `error: provision: <code> at <n>` and returns 1. Settings are validated
 before the first write, so a rejected batch changes nothing. A refused NVS write
 adds `provision: <n> field(s) applied, <m> field(s) deferred, 1 field(s) failed`
@@ -499,14 +501,14 @@ with a calendar RTC chip still seed from it on every boot.
   command uses `OperationRequest {0x01, 0x01}` for capture with autofocus.
 - A full per-camera command queue makes room for a release instead of dropping
   it, because a lost release leaves the camera holding the shutter. It displaces
-  the oldest waiting command, and only if that command is a press or another
-  request: a release already in the queue is never displaced, since on most
-  cameras the two release kinds are not interchangeable and a focus release does
-  not let go of the shutter. A press displaced that way fires nothing, and the
-  release behind it is harmless. The one command a full queue can still refuse
-  is a release that arrives with another release at the head of the queue, which
-  the queued release already covers; `shutter` and `focus` then report the
-  failure.
+  the oldest waiting press or other request, wherever it sits in the queue, and
+  puts the release at the tail. A release already in the queue is kept, since on
+  most cameras the two release kinds are not interchangeable: a focus release
+  does not let go of the shutter, and a shutter release does not end a held half
+  press. A press displaced that way fires nothing, and the release behind it is
+  harmless. Only a queue that holds nothing but releases gives one up, and then
+  only a release that a later one of the same kind repeats. A full queue
+  therefore never refuses a release.
 
 These enqueue camera commands directly. They bypass the button-mode dispatch and
 the shutter-lock state, so use them to trigger the camera, not to test the

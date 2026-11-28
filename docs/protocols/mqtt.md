@@ -27,7 +27,7 @@ The root is the base topic plus the device string id
 | `furble/<id>/state/interval` | publish | JSON object | `src/FurbleMQTT.cpp:693` |
 | `furble/<id>/state/shutter` | publish | `held` or `idle` | `src/FurbleMQTT.cpp:694,1155,1172` |
 | `furble/<id>/state/error` | publish | one error string | `src/FurbleMQTT.cpp:695` |
-| `furble/<id>/camera/<camera_id>/state` | publish | one camera record | `src/FurbleMQTT.cpp:2076` |
+| `furble/<id>/camera/<camera_id>/state` | publish | one camera record | `src/FurbleMQTT.cpp:2084` |
 | `furble/<id>/cmd/shutter` | subscribe | `press`, `release` or `hold <ms>` | `src/FurbleMQTT.cpp:696` |
 | `furble/<id>/cmd/focus` | subscribe | `press` or `release` | `src/FurbleMQTT.cpp:697` |
 | `furble/<id>/cmd/interval` | subscribe | `start` or `stop` | `src/FurbleMQTT.cpp:698` |
@@ -61,7 +61,7 @@ replay an old shutter command (`src/FurbleMQTT.cpp:1121-1124`).
 
 `furble/<id>/cmd/ota` carries the bare payload form, so a dashboard, a shell
 script and `mosquitto_pub` all use the same bytes. Surrounding ASCII whitespace
-is ignored and keywords are lower case (`src/FurbleOTACommand.cpp:68`).
+is ignored and keywords are lower case (`src/FurbleOTACommand.cpp:76`).
 
 | Payload | Effect |
 | :--- | :--- |
@@ -76,7 +76,15 @@ Every refusal is published as `ota <command> refused: <reason>` on
 reasons are `busy`, `camera_session`, `intervalometer`, `link_down`,
 `battery_low`, `slot_unavailable`, `source_unavailable`, `no_newer_version`,
 `invalid_source`, `retained_command` and `transport_unavailable`
-(`include/FurbleOTAAdmission.h:50`, `src/FurbleOTAAdmission.cpp:120`).
+(`include/FurbleOTAAdmission.h:50`, `src/FurbleOTAAdmission.cpp:120`). A
+`check` while an update runs is refused `busy`, so it cannot overwrite the
+version the transfer reports.
+
+A retained `cmd/ota` never reaches the OTA handler over MQTT: the hub rejects
+every retained `cmd/` message first and publishes `retained MQTT command
+rejected` on `state/error`, with no `state/ota` change. `retained_command` is
+the handler's own guard for a transport that hands it a retained delivery, and
+no MQTT path does.
 
 The preconditions are enforced, not advisory. An update is refused while any
 camera session owns the radio, while the intervalometer runs, while the station
@@ -104,7 +112,7 @@ than any release (`include/FurbleOTAAdmission.h:125`,
 A check reads the release manifest, not the image: it never opens the download.
 An update additionally requires the manifest image to fit the inactive slot.
 The handler reads battery, control, intervalometer and link state through one
-context owned by the MQTT task (`src/FurbleMQTT.cpp:1603`).
+context owned by the MQTT task (`src/FurbleMQTT.cpp:1611`).
 
 `state/ota` is a flat object with stable keys: `state`, `error`, `progress`,
 `bytes`, `total`, `reason`, `detail`, `command`, `result`, `installed`,
@@ -114,20 +122,22 @@ context owned by the MQTT task (`src/FurbleMQTT.cpp:1603`).
 handler, `detail` from the delivery adapter, and `slot`/`boot` from the boot
 health verdict (`include/FurbleOTAStatus.h:92`). The adapter labels a rejected
 digest or an interrupted transfer with `reasonName()`
-(`src/FurbleOTAHTTPS.cpp:62`). A pending or rolled-back image is therefore
+(`src/FurbleOTAHTTPS.cpp:64`). A pending or rolled-back image is therefore
 visible on the same retained record as the update result.
 
 Only a final `done`, `error` or `aborted` record is retained, so a dashboard
 that connects later still sees the result. Live progress is not retained. The
 first `checking` record of a new update is retained once, which replaces the
 previous retained result instead of leaving it on the broker for the whole
-transfer (`src/FurbleOTACommand.cpp:323-329`).
+transfer (`src/FurbleOTACommand.cpp:337-343`).
 
 No HTTPS download is linked in this build. Without an attached transport the
 topic still answers, with `transport_unavailable`, so a dashboard can tell a
-build without OTA from an idle device (`src/FurbleOTAAdmission.cpp:115`). The console
+build without OTA from an idle device. The refusal names the command that
+arrived, for example `ota status refused: transport_unavailable`, and
+`state/ota` carries the same command (`src/FurbleOTAAdmission.cpp:115`). The console
 command `ota status`, built with the hub, prints the same record
-(`src/FurbleConsole.cpp:3640`).
+(`src/FurbleConsole.cpp:3644`).
 
 The 60 s hold limit and the 256-byte topic limit are
 `include/FurbleMQTT.h:93,96`.
@@ -135,48 +145,48 @@ The 60 s hold limit and the 256-byte topic limit are
 ## State payloads
 
 `state/battery` carries `level`, `voltage`, `current` and `charging`
-(`src/FurbleMQTT.cpp:1778-1791`).
+(`src/FurbleMQTT.cpp:1786-1799`).
 
 `state/gps` carries `fix`, `source` (`uart` or `external`), `satellites`,
 `latitude`, `longitude`, `age`, and `altitude` or `accuracy` only when they are
-valid (`src/FurbleMQTT.cpp:1794-1820`).
+valid (`src/FurbleMQTT.cpp:1802-1828`).
 
 `state/cameras` is an array of objects with `name`, `type`, `connected`,
-`progress` and `rssi` (`src/FurbleMQTT.cpp:1740-1749`). The per-camera record adds
+`progress` and `rssi` (`src/FurbleMQTT.cpp:1748-1757`). The per-camera record adds
 `id`, `state` (`connected`, `connecting` or `disconnected`) and `active`
-(`src/FurbleMQTT.cpp:1754-1774`).
+(`src/FurbleMQTT.cpp:1762-1782`).
 
 RSSI is bucketed to a multiple of 5 and clamped to -125 to -5, with -127 as the
 unknown value, so a jittering link does not republish on every sample
 (`src/FurbleMQTT.cpp:217-224`).
 
 An interval payload carries `running`, `remaining`, `total` and the next
-deadline (`src/FurbleMQTT.cpp:1822-1840`).
+deadline (`src/FurbleMQTT.cpp:1830-1848`).
 
 ## Home Assistant discovery
 
 | Item | Value | Citation |
 | :--- | :--- | :--- |
 | Discovery topic, hub | `homeassistant/device/furble_<id>/config` | `src/FurbleMQTT.cpp:702` |
-| Discovery topic, camera | `homeassistant/device/furble_<id>_<camera_id>/config` | `src/FurbleMQTT.cpp:2051-2053,2089` |
-| QoS and retain | QoS 1, retained | `src/FurbleMQTT.cpp:1929` |
+| Discovery topic, camera | `homeassistant/device/furble_<id>_<camera_id>/config` | `src/FurbleMQTT.cpp:2059-2061,2089` |
+| QoS and retain | QoS 1, retained | `src/FurbleMQTT.cpp:1937` |
 | Availability | `online` and `offline` on the status topic, plus the camera state topic for camera entities | `src/FurbleMQTT.cpp:107-142` |
 | Re-publish trigger | `homeassistant/status` with payload `online` | `src/FurbleMQTT.cpp:1131-1136` |
-| Removed camera | the old discovery record is published empty and retained, which deletes it | `src/FurbleMQTT.cpp:2094-2106` |
+| Removed camera | the old discovery record is published empty and retained, which deletes it | `src/FurbleMQTT.cpp:2102-2114` |
 
 Hub components, in record creation order: `shutter` (button, payload
 `hold 200`), `focus` (button, payload `press`), `interval` (switch),
 `battery` (sensor, percent), `cameras` (sensor, count of connected),
 `camera_connected` (binary sensor), `voltage` (sensor, mV, diagnostic) and `gps`
-(device tracker with JSON attributes) (`src/FurbleMQTT.cpp:1966-2038`).
+(device tracker with JSON attributes) (`src/FurbleMQTT.cpp:1974-2046`).
 
 Camera components: `connect` (button, payload is the camera id), `connected`
-(binary sensor) and `rssi` (sensor) (`src/FurbleMQTT.cpp:2056-2088`).
+(binary sensor) and `rssi` (sensor) (`src/FurbleMQTT.cpp:2064-2096`).
 
 The component object is attached to the device object before serialisation
 instead of being serialised and parsed again, because that second tree was the
 largest transient allocation on the discovery path
-(`src/FurbleMQTT.cpp:1917-1928`).
+(`src/FurbleMQTT.cpp:1925-1936`).
 
 ## Memory gates
 
@@ -193,7 +203,7 @@ largest transient allocation on the discovery path
 
 A closed discovery gate logs and skips only the retained discovery records, so
 the broker session and the command path stay alive
-(`src/FurbleMQTT.cpp:1938-1950`).
+(`src/FurbleMQTT.cpp:1946-1958`).
 
 ## Error handling
 

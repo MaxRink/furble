@@ -33,7 +33,7 @@ backoff capped at 120 seconds. Default off, so current behavior is unchanged.
 
 Verified current state:
 
-- `include/FurbleControl.h:72-74`:
+- `include/FurbleControl.h:67-76`:
   `TIMEOUT_DEFAULT_MS = 30 * 1000`, `TIMEOUT_INFINITE_MS = 5 * 1000`,
   `SLEEP_INFINITE_MS = 5 * 1000`.
 - `src/FurbleControl.cpp:97` picks `TIMEOUT_INFINITE_MS` when infinite reconnect
@@ -43,7 +43,7 @@ Verified current state:
   therefore about 10 s and never grows.
 - `src/FurbleControl.cpp:98` takes `m_Mutex` for the whole of `connectAll()`,
   including that `vTaskDelay`.
-- `src/FurbleControl.cpp:222-228` `Control::disconnect()` sets
+- `src/FurbleControl.cpp:174-176` `Control::disconnect()` sets
   `STATE_DISCONNECTING`, calls `ble_gap_conn_cancel()`, then blocks on the same
   `m_Mutex`.
 - `src/FurbleControl.cpp:115-118` clears `failcount` on success.
@@ -82,8 +82,8 @@ item when `RECONNECT` is off, using the same event pattern already used for the
 - Reset the attempt counter to zero on all of:
   - a successful connect (`src/FurbleControl.cpp:115-118`),
   - `Control::connectAll(bool)` being called by the user
-    (`src/FurbleControl.cpp:216-220`),
-  - `Control::disconnect()` (`src/FurbleControl.cpp:1061-1283`).
+    (`src/FurbleControl.cpp:174-174`),
+  - `Control::disconnect()` (`src/FurbleControl.cpp:1072-1294`).
 - The delay must be interruptible. Today the code blocks the control task for
   5 s while holding `m_Mutex`, and `Control::disconnect()` waits on that mutex.
   A 120 s block would freeze the disconnect button for two minutes. Sleep in

@@ -144,7 +144,7 @@ const std::vector<std::string> EXPECTED_COMMANDS = {
     "bulb",    "display", "ir",     "focus",  "scan",         "bt",         "feedback",  "log",
     "debug",   "flash",   "reboot", "wifi",   "ntp",          "rail",
 #if defined(FURBLE_MQTT) && FURBLE_MQTT
-    "ota",
+    "mqtt",    "ota",
 #endif
 };
 
@@ -322,8 +322,8 @@ void testBootTiming(void) {
 
 // `ota status` is built with the MQTT hub, because the handler produces the
 // record and a console-only image has no transport that can start an update.
-// This binary has no FURBLE_MQTT, so the command is absent here; the text it
-// prints is covered by the ota-command suite through OTA::formatStatus.
+// `console_commands_mqtt_test` is the FURBLE_MQTT twin that runs this case; the
+// plain binary has no such command.
 #if defined(FURBLE_MQTT) && FURBLE_MQTT
 void testOTAStatus(void) {
   std::cerr << "test: ota status reports the last update and the rollback state\n";
@@ -2176,8 +2176,8 @@ void testProvision(void) {
   std::cerr << "test: provision decodes and applies a real TLV blob\n";
   ConsoleHost::resetDoubles();
 
-  // brightness is wire id 1, a u8. WiFi credentials are optional fields
-  // applied by the provisioning backend, while companion and MQTT remain deferred.
+  // brightness is wire id 1, a u8. WiFi and companion credentials are optional
+  // fields the provisioning backend applies; MQTT applies only in an MQTT image.
   Furble::ProvisionTLV::ProvisionBundle bundle;
   Furble::ProvisionTLV::SettingValue brightness;
   brightness.wireId = 1;
@@ -2191,7 +2191,13 @@ void testProvision(void) {
   bundle.wifiSsid = text;
   bundle.wifiPsk = passphrase;
   bundle.companionPassword = text;
+#if defined(FURBLE_MQTT) && FURBLE_MQTT
+  // An MQTT image validates the URI before it stores it.
+  bundle.mqttUri =
+      Furble::ProvisionTLV::ByteString {'m', 'q', 't', 't', ':', '/', '/', 'h', 'u', 'b'};
+#else
   bundle.mqttUri = text;
+#endif
   bundle.mqttUsername = text;
   bundle.mqttPassword = text;
   bundle.mqttBaseTopic = text;
@@ -2213,10 +2219,19 @@ void testProvision(void) {
   checkContains(applied.out,
                 "provision: decoded " + std::to_string(encoded.size()) + " bytes as hex",
                 "the blob is reported as hex with its length");
-  // WiFi and companion credentials apply locally; MQTT remains deferred.
+  // WiFi and companion credentials apply locally. MQTT fields apply as
+  // settings 57 to 60 in an MQTT image and are deferred in any other, and the
+  // line each one prints has to say which, because the installer reads it.
   for (const char *field : {"mqtt_uri", "mqtt_username", "mqtt_password", "mqtt_base_topic"}) {
+#if defined(FURBLE_MQTT) && FURBLE_MQTT
+    checkContains(applied.out, std::string("provision: ") + field + " applied\n",
+                  std::string(field) + " is named as applied");
+    check(!contains(applied.out, std::string("provision: ") + field + " parsed (not applied"),
+          std::string(field) + " is not named as deferred in an MQTT image");
+#else
     checkContains(applied.out, std::string("provision: ") + field + " parsed (not applied",
                   std::string(field) + " is named as deferred");
+#endif
   }
   checkContains(applied.out, "provision: wifi_ssid applied", "the WiFi SSID field is applied");
   checkContains(applied.out, "provision: wifi_psk applied", "the WiFi PSK field is applied");
@@ -2224,8 +2239,17 @@ void testProvision(void) {
   check(!contains(applied.out, "furble\n"), "no deferred field value is printed");
   checkContains(applied.out, "provision: setting 1 (brightness) applied",
                 "an applied setting names its key");
+#if defined(FURBLE_MQTT) && FURBLE_MQTT
+  checkContains(applied.out, "8 field(s) applied, 0 field(s) deferred",
+                "the summary counts the MQTT fields as applied");
+  check(Furble::Settings::load<std::string>(Furble::Settings::MQTT_URI) == "mqtt://hub",
+        "the provisioned broker reached the real Settings store");
+  check(Furble::Settings::load<std::string>(Furble::Settings::MQTT_BASE) == "furble",
+        "the provisioned base topic reached the real Settings store");
+#else
   checkContains(applied.out, "4 field(s) applied, 4 field(s) deferred",
                 "the summary counts applied and deferred fields");
+#endif
   check(!contains(applied.out, "companion_password parsed (not applied"),
         "the companion password is no longer deferred");
   check(Furble::Settings::load<uint8_t>(Furble::Settings::BRIGHTNESS) == 99,

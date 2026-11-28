@@ -22,10 +22,11 @@
 // wait in the queue behind it.
 //
 // A release is never the command a full queue discards, and a queued release is
-// never the command it displaces. The second half is the newer rule (plan 546):
-// the head of the queue can be a release, not only a request, and the two
-// release classes are not interchangeable on Lumix, Sony, Canon EOS Smart,
-// Nikon Remote, Ricoh and DJI, where a focus release leaves the shutter held.
+// displaced only by the same kind repeating later in the queue. The second half
+// is the plan 546 rule as corrected by its follow-up: the head of the queue can
+// be a release, not only a request, and the two release classes are not
+// interchangeable on Lumix, Sony, Canon EOS Smart, Nikon Remote, Ricoh and DJI,
+// where a focus release leaves the shutter held and the reverse.
 //
 // Steps:
 //   1. connect, reach ACTIVE, and park the target task after one shutter press,
@@ -40,14 +41,14 @@
 //      received must be the release, not the press,
 //   6. repeat a plain press and release on an empty queue, so the ordinary path
 //      is pinned as unchanged,
-//   7. park again and build the shape the old eviction rule got wrong: a
-//      delivered press, a shutter release behind it at the head of the queue,
-//      and seven presses behind that. A focus release arriving at that full
-//      queue must be refused, and it must leave the queued shutter release
-//      alone. The peer counts accepted shutter writes, so the released camera
-//      is visible even where both release classes write the same frame: seven
-//      presses and the shutter release are 16 writes, seven presses and the
-//      focus release would be 15,
+//   7. park again and build the shape the plan 546 rule got wrong: a delivered
+//      press, a shutter release behind it at the head of the queue, and seven
+//      presses behind that. A focus release arriving at that full queue must be
+//      accepted, because the shutter release does not cover it on Sony and the
+//      other bodies listed above, and it must displace a press, not the queued
+//      shutter release, which keeps its place at the head,
+//   7b. fill the queue with focus releases only: a shutter release must still
+//      be accepted, displacing a focus release that a later one repeats,
 //   8. park once more, queue a teardown, and prove that no command is accepted
 //      once the teardown is queued. That check is deliberately made on a queue
 //      with seven free slots, because a full queue refuses a press on its own
@@ -59,7 +60,9 @@
 //     kShutterFullPress, which is the shutter held),
 //   - the plan 546 shape (the head is received and re-sent without checking
 //     what it is) passes steps 3 and 4 and fails step 7, 15 writes instead of
-//     16,
+//     16, with the head write a press,
+//   - the plan 546 fix (a release at the head refuses the incoming release)
+//     fails step 7 (pdFALSE, 16 writes) and step 7b (pdFALSE, 8 writes),
 //   - disabling the m_DisconnectPending check in Target::sendCommand() fails
 //     step 8, and both of its checks, because the queue there has space.
 
@@ -70,6 +73,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "Camera.h"
 #include "Device.h"
@@ -199,43 +203,75 @@ int main(void) {
   check(control.waitForCameraCommands(5000), "the release drains");
   check(peer.lastShutterValue() == FujifilmVirtualCamera::kShutterRelease, "the camera releases");
 
-  // Step 7: a release must not evict a queued release. Park again and build the
-  // shape the old rule got wrong: a delivered press, the shutter release that
-  // answers it at the head of the queue, and seven presses behind that. A focus
-  // release arriving at that full queue must be refused, and the queued shutter
-  // release must still reach the camera. The write count is what proves the
-  // release survived, because Fujifilm's focus release writes the same frame as
-  // a shutter release: seven presses are 14 writes and the shutter release is 2
-  // more, 16, where seven presses and the focus release would be 15. The last
-  // value then pins where the release went: it kept its place at the head, so
-  // the drain ends on the last press, and a rule that appended it to the tail
-  // would end on a release with the same count.
+  // Step 7: a release must not evict a queued release, and a release of the
+  // other kind must still get in. Park again and build the shape plan 546 got
+  // wrong: a delivered press, the shutter release that answers it at the head of
+  // the queue, and seven presses behind that. A focus release arriving at that
+  // full queue is not covered by the shutter release (on Sony a focus release is
+  // FOCUS_UP and a shutter release SHUTTER_UP), so it must be accepted, displace
+  // the oldest press behind the head, and leave the queued shutter release where
+  // it was. Fujifilm writes a shutter release as two frames (01 00, 00 00), a
+  // press as two (01 00, 02 00) and a focus release as one (00 00): the shutter
+  // release, six presses and the focus release are 15 writes, where the refusal
+  // the plan 546 rule made would be 16. The first two writes pin the release at
+  // the head, because evicting it instead would also be 15 writes.
   Furble::TestSync::armBarrier("target_command_complete", 15000);
   check(control.sendCommand(Control::CMD_SHUTTER_PRESS) == pdTRUE, "press before the second park");
   check(Furble::TestSync::awaitArrival("target_command_complete", 5000),
         "target task parked again after delivering the press");
   const size_t evictionBaseline = peer.shutterAccepted();
+  const size_t journalBaseline = peer.writes().size();
 
   check(control.sendCommand(Control::CMD_SHUTTER_RELEASE) == pdTRUE,
         "the shutter release behind the press is queued");
   check(fillQueue(Control::CMD_SHUTTER_PRESS, 7) == 7, "seven presses fill the queue behind it");
-  check(control.sendCommand(Control::CMD_FOCUS_RELEASE) == pdFALSE,
-        "a focus release is refused rather than evicting the queued shutter release");
+  check(control.sendCommand(Control::CMD_FOCUS_RELEASE) == pdTRUE,
+        "a focus release behind a queued shutter release is accepted, not refused");
 
   Furble::TestSync::release("target_command_complete");
-  check(control.waitForCameraCommands(10000), "the target queue drains after the refusal");
+  check(control.waitForCameraCommands(10000), "the target queue drains after the focus release");
   const size_t evictionWrites = peer.shutterAccepted() - evictionBaseline;
-  check(evictionWrites == 16,
-        "the queued shutter release still reaches the camera: expected 16 accepted shutter "
-        "writes after the press, saw "
+  check(evictionWrites == 15,
+        "a press made room, not a release: expected 15 accepted shutter writes after the "
+        "press, saw "
             + std::to_string(evictionWrites));
-  // The push-back also has to keep the release where it was, at the head, ahead
-  // of the seven presses behind it. The last value the peer took is therefore a
-  // press: a rule that appended the release at the tail instead would end this
-  // drain on a release and pass the count above unchanged, which is the one
-  // property the count cannot see.
-  check(peer.lastShutterValue() == FujifilmVirtualCamera::kShutterFullPress,
-        "the queued shutter release kept its place ahead of the presses behind it");
+  check(peer.lastShutterValue() == FujifilmVirtualCamera::kShutterRelease,
+        "the focus release reaches the camera last, behind the presses");
+  std::vector<std::vector<uint8_t>> shutterWrites;
+  const auto journal = peer.writes();
+  for (size_t i = journalBaseline; i < journal.size(); i++) {
+    if (journal[i].characteristic
+        == FujifilmVirtualCamera::shutterCharacteristicUUID().toString()) {
+      shutterWrites.push_back(journal[i].payload);
+    }
+  }
+  const std::vector<uint8_t> command {0x01, 0x00};
+  const std::vector<uint8_t> release {FujifilmVirtualCamera::kShutterRelease, 0x00};
+  check(
+      (shutterWrites.size() >= 2) && (shutterWrites[0] == command) && (shutterWrites[1] == release),
+      "the queued shutter release kept its place at the head of the queue");
+
+  // Step 7b: a queue of releases only. Eight focus releases fill it; a shutter
+  // release is not covered by any of them, so it must be accepted, and the
+  // command it displaces can only be a focus release that a later one repeats.
+  // Seven focus releases and the shutter release are 9 writes, where a refusal
+  // would be 8.
+  Furble::TestSync::armBarrier("target_command_complete", 15000);
+  check(control.sendCommand(Control::CMD_SHUTTER_PRESS) == pdTRUE, "press before the third park");
+  check(Furble::TestSync::awaitArrival("target_command_complete", 5000),
+        "target task parked a third time after delivering the press");
+  const size_t releasesBaseline = peer.shutterAccepted();
+  check(fillQueue(Control::CMD_FOCUS_RELEASE, 8) == 8, "eight focus releases fill the queue");
+  check(control.sendCommand(Control::CMD_SHUTTER_RELEASE) == pdTRUE,
+        "a shutter release is accepted by a queue holding only focus releases");
+  Furble::TestSync::release("target_command_complete");
+  check(control.waitForCameraCommands(10000), "the release-only queue drains");
+  const size_t releasesWrites = peer.shutterAccepted() - releasesBaseline;
+  check(releasesWrites == 9,
+        "one repeated focus release made room: expected 9 accepted shutter writes, saw "
+            + std::to_string(releasesWrites));
+  check(peer.lastShutterValue() == FujifilmVirtualCamera::kShutterRelease,
+        "the camera ends the release-only drain released");
 
   // Step 8: once the teardown is queued no command is accepted. The queue holds
   // exactly one item at that point, the CMD_DISCONNECT the drain left at the

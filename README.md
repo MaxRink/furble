@@ -333,9 +333,10 @@ for the full setting list.
 The hub also accepts `cmd/ota` with `status`, `check`, `check <url>`, `abort`
 or an HTTPS URL, and reports progress and the final result on `state/ota`.
 Updates are refused while a camera session or the intervalometer is active, on
-a down link, below 30 percent battery unless charging, and when the release is
-not newer or does not fit the inactive slot. The payload, the reasons and the
-retained policy are in
+a down link, below 30 percent battery unless a positive VBUS reading shows
+external power, and when the release is not newer or does not fit the inactive
+slot. A `check` during a running update is refused as busy. The payload, the
+reasons and the retained policy are in
 [MQTT and Home Assistant](docs/protocols/mqtt.md#ota-command-and-status). No
 HTTPS download is linked in this build, so the topic reports
 `transport_unavailable` and `ota status` still shows the last attempt and the

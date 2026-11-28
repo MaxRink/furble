@@ -89,10 +89,10 @@ Out of scope:
 - `include/FurbleControl.h:13-22`, `cmd_t`. `CMD_SHUTTER_PRESS`,
   `CMD_SHUTTER_RELEASE`, `CMD_FOCUS_PRESS`, `CMD_FOCUS_RELEASE`, `CMD_CONNECT`
   and `CMD_DISCONNECT` are the commands the console maps onto.
-- `src/FurbleControl.cpp:183-185`, `Control::sendCommand`. It is a single
+- `src/FurbleControl.cpp:174-174`, `Control::sendCommand`. It is a single
   `xQueueSend` with a zero timeout, so it is safe to call from any task. This is
   the entry point for every camera action.
-- `include/FurbleControl.h:124`, `getState()`, and `include/FurbleControl.h:99`,
+- `include/FurbleControl.h:129`, `getState()`, and `include/FurbleControl.h:101`,
   `getTargets()`. These back the `status` and `cameras` commands.
 - `src/FurbleSettings.cpp:11-24`, `m_Setting`. The table already holds a display
   name, an NVS key and a namespace for every setting. `settings list` iterates
@@ -158,7 +158,7 @@ Then `esp_console_register_help_command()` (`esp_console.h:332`), one
 `esp_console_start_repl()`. The REPL runs in its own task, sized by
 `esp_console_repl_config_t.task_stack_size` and `task_priority`. Give it a
 priority below the control task, which runs at 4 (`src/main.cpp:32`), and below
-the per camera target tasks, which run at 3 (`src/FurbleControl.cpp:257`). Use
+the per camera target tasks, which run at 3 (`src/FurbleControl.cpp:268`). Use
 2.
 
 ### Coexistence with log output
@@ -218,12 +218,12 @@ a raw lock. If it has not, a local lock is fine and PR06 can absorb it later.
 Three destinations, three rules.
 
 **Camera actions go through `Control::sendCommand`.** It is one `xQueueSend`
-with a zero timeout (`src/FurbleControl.cpp:183-185`) and the control task
-drains it (`src/FurbleControl.cpp:135-181`). Safe from the REPL task with no
+with a zero timeout (`src/FurbleControl.cpp:174-174`) and the control task
+drains it (`src/FurbleControl.cpp:135-174`). Safe from the REPL task with no
 locking. `shutter press`, `shutter release`, `focus press` and `focus release`
 are direct one line mappings onto `CMD_SHUTTER_PRESS` and friends. Note the
 control task only forwards those commands in `STATE_ACTIVE`
-(`src/FurbleControl.cpp:159-178`), so the console should print the current state
+(`src/FurbleControl.cpp:159-174`), so the console should print the current state
 rather than silently doing nothing when no camera is connected.
 
 **Anything that touches LVGL goes through a request queue drained by the UI

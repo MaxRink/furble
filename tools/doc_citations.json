@@ -53,5 +53,26 @@
       "reason": "LVGL configuration header generated at build time from Kconfig."
     }
   ],
-  "allow": []
+  "allow": [
+    {
+      "doc": "plans/555-review-feedback.md",
+      "citation": "sim/hardware_model.cpp:1861-1864",
+      "reason": "The review body cites the reviewed head f6f589d2, where hwRailBootOn() was dead code; the Resolution section cites the fixed lines on master."
+    },
+    {
+      "doc": "plans/555-review-feedback.md",
+      "citation": "sim/hardware_model.cpp:1010-1011",
+      "reason": "The review body cites STICKS3_EXTRA at the reviewed head f6f589d2; the Resolution section cites the fixed lines on master."
+    },
+    {
+      "doc": "plans/555-review-feedback.md",
+      "citation": "sim/scenarios/e2e/hw-plus2-rtc-wake.txt:7",
+      "reason": "The finding is that this line named verifyPlus2Timer() at the reviewed head f6f589d2; master names verifyBm8563Timer(), as the Resolution section records."
+    },
+    {
+      "doc": "plans/555-review-feedback.md",
+      "citation": "src/FurblePlatform.cpp:104",
+      "reason": "The review body cites verifyBm8563Timer() where it sat at the reviewed head f6f589d2; the Resolution section cites its master line."
+    }
+  ]
 }

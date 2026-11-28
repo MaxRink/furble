@@ -101,7 +101,7 @@ that keeps it open; the detail is in section 5.
 | [111-power-recommendations](111-power-recommendations.md) | 111 - Power optimization recommendations | partly, #454 | deferred, D20 |
 | [111-review-feedback](111-review-feedback.md) | 111 - Review feedback for the idle power fixes | yes, #454 | record, follows 111 |
 | [114-flasher-provisioning](implemented/114-flasher-provisioning.md) | 114b - Web flasher WiFi and settings provisioning | parser landed, #165; transport #537 | archived on master, #537 |
-| [115-ota-update-mqtt](115-ota-update-mqtt.md) | 115b - HTTPS OTA delivery and OTA-over-MQTT | engine landed, #168 | deferred, D25 |
+| [115-ota-update-mqtt](115-ota-update-mqtt.md) | 115b - HTTPS OTA delivery and OTA-over-MQTT | engine landed, #168; host slice, #531 | open: hardware HTTPS client, D25 |
 | [125-esp-optimization-program](125-esp-optimization-program.md) | ESP-IDF optimization program | partly | open: OTA health integration |
 | [126-esp-optimization-audit](126-esp-optimization-audit.md) | 126: ESP-IDF optimization and reproducibility audit | no, audit | closed, D5 |
 | [127-nordic-port-baseline](127-nordic-port-baseline.md) | 127 - Nordic silicon port baseline | ratchet and inventory only | closed, D6 |
@@ -127,7 +127,7 @@ that keeps it open; the detail is in section 5.
 | [317-notouch-regressions](317-notouch-regressions.md) | 317: physical-button layout suite regressions | yes, #420 | open: timer-overflow scenario |
 | [318-next-board-battery-gps](318-next-board-battery-gps.md) | 318 - Next board: battery life and GPS | no, decision | open: T-Beam port in flight off master |
 | [319-meshtastic-dual-boot](319-meshtastic-dual-boot.md) | 319 - furble and Meshtastic on one node (dual boot) | no, design only | deferred, D21 |
-| [320-rtc-use](320-rtc-use.md) | 320 - Making better use of the ESP32 RTC domain | C1 and C4 landed | closed, D8 |
+| [320-rtc-use](320-rtc-use.md) | 320 - Making better use of the ESP32 RTC domain | C1, C2 (#533) and C4 landed | open: C3, C5, C8 to C10, D8 |
 | [327-control-gps-race](327-control-gps-race.md) | 327 - Control target-set locking for the GPS fan-out | yes, #487 | open: target-side GPS handoff read |
 | [328-reference-docs-audit](implemented/328-reference-docs-audit.md) | 328 - Reference documentation audit: settings and console | yes, #477 `dc5be70f` | archived, 7 |
 | [332-imu-motion-scale-audit](implemented/332-imu-motion-scale-audit.md) | 332 - IMU motion wake scale audit | yes, #504 `0c585de9` | archived, 7 |
@@ -290,14 +290,18 @@ master. The portability seam continues in plans 127 and 322.
 Reopen if: a requirement appears that the ESP32-S3 cannot meet at all, rather
 than one that a different board meets better.
 
-**D8. 320-rtc-use.md. Closed.**
-Decision: its rank 1 idea is implemented and its rank 4 idea landed with plan
-350; the rest need a part this fork does not have. Evidence: C1 at line 80 is the
-retained wall clock, and `src/FurbleTimeKeeper.cpp:52` defines
-`FURBLE_TIME_RETAINED` as `RTC_NOINIT_ATTR`, documented at `src/CLAUDE.md:76`.
-C4's timed wake landed through plan 350. The remaining ideas need a 32.768 kHz
-source, which `plans/00-hardware-experiments.md` records the StickS3 lacks.
-Reopen if: a board with a 32.768 kHz crystal is owned.
+**D8. 320-rtc-use.md. Open.**
+Decision, revised after #533: its rank 1 idea is implemented, its rank 4 idea
+landed with plan 350, and C2, the timed-wake clock restore, landed in #533. This
+entry first called the plan closed on the premise that every remaining idea
+needs a 32.768 kHz part; C2 did not, and the plan's own status lists C3, C5, C8,
+C9 and C10 as open with their gates. Evidence: C1 at line 80 is the retained
+wall clock, and `src/FurbleTimeKeeper.cpp:52` defines `FURBLE_TIME_RETAINED` as
+`RTC_NOINIT_ATTR`, documented at `src/CLAUDE.md:78`. C4's timed wake landed
+through plan 350. The ideas that do need a 32.768 kHz source stay blocked on
+it, which `plans/00-hardware-experiments.md` records the StickS3 lacks.
+Reopen if: not applicable while it is open. Close it when the open ideas are
+done or each is rejected with its reason.
 
 **D9. 381-display-touch-datasheet-promotions.md. Closed.**
 Decision: it is a record of what was re-read on 2026-11-26 and which items stayed
@@ -457,12 +461,17 @@ moved the plan to `implemented/114-flasher-provisioning.md`. The parser from
 #165 is still recorded in `implemented/114-provision-parser.md`.
 Reopen if: never. A new provisioning surface is a new plan.
 
-**D25. 115-ota-update-mqtt.md. Deferred.**
-Decision: the engine shipped, the delivery paths did not. Evidence: the status
-line says design only, `implemented/115-ota-engine.md` records #168, and the
-contract it would use is archived as plans 130, 131 and 132.
-Reopen if: a signed update path is wanted. Smallest slice: the HTTPS transport
-against the existing engine, with one board and one image.
+**D25. 115-ota-update-mqtt.md. Open.**
+Decision, revised after #531: the engine shipped in #168 and the host-testable
+115b slice in #531, which adds the enforced preconditions, the `cmd/ota`
+handler, the `state/ota` record and the HTTPS adapter over an injected client.
+Nothing on the device downloads yet: no firmware path calls
+`MQTT::attachOTAHandler()`, so `cmd/ota` answers `transport_unavailable`.
+Evidence: the plan's implementation status and its follow-up section, which
+record what the real client must meet before it is attached. The contract a
+signed update would use is archived as plans 130, 131 and 132.
+Smallest next slice: the HTTPS client against the existing adapter, with one
+board and one image, meeting the requirements in the plan's follow-up section.
 
 ### 4.5 Design documents that stay by nature
 

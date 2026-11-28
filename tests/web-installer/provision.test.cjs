@@ -363,6 +363,23 @@ test("an empty bundle is not a success for the browser step", () => {
   check(result.ok === false, "no applied field is a failure");
 });
 
+test("an MQTT image's applied MQTT fields are a success", () => {
+  const lines = [
+    "provision: decoded 135 bytes as base64",
+    "provision: wifi_ssid applied",
+    "provision: mqtt_uri applied",
+    "provision: mqtt_username applied",
+    "provision: mqtt_password applied",
+    "provision: mqtt_base_topic applied",
+    "provision: 5 field(s) applied, 0 field(s) deferred",
+  ];
+  const result = provision.parseProvisionResponse(lines, 135);
+  check(result.ok === true, "the step succeeds");
+  check(result.deferred.length === 0, "no MQTT field is reported deferred");
+  check(result.applied.indexOf("mqtt_uri") >= 0, "the broker is named applied");
+  check(result.applied.indexOf("mqtt_base_topic") >= 0, "the base topic is named applied");
+});
+
 test("a deferred field fails the step", () => {
   const lines = [
     "provision: decoded 20 bytes as base64",

@@ -76,7 +76,7 @@ gnss_set=0 dual:  bands=3 signals=0 unset=18 power=0 l5_written=1
 
 So `src/FurbleGPSUbx.cpp:232-236` logs "GPS signals: L1 and L5, both bands of
 each enabled constellation" with nothing queued, `src/FurbleGPSUbx.cpp:702` sets
-`status.l5_written`, and `src/FurbleConsole.cpp:1715` prints `l5_signals:
+`status.l5_written`, and `src/FurbleConsole.cpp:1719` prints `l5_signals:
 written`. Gate `out.bands` on `(request.gnss_set != 0) && !out.gnss_refused` and
 add the negative case to `testDualBand()`.
 
@@ -145,7 +145,7 @@ notes 13 and 28, Tables 15 to 17 page 13, RN-M10 pages 8 and 15.
 ## 7. Nits
 
 - `bands_probed` is set on the timeout path too (`src/FurbleGPSUbx.cpp:166`), so
-  `src/FurbleConsole.cpp:1690` says "asked the receiver" for silence, and
+  `src/FurbleConsole.cpp:1694` says "asked the receiver" for silence, and
   `include/FurbleGPS.h:107-108` claims more than the field records.
 - `sim/scenarios/e2e/gps-ubx-dual-band.txt:33-40` cannot fail: `m10.ram.<key>`
   falls back to the defaults (`sim/ubx_m10.cpp:177-190`) and the f10 preset has

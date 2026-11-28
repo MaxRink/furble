@@ -171,65 +171,76 @@ BaseType_t Control::Target::sendCommand(cmd_t cmd) {
   m_InFlight.fetch_add(1, std::memory_order_acq_rel);
   BaseType_t ret = xQueueSend(m_Queue, &cmd, 0);
   if ((ret != pdTRUE) && isReleaseCommand(cmd)) {
-    // A release must not be the command a full queue discards. The press it
-    // ends has already been delivered, the camera is holding it, and nothing in
-    // the firmware or in a vendor driver lets go on its own (plan 374), so a
-    // dropped release leaves the shutter held until the user presses and
-    // releases again. Free one slot instead, then decide from what occupied it:
-    // only a request there may be displaced.
-    cmd_t head = CMD_ERROR;
-    if (xQueueReceive(m_Queue, &head, 0) != pdTRUE) {
-      // The target task drained the queue between the refused send and this
-      // receive, so the fullness that turned the release away is gone. Take the
-      // slot rather than refusing over a fullness that no longer exists.
-      ret = xQueueSend(m_Queue, &cmd, 0);
-    } else if (isReleaseCommand(head)) {
-      // The head is itself a release, and a queued release is not disposable.
-      // It answers a press the camera has already acted on, and the two classes
-      // are not interchangeable: on Lumix, Sony, Canon EOS Smart, Nikon Remote,
-      // Ricoh and DJI a focus release does not let go of the shutter (plan 374),
-      // so a focus release can never stand in for a shutter release, nor the
-      // reverse for a held half press. Put it back at the front, in the slot the
-      // receive just freed, which is where it was and keeps it ahead of the
-      // requests queued behind it. xQueueSendToFront is the call for that: a
-      // receive followed by an append would move the release behind those
-      // presses, and a receive whose re-send can fail loses one of the two.
-      //
-      // The push-back cannot lose the slot it needs. Every producer of this
-      // queue holds Control::m_Mutex (the contract on sendCommand in
-      // include/FurbleControl.h), so no producer can take the freed slot
-      // between the receive and the send, and the target task only ever removes
-      // items. That is also why the previous shape's second attempt never ran.
-      //
-      // This release is then the one command a full queue turns away, which is
-      // safe only because the release already queued covers the press that is
-      // held. The two producers that track a refused release as still owed
-      // retry it (MQTT at 250 ms, the WebUI at 200 ms); for the rest, the queued
-      // release already does what this one would have done.
-      if (xQueueSendToFront(m_Queue, &head, 0) != pdTRUE) {
-        // Unreachable with the slot free. Keep the count exact if it happens:
-        // the item is gone, so its reservation retires here, the same rule the
-        // CMD_DISCONNECT drain above uses.
-        m_InFlight.fetch_sub(1, std::memory_order_acq_rel);
-      }
-    } else {
-      // A request is disposable: a press it would have fired is lost and the
-      // release behind it answers the camera with an up it ignores, and a GPS
-      // update is replaced by the next fix a second later. Retire its
-      // reservation (the receive proves this side removed the item, the same
-      // rule the CMD_DISCONNECT drain uses) and append the release behind the
-      // requests that remain. The tail is where it has to go: those requests are
-      // presses that assert the button again, so a release put in front of them
-      // would leave the camera held when the drain ends.
-      m_InFlight.fetch_sub(1, std::memory_order_acq_rel);
-      ret = xQueueSend(m_Queue, &cmd, 0);
-    }
+    ret = makeRoomForRelease(cmd);
   }
   if (ret != pdTRUE) {
     m_InFlight.fetch_sub(1, std::memory_order_acq_rel);
     ESP_LOGE(LOG_TAG, "Failed to send command to target.");
   }
   return ret;
+}
+
+BaseType_t Control::Target::makeRoomForRelease(cmd_t cmd) {
+  // A release must not be the command a full queue discards. The press it ends
+  // has already been delivered, the camera is holding it, and nothing in the
+  // firmware or in a vendor driver lets go on its own (plan 374), so a dropped
+  // release leaves the shutter held until the user presses and releases again.
+  //
+  // Take the whole queue out, drop one command and put the rest back in order.
+  // Every producer of this queue holds Control::m_Mutex (the contract on
+  // sendCommand in include/FurbleControl.h), so no producer can take a freed
+  // slot meanwhile, and the target task only ever removes items, so the re-sends
+  // cannot fail. A receive proves this side removed the item, so exactly one
+  // reservation retires per command dropped, the rule the CMD_DISCONNECT drain
+  // uses.
+  std::array<cmd_t, m_QueueLength> queued {};
+  UBaseType_t count = 0;
+  while ((count < m_QueueLength) && (xQueueReceive(m_Queue, &queued[count], 0) == pdTRUE)) {
+    count++;
+  }
+
+  // The victim is the oldest request. A request is disposable: a press it would
+  // have fired is lost and a release behind it answers the camera with an up it
+  // ignores, and a GPS update is replaced by the next fix a second later.
+  //
+  // A queued release is not disposable, because the two kinds are not
+  // interchangeable: on Lumix, Sony, Canon EOS Smart, Nikon Remote, Ricoh and
+  // DJI a focus release does not let go of the shutter, nor a shutter release of
+  // a held half press (plans 374 and 546). Only when the queue holds nothing but
+  // releases does one go, and then only a release that a later release of the
+  // same kind repeats, so the camera ends the drain in the same state. Eight
+  // releases of two kinds always repeat one.
+  UBaseType_t victim = count;
+  if (count == m_QueueLength) {
+    for (UBaseType_t i = 0; (i < count) && (victim == count); i++) {
+      if (!isReleaseCommand(queued[i])) {
+        victim = i;
+      }
+    }
+    for (UBaseType_t i = 0; (i < count) && (victim == count); i++) {
+      for (UBaseType_t j = i + 1; j < count; j++) {
+        if (queued[j] == queued[i]) {
+          victim = i;
+          break;
+        }
+      }
+    }
+  }
+
+  for (UBaseType_t i = 0; i < count; i++) {
+    if (i == victim) {
+      m_InFlight.fetch_sub(1, std::memory_order_acq_rel);
+    } else if (xQueueSend(m_Queue, &queued[i], 0) != pdTRUE) {
+      // Unreachable with the slots free. Keep the count exact if it happens.
+      m_InFlight.fetch_sub(1, std::memory_order_acq_rel);
+    }
+  }
+  // The release goes to the tail. The requests in front of it may be presses
+  // that assert the button again, so a release put ahead of them would leave
+  // the camera held when the drain ends. With a full queue and no victim the
+  // send is refused, which the selection above makes unreachable; a queue the
+  // target task drained in the meantime has the room without a victim.
+  return xQueueSend(m_Queue, &cmd, 0);
 }
 
 Control::cmd_t Control::Target::getCommand(void) {

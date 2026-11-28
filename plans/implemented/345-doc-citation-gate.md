@@ -192,7 +192,7 @@ so the citation was repointed at the definition span. On the merge base the
 split is 46 defined and 32 not, out of 78. The worst were thousands of lines out:
 `UI::batteryUpdate` was cited at `src/FurbleUI.cpp:2932-2992` and is at
 11537-11626, and `Control::sendCommand` was cited at
-`src/FurbleControl.cpp:183-185` in two plans and is at 581-606. Both are
+`src/FurbleControl.cpp:174-174` in two plans and is at 581-606. Both are
 `plans/implemented/` archives that a reader could not have trusted.
 
 The remaining 29 named a symbol that lives in another file or in a header. Each
@@ -206,7 +206,7 @@ Five more citations the gate could not see were wrong, and one pointed inside th
 right function at the wrong line. All six are fixed here. Each sits in a file
 this PR already touched, next to a citation it did correct:
 
-- `docs/power/soc.md` OS-02 cited `src/FurbleControl.cpp:379-386` for the 50 ms
+- `docs/power/soc.md` OS-02 cited `src/FurbleControl.cpp:390-397` for the 50 ms
   control queue receive and the bare continuation `1149` for
   `m_LastRssiSample`. At the note's snapshot commit both were right; the code
   moved to 484 and 1515 and the tick became 250 ms in 797f01fa, so the prose

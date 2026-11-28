@@ -776,8 +776,17 @@ int main(void) {
           != std::string::npos,
       "cmd/ota without a transport did not report transport_unavailable");
   require(latestPublishedTopic(root_topic + "/state/error").payload
-              == "ota transport not linked in this build",
-          "cmd/ota without a transport did not publish the reason");
+              == "ota update refused: transport_unavailable",
+          "cmd/ota without a transport did not publish the documented refusal");
+  // The refusal names the command that arrived, not a hardcoded update.
+  host_mqtt::deliver(ota_topic, "status");
+  ownerStep(mqtt);
+  require(latestPublishedTopic(root_topic + "/state/error").payload
+              == "ota status refused: transport_unavailable",
+          "cmd/ota status without a transport was reported as another command");
+  require(latestPublishedTopic(ota_status_topic).payload.find("\"command\":\"status\"")
+              != std::string::npos,
+          "state/ota without a transport did not name the status command");
 
   // Restore the shared doubles for the shutter and interval checks below.
   Furble::Platform::setBatteryCaps(Furble::Platform::battery_caps_t {});

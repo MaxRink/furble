@@ -120,7 +120,7 @@ Runtime side:
 - Add `Power::LockType::NoLightSleep` acquire and release around the connected
   state. Acquire when `Control` enters `STATE_ACTIVE`
   (`src/FurbleControl.cpp:115-118`) and release in `Control::disconnect()`
-  (`src/FurbleControl.cpp:222-244`) and when the state leaves `STATE_ACTIVE`.
+  (`src/FurbleControl.cpp:174-255`) and when the state leaves `STATE_ACTIVE`.
 - When `SLEEP_CONN` is true, skip the acquire. When it is false, hold the lock.
   That is the whole feature.
 - Read the setting once per connect, not per loop iteration.
