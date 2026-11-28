@@ -6,7 +6,6 @@
 #include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <esp_ota_ops.h>
-#include <esp_system.h>
 #include <esp_timer.h>
 
 #include <NimBLEDevice.h>
@@ -17,7 +16,6 @@
 #include "FurbleOTA.h"
 #include "FurblePlatform.h"
 #include "FurbleTypes.h"
-#include "FurbleWatchdog.h"
 
 #if defined(ESP_PLATFORM)
 #include <sdkconfig.h>
@@ -36,10 +34,11 @@ namespace {
 
 constexpr const char *LOG_TAG = "ota_boot";
 
-// A rollback must be decided before the StickS3 PMIC watchdog could reset a
-// wedged boot, or the reset would land as an unsafe reason with no log.
-static_assert(OTA::validationWindowFitsWatchdog(Watchdog::PM1_TIMEOUT_MS),
-              "the M5PM1 watchdog must outlive the OTA validation window");
+// The 60 s window outlives the 45 s StickS3 PM1 watchdog on purpose. The
+// watchdog is fed by Platform::update() in the same loop pass that calls
+// service(), so it never fires on a boot that can still pass the check, and a
+// wedged loop it does reset is a reset of a pending image, which the
+// bootloader rolls back (bootloader_utility.c, PENDING_VERIFY to ABORTED).
 
 // Main task only: app_main arms it and the UI or headless loop polls it.
 OTA::BootMonitor s_Monitor;
@@ -71,7 +70,12 @@ OTA::SlotRead readRunningSlot(uint32_t &state) {
 void act(const OTA::BootDecision &decision) {
   switch (decision.action) {
     case OTA::BootAction::NoAction:
-      ESP_LOGI(LOG_TAG, "running image is not pending verification");
+      if (decision.failure == OTA::BootFailure::NotPending) {
+        ESP_LOGI(LOG_TAG, "running image is not pending verification");
+      } else {
+        ESP_LOGW(LOG_TAG, "rollback state unusable (%s), leaving otadata untouched",
+                 OTA::bootFailureName(decision.failure));
+      }
       return;
     case OTA::BootAction::WaitForHealth:
       return;
@@ -93,8 +97,11 @@ void act(const OTA::BootDecision &decision) {
                OTA::bootFailureName(decision.failure));
       const esp_err_t err = esp_ota_mark_app_invalid_rollback();
       if (err != ESP_OK) {
-        ESP_LOGE(LOG_TAG, "rollback refused: %s (0x%x), keeping this image", esp_err_to_name(err),
-                 static_cast<unsigned>(err));
+        // The image stays PENDING_VERIFY. The next reset marks it ABORTED and
+        // the bootloader falls back to the other slot if it holds an image.
+        ESP_LOGE(LOG_TAG,
+                 "rollback refused: %s (0x%x), image stays pending until the next reset aborts it",
+                 esp_err_to_name(err), static_cast<unsigned>(err));
         return;
       }
       // esp_ota_mark_app_invalid_rollback() selects the previous slot without
@@ -122,7 +129,6 @@ void arm(void) {
   s_Probes.platformReady = true;
   // The governor's RED floor keeps room for one camera connect (plan 314).
   s_Probes.heapFloor = MemoryPressure::ENTER[MemoryPressure::RED].freeBytes;
-  s_Probes.resetReason = OTA::resetReasonFromIdf(static_cast<int>(esp_reset_reason()));
   s_ControlBeat = Control::getInstance().heartbeat();
 }
 

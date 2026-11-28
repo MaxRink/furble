@@ -343,12 +343,14 @@ boot rollback verdict.
 
 Every dual-OTA image checks its own health at boot. An image the bootloader
 started as pending verification is marked valid once NVS, the platform, BLE,
-the control task, 100 UI or headless loop passes, the internal heap floor and a
-power-on, software or deep-sleep reset have all been seen inside 30 seconds. A
-gate still failing at 30 seconds logs its name and returns the device to the
-previous slot. A factory image, an image flashed over USB onto blank OTA data
-and an image already marked valid are never written. The verdict is logged under `ota_boot` and is not yet
-published on `state/ota`; see
+the control task, 100 UI or headless loop passes and the internal heap floor
+all pass after 20 seconds of uptime, so WiFi, MQTT and the boot autoconnect
+have run first. A gate still failing 60 seconds after boot logs its name and
+returns the device to the previous slot, and a pending image that crashes or
+is reset before it is marked valid falls back too. That includes a power-off
+or a restart during the first 20 seconds of a healthy update. A factory image
+and an image already marked valid are never written. The verdict is logged
+under `ota_boot` and is not yet published on `state/ota`; see
 [MQTT and Home Assistant](docs/protocols/mqtt.md#ota-command-and-status).
 
 The same 8 MB and 16 MB profiles include an opt-in authenticated HTTPS WebUI.

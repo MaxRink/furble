@@ -1451,7 +1451,7 @@ The other namespaces are:
   refuses the rollback with `ESP_ERR_OTA_ROLLBACK_FAILED`. The model lives in
   RAM, so an accepted rollback, which restarts through `Platform::restart()`,
   does not survive into the resumed boot. `hw-ota-boot-health-valid.txt`,
-  `hw-ota-boot-health-unsafe-reset.txt` and `hw-ota-boot-health-factory.txt`
+  `hw-ota-boot-health-heap-floor.txt` and `hw-ota-boot-health-factory.txt`
   are the scenarios.
 - `mem.*` is the memory profiler: `mem.profile`, `mem.internal_total`,
   `mem.psram_total`, `mem.flash_kb`, `mem.component.<name>`, `mem.leaks`,
