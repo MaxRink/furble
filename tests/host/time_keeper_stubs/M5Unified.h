@@ -23,6 +23,8 @@ enum class board_t {
 enum pin_name_t {
   port_a_pin1,
   port_a_pin2,
+  // Board::sdChipSelect() asks for it; this stub answers every pin with -1.
+  sd_spi_cs,
 };
 
 struct rtc_date_t {

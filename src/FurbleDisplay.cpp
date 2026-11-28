@@ -14,18 +14,23 @@
  *
  * - `lgfx::Panel_ST7789` over an ordinary SPI bus, for the T-Deck's 2.8 inch
  *   320x240 IPS panel. The same SPI bus carries the MicroSD card and the
- *   optional SX1262, so the bus is shared and every other chip select stays
- *   high while the panel is addressed.
+ *   optional SX1262, whose chip selects LilyGo::powerOn() drives high before
+ *   the panel's first command, so only the selected device answers.
  * - `lgfx::Panel_CO5300` over a quad-SPI bus, for the T-Watch Ultra's 2.06 inch
- *   502x410 AMOLED. M5GFX 0.2.27 hardcodes that geometry
- *   (`Panel_CO5300.hpp` sets memory and panel size to 502x410), so the port only
- *   supplies the wiring and the panel's column offset.
+ *   AMOLED. M5GFX 0.2.27's class says 502x410, but the controller's own init
+ *   programs a 410 column by 502 row window at column 22, and the part has no
+ *   row/column exchange, so the port configures the native 410x502 at offset
+ *   22 and drives it at rotation 0, in portrait.
+ * - `lgfx::Panel_SH110x` over I2C, for the T-Beam Supreme's 128x64 SH1106.
  *
- * Nothing else about the two boards belongs here: brightness, rails and the
- * peripheral gate are in FurbleLilyGo, and the profile row is in FurbleBoard.
+ * Nothing else about the boards belongs here: brightness, rails and the
+ * peripheral gate are in FurbleLilyGo and the platform, and the profile row is
+ * in FurbleBoard.
  */
 
-#if FURBLE_LILYGO_BOARD || FURBLE_PANEL_128X64
+#if FURBLE_HAS_OWN_PANEL
+
+#include <lvgl.h>
 
 #if defined(FURBLE_SIM)
 
@@ -83,8 +88,6 @@ class SimPanel: public lgfx::LGFX_Device {
     cfg.panel_height = TBEAM_PANEL_HEIGHT;
     cfg.memory_width = TBEAM_PANEL_WIDTH;
     cfg.memory_height = TBEAM_PANEL_HEIGHT;
-    cfg.offset_x = 0;
-    cfg.offset_y = 0;
 #else
     const Facts &f = facts();
     auto cfg = m_Panel.config();
@@ -95,9 +98,11 @@ class SimPanel: public lgfx::LGFX_Device {
     cfg.panel_height = drivenHeight(f.panel);
     cfg.memory_width = drivenWidth(f.panel);
     cfg.memory_height = drivenHeight(f.panel);
-    cfg.offset_x = f.panel.offsetX;
-    cfg.offset_y = f.panel.offsetY;
 #endif
+    // The controller's address-window offset has no meaning in a frame buffer
+    // the SDL panel draws from its origin.
+    cfg.offset_x = 0;
+    cfg.offset_y = 0;
     cfg.offset_rotation = 0;
     cfg.bus_shared = false;
     m_Panel.config(cfg);
@@ -187,7 +192,11 @@ class SpiPanel: public lgfx::LGFX_Device {
     panel_cfg.offset_y = f.panel.offsetY;
     panel_cfg.offset_rotation = 0;
     panel_cfg.invert = f.panel.invert;
-    panel_cfg.rgb_order = false;
+    // RGB, not M5GFX's BGR default: Panel_LCD sets MADCTL bit 3 (BGR) when
+    // rgb_order is false, and the vendor clears it (T-Deck
+    // lib/TFT_eSPI/User_Setups/Setup210_LilyGo_T_Deck.h TFT_RGB_ORDER TFT_RGB,
+    // LilyGoLib TDeckDisplayConfig.h MADCTL 0x00/0x60/0xA0/0xC0).
+    panel_cfg.rgb_order = true;
     panel_cfg.bus_shared = true;
     panel_cfg.dlen_16bit = false;
     m_Panel.config(panel_cfg);
@@ -222,8 +231,9 @@ class QspiPanel: public lgfx::LGFX_Device {
     const Facts &f = facts();
 
     auto bus_cfg = m_Bus.config();
-    bus_cfg.spi_host = static_cast<spi_host_device_t>(f.spi.host);
-    bus_cfg.freq_write = f.spi.frequency;
+    // SPI3_HOST, so the card keeps SPI2_HOST for its own bus.
+    bus_cfg.spi_host = static_cast<spi_host_device_t>(f.qspi.host);
+    bus_cfg.freq_write = f.qspi.frequency;
     bus_cfg.freq_read = 16000000;
     // The quad bus takes the four data lines instead of MISO/MOSI; M5GFX
     // switches to quad mode when all four are set (Bus_SPI.cpp).
@@ -248,9 +258,9 @@ class QspiPanel: public lgfx::LGFX_Device {
     panel_cfg.memory_height = f.panel.height;
     // Panel_CO5300's own init programs columns 22 to 431, and
     // Panel_AMOLED::setWindow adds config().offset_x to every window, so the
-    // native geometry is 410x502 at offset 22. At rotation 1 setRotation()
-    // swaps both, giving CASET 0 to 501 and RASET 22 to 431, which is the same
-    // 410 columns the controller was initialised with.
+    // native geometry is 410x502 at offset 22 and a full frame is CASET 22 to
+    // 431, RASET 0 to 501. Every window must also start and span in pairs;
+    // the UI's LVGL rounder keeps it that way (FURBLE_PANEL_PAIRED_WINDOW).
     panel_cfg.offset_x = f.panel.offsetX;
     panel_cfg.offset_y = f.panel.offsetY;
     panel_cfg.offset_rotation = 0;
@@ -270,10 +280,11 @@ class QspiPanel: public lgfx::LGFX_Device {
     const PanelWiring &panel = facts().panel;
     if (panel.rst >= 0) {
       // The panel has a reset line and init_without_reset() does not touch it, so
-      // the port pulses it here: low for the controller's 10 ms reset width, then
-      // the 120 ms settle the driver allows before sleep-out and the first
-      // command. Without this the panel comes up in whatever state the previous
-      // rail cycle left it in.
+      // the port pulses it here. CO5300 datasheet V0.01 6.6, pp. 115-116: the low
+      // pulse tRESW must be at least 10 us (10 ms is generous), and the part
+      // needs 5 ms before a command and 120 ms before Sleep Out after it, so
+      // 120 ms covers both. Without this the panel comes up in whatever state
+      // the previous rail cycle left it in.
       const auto rst = static_cast<gpio_num_t>(panel.rst);
       (void)gpio_set_direction(rst, GPIO_MODE_OUTPUT);
       (void)gpio_set_level(rst, 0);
@@ -284,6 +295,7 @@ class QspiPanel: public lgfx::LGFX_Device {
     if (!lgfx::LGFX_Device::init_without_reset(false)) {
       return false;
     }
+    // Rotation 0, the only one this controller can show the geometry in.
     setRotation(panel.rotation);
     return true;
   }
@@ -292,7 +304,7 @@ class QspiPanel: public lgfx::LGFX_Device {
   lgfx::Panel_CO5300 m_Panel;
 };
 
-#endif  // !FURBLE_LILYGO_TBEAM_SUPREME
+#endif  // !FURBLE_PANEL_128X64
 
 #if FURBLE_PANEL_128X64
 // LilyGO T-Beam Supreme: a 1.3 inch 128x64 SH1106 on the board's own I2C bus 0
@@ -305,13 +317,17 @@ constexpr int8_t TBEAM_SCL = 18;
 constexpr int8_t TBEAM_I2C_PORT = 0;
 constexpr uint32_t TBEAM_I2C_FREQ = 400000;
 constexpr uint8_t TBEAM_ADDRESS_PRIMARY = 0x3C;
-constexpr uint8_t TBEAM_ADDRESS_SECONDARY = 0x3D;
 // The init list leaves contrast at 0x00, and the UI applies the stored
 // brightness only once it exists, so begin() leaves the panel visible.
 constexpr uint8_t TBEAM_BOOT_CONTRAST = 128;
-// The SH1106 has 132 columns of RAM for a 128 pixel window; the module's wiring
-// decides whether that window starts at column 0 or 2 (bench check).
-constexpr uint8_t TBEAM_OFFSET_X = 0;
+// The SH1106 has 132 columns of RAM for a 128 pixel window, and the 128x64
+// module shows columns 2 to 129. Both display drivers the vendor's factory code
+// names for this board use 2: U8g2 u8x8_d_ssd1306_128x64_noname.c
+// u8x8_sh1106_128x64_noname_display_info default_x_offset, and ThingPulse
+// SH1106Wire.h, which sends lower column address 0x02 per page
+// (LilyGo-LoRa-Series examples/Factory/utilities.h DISPLAY_MODEL and
+// DISPLAY_MODEL_SSD_LIB). A bench look confirms it.
+constexpr uint8_t TBEAM_OFFSET_X = 2;
 
 /**
  * The 128x64 module, as a class derived from M5GFX's SH110x driver.
@@ -333,43 +349,9 @@ class Sh1106Panel64: public lgfx::Panel_SH110x {
   }
 
  protected:
+  // The list lives in the header so display-probe pins the bytes this sends.
   const uint8_t *getInitCommands(uint8_t listno) const override {
-    static constexpr uint8_t list0[] = {
-        CMD_DISP_OFF,
-        CMD_SETSTARTLINE,
-        CMD_READMODIFYWRITE_END,
-        CMD_PAGEADDRESSINGMODE,
-        CMD_SETDISPSTARTLINE,
-        0x00,
-        CMD_SETDISPLAYCLOCKDIV,
-        0x50,
-        CMD_SETMULTIPLEX,
-        Detail::sh1106MuxRatio(TBEAM_PANEL_HEIGHT),
-        CMD_SETDISPLAYOFFSET,
-        0x00,
-        CMD_DCDC,
-        0x8B,
-        CMD_SEGREMAP,
-        CMD_COMSCANINC,
-        CMD_SETPRECHARGE,
-        0x20,
-        CMD_SETVCOMDETECT,
-        0x35,
-        CMD_DISPLAYALLON_RESUME,
-        CMD_SETCONTRAST,
-        0x00,
-        CMD_SETCOMPINS,
-        0x12,
-        CMD_DISP_ON,
-        0xFF,
-        0xFF,  // end
-    };
-    switch (listno) {
-      case 0:
-        return list0;
-      default:
-        return nullptr;
-    }
+    return (listno == 0) ? Detail::SH1106_128X64_INIT : nullptr;
   }
 };
 
@@ -403,9 +385,7 @@ class Sh1106Panel: public lgfx::LGFX_Device {
     if (!lgfx::i2c::init(TBEAM_I2C_PORT, TBEAM_SDA, TBEAM_SCL).has_value()) {
       return false;
     }
-    const bool ack_primary = probe(TBEAM_ADDRESS_PRIMARY);
-    const bool ack_secondary = probe(TBEAM_ADDRESS_SECONDARY);
-    const uint8_t address = Detail::choosePanelAddress(ack_primary, ack_secondary);
+    const uint8_t address = Detail::probePanel(probe);
     if (address == 0) {
       return false;
     }
@@ -423,16 +403,16 @@ class Sh1106Panel: public lgfx::LGFX_Device {
   Sh1106Panel64 m_Panel;
 
  private:
-  bool probe(uint8_t address) {
-    const bool started =
-        lgfx::i2c::beginTransaction(TBEAM_I2C_PORT, address, TBEAM_I2C_FREQ, false).has_value();
-    // The stop is where the NACK surfaces, so its result is the probe. It is
-    // sent even when the start failed, to release the bus.
-    const bool acked = lgfx::i2c::endTransaction(TBEAM_I2C_PORT).has_value();
-    return started && acked;
+  static bool probe(uint8_t address) {
+    return Detail::probeAddress(
+        [address]() {
+          return lgfx::i2c::beginTransaction(TBEAM_I2C_PORT, address, TBEAM_I2C_FREQ, false)
+              .has_value();
+        },
+        []() { return lgfx::i2c::endTransaction(TBEAM_I2C_PORT).has_value(); });
   }
 };
-#endif  // FURBLE_LILYGO_TBEAM_SUPREME
+#endif  // FURBLE_PANEL_128X64
 
 #endif  // FURBLE_SIM
 
@@ -440,7 +420,7 @@ class Sh1106Panel: public lgfx::LGFX_Device {
 SimPanel g_Panel;
 #elif FURBLE_PANEL_128X64
 Sh1106Panel g_Panel;
-#elif defined(FURBLE_LILYGO_TWATCH_ULTRA)
+#elif FURBLE_PANEL_410X502
 QspiPanel g_Panel;
 #else
 SpiPanel g_Panel;
@@ -461,7 +441,8 @@ bool begin(void) {
 #if !defined(FURBLE_SIM) && !FURBLE_PANEL_128X64
   // The board's peripheral gate and PMIC rails come up before the panel: on the
   // T-Watch Ultra the panel supply is switched by the XL9555 output that
-  // powerOn() sets, and on the T-Deck the panel sits behind GPIO10. The T-Beam
+  // powerOn() sets, and on the T-Deck the panel sits behind GPIO10, which
+  // powerOn() raises and lets settle. The T-Beam
   // has no such gate: Platform::init() brings its AXP2101 rails up first and
   // the OLED sits on ALDO1, which is never cut at runtime.
   if (!powerOn()) {
@@ -488,7 +469,29 @@ int32_t height(void) {
   return s_Ready ? screen().height() : 0;
 }
 
+void attach(lv_display_t *display) {
+#if FURBLE_PANEL_PAIRED_WINDOW
+  // The controller takes windows in column and row pairs and M5GFX drops any
+  // other window without an error, so a flush starting on an odd column or
+  // spanning an odd width never reached the panel. Rounding every invalidated
+  // area to pairs is the LVGL rounder: lv_inv_area() lets this event widen the
+  // area, and the partial renderer rounds its band height through the same
+  // event (lv_refr.c get_max_row()), so every flush is a whole number of pairs.
+  lv_display_add_event_cb(
+      display,
+      [](lv_event_t *e) {
+        auto *area = static_cast<lv_area_t *>(lv_event_get_param(e));
+        if (area != nullptr) {
+          Detail::roundToPairs(area->x1, area->y1, area->x2, area->y2);
+        }
+      },
+      LV_EVENT_INVALIDATE_AREA, nullptr);
+#else
+  (void)display;
+#endif
+}
+
 }  // namespace Display
 }  // namespace Furble
 
-#endif  // FURBLE_LILYGO_BOARD
+#endif  // FURBLE_HAS_OWN_PANEL

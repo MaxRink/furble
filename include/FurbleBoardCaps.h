@@ -58,13 +58,10 @@
 #define FURBLE_HAS_USB_SERIAL_JTAG_CONSOLE 0
 #endif
 
-// An SD card slot. The StickC family has none. The T-Beam Supreme has one, but
-// it sits on its own SPI bus (SCK 36, MISO 37, MOSI 35, CS 47) rather than the
-// display bus FurbleSD mounts through, and this image does not drive it yet:
-// the row reports no slot and the SD stack is compiled out. See
-// plans/390-tbeam-supreme-port.md.
-#if defined(FURBLE_M5STICKC) || defined(FURBLE_M5STICKC_PLUS) \
-    || defined(FURBLE_LILYGO_TBEAM_SUPREME)
+// An SD card slot. The StickC family has none. Where the card is wired is the
+// board row's `sd` column: the panel's SPI bus on the M5 boards and the T-Deck,
+// its own SPI host and pins on the T-Watch Ultra and the T-Beam Supreme.
+#if defined(FURBLE_M5STICKC) || defined(FURBLE_M5STICKC_PLUS)
 #define FURBLE_HAS_SD 0
 #else
 #define FURBLE_HAS_SD 1
@@ -92,15 +89,6 @@
 #define FURBLE_HAS_INTERNAL_I2C 1
 #endif
 
-// An AXP2101 whose rails have to be brought up before the panel answers, and
-// an XL9555 on the same bus whose output enables the panel supply. This is
-// board bring-up, not a power backend: no battery telemetry, no power-off.
-#if defined(FURBLE_LILYGO_TWATCH_ULTRA)
-#define FURBLE_HAS_LILYGO_PMIC 1
-#else
-#define FURBLE_HAS_LILYGO_PMIC 0
-#endif
-
 // Panel classes. At most one is 1. Headless profiles have none.
 #if defined(FURBLE_M5STICKC)
 #define FURBLE_PANEL_80X160 1
@@ -123,13 +111,27 @@
 #define FURBLE_PANEL_320X240 0
 #endif
 
-// A 502x410 AMOLED. It is not narrow and it is not the 320x240 Core tier, so
-// the UI takes its wide defaults; the tier exists so a later layout pass can
-// address it without another board macro.
+// A 410x502 portrait AMOLED, the T-Watch Ultra's CO5300 at its native rotation
+// (the part cannot exchange rows and columns, see include/FurbleLilyGo.h). It is
+// not narrow and it is not the 320x240 Core tier, so the UI takes its wide
+// defaults; the tier exists so a later layout pass can address it without
+// another board macro.
 #if defined(FURBLE_LILYGO_TWATCH_ULTRA)
-#define FURBLE_PANEL_502X410 1
+#define FURBLE_PANEL_410X502 1
 #else
-#define FURBLE_PANEL_502X410 0
+#define FURBLE_PANEL_410X502 0
+#endif
+
+// A panel controller that writes columns and rows in pairs: every window must
+// start on an even column and row and span an even width and height, and M5GFX
+// drops a draw that is not, without an error. The CO5300 (datasheet V0.01,
+// 7.5.21 CASET p. 159 and 7.5.22 RASET p. 161; M5GFX Panel_AMOLED::setWindow).
+// The UI rounds every LVGL area to pairs and the boot screen draws through a
+// full-frame canvas on such a panel.
+#if defined(FURBLE_LILYGO_TWATCH_ULTRA)
+#define FURBLE_PANEL_PAIRED_WINDOW 1
+#else
+#define FURBLE_PANEL_PAIRED_WINDOW 0
 #endif
 
 // The AXP2101 through lib/hal and its RegisterBus adapter, instead of the board
@@ -150,10 +152,16 @@
 #define FURBLE_PANEL_128X64 0
 #endif
 
+// The image draws through a panel device of its own (src/FurbleDisplay.cpp)
+// instead of M5Unified's M5.Display, because M5Unified detects nothing it can
+// drive. Every display call site keys on this one capability: the UI, the boot
+// screen, the SD service and the platform.
+#define FURBLE_HAS_OWN_PANEL (FURBLE_LILYGO_BOARD || FURBLE_PANEL_128X64)
+
 // A portrait Stick panel, 80 or 135 pixels wide, or the T-Beam's 128x64 OLED.
 #define FURBLE_PANEL_NARROW (FURBLE_PANEL_80X160 || FURBLE_PANEL_135X240 || FURBLE_PANEL_128X64)
 
 // Any panel with room for the wide layouts. At most one large class is 1.
-#define FURBLE_PANEL_LARGE (FURBLE_PANEL_320X240 || FURBLE_PANEL_502X410)
+#define FURBLE_PANEL_LARGE (FURBLE_PANEL_320X240 || FURBLE_PANEL_410X502)
 
 #endif
