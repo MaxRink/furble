@@ -150,6 +150,25 @@
 #define FURBLE_PANEL_128X64 0
 #endif
 
+// Panel controller drivers that M5GFX 0.2.27 does not carry, one macro per
+// controller: an ST7796 over SPI, an RM67162 or a 466x466 CO5300 over quad
+// SPI, and a UC8253 e-paper. They are driver capabilities, not layout tiers,
+// so a board that sets one still picks one FURBLE_PANEL_ class above. No board
+// selects one yet (plans/402-panel-classes.md); the board PR that wires a panel
+// adds its identity macro here. FURBLE_COMPILE_PANEL_DRIVERS turns all four on
+// for the compile-only check and is set by no environment.
+#if defined(FURBLE_COMPILE_PANEL_DRIVERS)
+#define FURBLE_HAS_PANEL_ST7796 1
+#define FURBLE_HAS_PANEL_RM67162 1
+#define FURBLE_HAS_PANEL_CO5300_466 1
+#define FURBLE_HAS_PANEL_UC8253 1
+#else
+#define FURBLE_HAS_PANEL_ST7796 0
+#define FURBLE_HAS_PANEL_RM67162 0
+#define FURBLE_HAS_PANEL_CO5300_466 0
+#define FURBLE_HAS_PANEL_UC8253 0
+#endif
+
 // A portrait Stick panel, 80 or 135 pixels wide, or the T-Beam's 128x64 OLED.
 #define FURBLE_PANEL_NARROW (FURBLE_PANEL_80X160 || FURBLE_PANEL_135X240 || FURBLE_PANEL_128X64)
 
