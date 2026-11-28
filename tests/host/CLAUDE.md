@@ -88,6 +88,18 @@ Provisioning tests cover Legend Off through the production apply path and NVS
 store. Keep `Furble::Settings` qualified outside its namespace; run both the
 ordinary and MQTT-enabled provisioning targets when changing this coverage.
 
+## HAL driver fakes
+
+`hal-drivers` (`hal_drivers_test.cpp`) keeps one fake per addressing rule.
+`FakeBus` has `failAt` to NACK the Nth transfer, `singleByte` for registers a
+part refuses in a multi-byte transfer (BQ25896 REG0C), `script` for latches that
+change between reads, and the `FIXED` mode for a command byte that never
+increments (TCA9554). `FakeKeypad` models the TCA8418 FIFO pop, the KEY_LCK_EC
+count, K_INT held while events remain and the overflow erratum. `FakeTouch`
+models the CST9217 port: it NACKs inside the 100 ms TRON window after a reset
+and serves the attribute block only in command mode, so a driver that skips the
+wait or the mode write fails. Plan 401 records the cases.
+
 ## Simulator shims
 
 `pmic_recovery_test` and `sim_clock_test` include `sim/shim/M5PM1.h`, so they

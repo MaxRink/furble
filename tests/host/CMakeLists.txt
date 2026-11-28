@@ -1264,13 +1264,18 @@ target_include_directories(imu_motion_scale_test PRIVATE ${FURBLE_ROOT}/include 
 target_compile_options(imu_motion_scale_test PRIVATE -Wall -Wextra -Werror -Wno-format
                                                       -Wno-unused-parameter)
 
-# Pure chip drivers in lib/hal against a recording register bus and a fake
-# radio port. Expected values come from the datasheets cited in the test.
+# Pure chip drivers in lib/hal against a recording register bus, a keypad
+# FIFO model and fake radio and touch ports. Expected values come from the
+# datasheets cited in the test.
 add_executable(hal_drivers_test
                hal_drivers_test.cpp
                ${FURBLE_ROOT}/lib/hal/AXP2101.cpp
+               ${FURBLE_ROOT}/lib/hal/BQ25896.cpp
                ${FURBLE_ROOT}/lib/hal/BQ27220.cpp
+               ${FURBLE_ROOT}/lib/hal/CST9217.cpp
                ${FURBLE_ROOT}/lib/hal/SX1262.cpp
+               ${FURBLE_ROOT}/lib/hal/TCA8418.cpp
+               ${FURBLE_ROOT}/lib/hal/TCA9554.cpp
                ${FURBLE_ROOT}/lib/hal/XL9555.cpp)
 target_include_directories(hal_drivers_test PRIVATE ${FURBLE_ROOT}/lib/hal)
 target_compile_options(hal_drivers_test PRIVATE -Wall -Wextra -Werror)
