@@ -165,6 +165,16 @@ class RemapTest(unittest.TestCase):
         self.assertEqual(self.read("doc.md"), "Range `src/a.cpp:4-9`.\n")
         self.assertIn("endpoint in an edited hunk, mapped to the hunk's new side", output)
 
+    def test_citation_past_the_end_at_from_is_reported(self) -> None:
+        self.write("doc.md", "See `src/a.cpp:25` and `src/a.cpp:19-22`.\n")
+        self.commit()
+        self.insert_top(5)
+        status, output = self.run_remap()
+        self.assertEqual(status, 1)
+        self.assertIn("src/a.cpp:25: past the end of the file at HEAD (20 lines)", output)
+        self.assertIn("src/a.cpp:19-22: past the end", output)
+        self.assertEqual(self.read("doc.md"), "See `src/a.cpp:25` and `src/a.cpp:19-22`.\n")
+
     def test_citation_into_an_untouched_file_is_left_alone(self) -> None:
         self.write("doc.md", "See `src/b.cpp:5` and `src/a.cpp:5`.\n")
         self.commit()

@@ -196,9 +196,9 @@ bare `:12` continuation that follows a full citation in the same paragraph or
 table row; any other path in a code span ends that carry. A range maps its
 endpoints. An endpoint inside an edited hunk maps to the hunk's new side, and a
 deleted endpoint snaps to the nearest surviving line inside the range. It never
-guesses. A deleted or edited cited line, a range with no surviving line and a
-citation into a renamed or deleted file are printed and left alone, and the exit
-status is 1. A citation on the gate's allow list is left alone. `--check` is the
+guesses. A deleted or edited cited line, a range with no surviving line, a
+citation past the end of its file at `--from` and a citation into a renamed or
+deleted file are printed and left alone, and the exit status is 1. A citation on the gate's allow list is left alone. `--check` is the
 dry run and fails when a citation would change.
 
 A citation on a Markdown line unchanged since `--from` is moved. A line that

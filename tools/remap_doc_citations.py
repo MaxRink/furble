@@ -28,7 +28,8 @@ What it does:
 * A range maps its endpoints. An endpoint inside a replaced hunk maps to the
   hunk's new side, its first line for a start and its last line for an end. A
   deleted endpoint snaps to the nearest surviving line inside the range. A
-  range with no surviving line is reported.
+  range with no surviving line is reported, and so is a citation past the end
+  of its file at FROM, which was not written against FROM.
 * A citation into a file that did not change, an external tree or a bare
   filename is left alone, and so is one on the gate's allow list.
 * A citation into a file renamed or deleted between FROM and TO is reported and
@@ -268,6 +269,8 @@ def remap(root: Path, base: str, head: str | None,
     cited = {gate.normalized(c.path) for doc in corpus.docs
              for c in gate.citations_in(doc, corpus.document(doc))}
     maps = hunks_by_file(root, revs, sorted(cited & modified))
+    # A citation past the end of its file at FROM was not written against FROM.
+    lengths = {path: len(LINE.findall(show(root, base, path))) for path in maps}
     # Docs are always compared with the working tree, because that is what is
     # rewritten. A doc absent at FROM is entirely new.
     at_base = set(run_git(root, [*GIT, "ls-tree", "-r", "--name-only", base]).splitlines())
@@ -346,6 +349,8 @@ def remap(root: Path, base: str, head: str | None,
                                       f"gives {mapped}, and it holds neither")
                         continue
                 result = map_span(maps[path], *source)
+                if max(n for n in source if n is not None) > lengths[path]:
+                    result = f"past the end of the file at {base} ({lengths[path]} lines)"
                 if isinstance(result, str):
                     totals["unmapped"] += 1
                     report.append(f"FAIL {where}: {result}")
