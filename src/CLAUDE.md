@@ -271,13 +271,31 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   gates the TimeKeeper sync. The ephemeris cache and AID-INI are CASIC only and
   never reach a UBX receiver. The stream split is the pure
   `GpsDemux::split()`; keep demultiplexing there, not in the driver.
-- `FurbleDisplay.cpp` is the board panel behind `include/FurbleDisplay.h`. On
-  the T-Beam Supreme image it owns the SH1106 device: I2C port 0 at SDA 17 and
-  SCL 18, the address probed at 0x3C then 0x3D, and no drawing at all until one
-  answers. On the simulator it is the 128x64 1-bit model, a `Panel_sdl` window
-  of that size with every pushed block thresholded to the panel's two colours.
-  The M5 boards do not compile this file's body at all: their seam lives in
-  `src/FurblePlatform.cpp`, which is also where the AXP2101 backend sits.
+- `FurbleDisplay.cpp` is the board panel behind `include/FurbleDisplay.h` on
+  every image with `FURBLE_HAS_OWN_PANEL`; the M5 images compile it empty and
+  get `Display::screen()` from `src/FurbleUI.cpp`, which returns `M5.Display`.
+  The T-Deck's ST7789 is `SpiPanel` on SPI2_HOST, RGB order, rotation 1. The
+  T-Watch Ultra's CO5300 is `QspiPanel` on SPI3_HOST at its native 410x502 and
+  rotation 0: its MADCTL has no row/column exchange bit, so it cannot be
+  rotated, and it takes windows in column and row pairs only
+  (`FURBLE_PANEL_PAIRED_WINDOW`). The UI rounds every LVGL area to pairs with
+  `Display::Detail::roundToPairs()` and the boot screen draws through a PSRAM
+  canvas on that panel; M5GFX drops any other draw without an error. The
+  T-Beam Supreme's SH1106 is `Sh1106Panel` on I2C port 0 at SDA 17 and SCL 18,
+  column offset 2, the address probed at 0x3C then 0x3D through
+  `Display::Detail::probePanel()`, and no drawing at all until one answers. Its
+  init stream is `Display::Detail::SH1106_128X64_INIT`, so `display-probe` pins
+  the bytes the panel is sent. On the simulator every LilyGO panel is a
+  `Panel_sdl` window at the driven geometry; it models no controller rule.
+- `FurbleLilyGo.cpp` holds the family facts and the pure decoders;
+  `FurbleLilyGoDevice.cpp` the board I/O. The T-Deck trackball lines are Hall
+  switches, so `LilyGo::TrackballSteps` counts their edges into one-shot LEFT
+  and RIGHT steps and never reads a level as a press. The keyboard is polled
+  every fourth UI cycle, because its firmware drives no interrupt line and keeps
+  one byte. `LilyGo::powerOn()` brings the supply up (GPIO10 or the Ultra's
+  AXP2101 rails, probed three times), then drives the shared-bus chip selects in
+  `Facts::idleHigh` high, then waits the ST7789V's 120 ms reset window on the
+  T-Deck.
 - `FurbleEthernet.cpp` owns the W5500 RESETn pulse. The pinned ESP-IDF W5500
   PHY hardcodes 100 us in `w5500_reset_hw()`, so the transport drives a 500 us
   pulse before `esp_eth_driver_install()` (which runs the PHY hardware reset and
@@ -376,7 +394,13 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   `FurbleSD` must include every new `Settings::type_t` case. The `-debug` build
   enforces this with `-Werror=switch`, so build a debug env after adding a
   setting.
-- `FurbleSD`: SD card service for the two Core boards. A dedicated writer task
+- `FurbleSD`: SD card service for every board row with `sdSlot`. The row's
+  `sd` wiring says where the card is: on the panel's SPI bus, whose host the
+  mount borrows (the M5 boards and the T-Deck), or on a bus of its own, which
+  the writer brings up with `spi_bus_initialize()` on the row's host and pins
+  (the T-Watch Ultra and the T-Beam Supreme). The support gate and the mount
+  both resolve the card select through `Board::sdChipSelect()`, so a LilyGO row
+  is never refused by M5Unified's SD table. A dedicated writer task
   owns the card mount and all SD I/O. Every other task (LVGL, GPS, NimBLE)
   interacts only through `SD::request()` / `SD::logPoint()` and the atomic
   state accessors.   Never mount, unmount or touch files under `/sd` from

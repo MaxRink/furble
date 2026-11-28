@@ -17,14 +17,28 @@ Public headers for the app layer in src/, one header per module
 - Any change to a public header must update this guidance when it changes a
   synchronization or ownership contract, and must be reviewed as a public API
   change.
-- `FurbleDisplay.h` is the display seam the UI, the boot screen and the SD
-  service draw through. It names no M5GFX type, so a host test that includes the
-  production SD source compiles without the library; the M5 boards forward it to
-  `M5.Display` from `src/FurblePlatform.cpp` and the simulator from
-  `sim/FurblePlatformSim.cpp`, and the T-Beam Supreme image implements it in
-  `src/FurbleDisplay.cpp` with `Panel_SH110x` over I2C. A new drawing entry point
-  goes here rather than a new direct `M5.Display` call, and `panelBus()` stays
-  opaque (`void *`) for the same reason.
+- `FurbleDisplay.h` is the display seam the UI, the boot screen, the SD
+  service and the platform draw through. `screen()` hands out an
+  `lgfx::LGFX_Device`, so the seam is declared only where `<M5GFX.h>` is
+  reachable (`__has_include`); a host test and clang-tidy read the rest of the
+  header without the library. On an M5 image `screen()` is defined in
+  `src/FurbleUI.cpp` as `M5.Display` and the other entry points are inline
+  forwarders. Under `FURBLE_HAS_OWN_PANEL` (the three LilyGO images)
+  `src/FurbleDisplay.cpp` defines all of them. The pure decisions the panels
+  share live in `Display::Detail` so `display-probe` drives the code the
+  firmware runs: the SH1106 address probe (`probeAddress()`, `probePanel()`,
+  `choosePanelAddress()`), its 128x64 init stream and the paired-window rounder
+  `roundToPairs()`. A new drawing entry point goes here rather than a new
+  direct `M5.Display` call.
+- `FurbleLilyGo.h` is the LilyGO family facts table (T-Deck, T-Watch Ultra) and
+  the input seam. `Facts::idleHigh` lists the shared-bus chip selects
+  `powerOn()` drives high, `QspiBus::host` puts the Ultra's panel on SPI3_HOST so
+  its card keeps SPI2_HOST, and an odd `PanelWiring::rotation` is valid only for
+  a controller with a row/column exchange bit, which the CO5300 lacks.
+  `TrackballSteps` is the trackball's edge decoder: a line level is never a
+  press, and `EDGES_PER_STEP` is the calibration knob. Every facts and row pin is
+  checked against the image's PSRAM mode by `lilygo-family` and
+  `board-profile-lilygo-*`, which read the committed sdkconfig.
 - `FurbleControl.h` atomic state changes must document the acquire/release
   contract in this file and preserve the existing mutex-protected transitions.
 - `FurbleControl` reconnect mode, backoff, attempt, and hint fields are
@@ -428,6 +442,12 @@ settings-touching rebase.
   never derive it from a timed wake. The boot IRQ clear is
   `clearsStaleRtcAlarm(row)`, the one place the two columns meet, and
   `board-profile` pins its answer per row (plan 386).
+  `sd` is the microSD wiring (`Board::SdWiring`): a card on the panel's SPI bus
+  has `sck` -1, a card on its own bus names its host and pins, and a row that
+  names no select takes it from M5Unified's SD table. Every LilyGO row names
+  its select, because that table answers -1 for the StampS3 name those images
+  pin. `Board::sdChipSelect(row)` is the one resolver; the SD service's support
+  gate and its mount both call it.
 - `Board::gpsPins()` is the only GPS UART pin source. `BOARD_SUPPORT` reads
   M5Unified's Port A table in `src/FurbleBoard.cpp`; a board M5Unified cannot
   describe sets `GpsPinSource::PROFILE` and carries `gpsRxPin`/`gpsTxPin` in its
