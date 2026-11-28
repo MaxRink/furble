@@ -9,6 +9,10 @@
 #include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_timer.h"
+#if defined(FURBLE_ETHERNET)
+#include "FurbleEthernet.h"
+#include "eth/MockEthNetif.h"
+#endif
 
 namespace {
 
@@ -164,6 +168,29 @@ int main() {
       raceStatus.responseBody.find("\"connected\":true,\"ip\":\"192.0.2.10\"") != std::string::npos,
       "the status page did not report the live address before GOT_IP");
   Furble::WiFi::cachedIp = "192.0.2.10";
+
+#if defined(FURBLE_ETHERNET)
+  // A wired-only node: no station address, the production Ethernet module over
+  // the host transport. The gate and the page follow the live wired address,
+  // and a lease lost without IP_LOST closes both at once.
+  Furble::WiFi::stationAddress = false;
+  FurbleHost::MockEthNetif wired;
+  check(Furble::Ethernet::init(wired), "the host Ethernet transport did not start");
+  wired.emitLinkUp();
+  wired.emitGotIp("198.51.100.20");
+  check(webui.hostNetworkReady(), "the network gate is closed on a wired lease");
+  const auto wiredStatus = host_webui_http::invoke(HTTP_GET, "/api/status", validHeaders, "");
+  check(wiredStatus.responseBody.find("\"connected\":true,\"ip\":\"198.51.100.20\",\"rssi\":null")
+            != std::string::npos,
+        "the status page did not report the live wired address");
+  wired.setAddress("");
+  check(!webui.hostNetworkReady(), "the network gate stayed open after a wired lease loss");
+  const auto wiredLost = host_webui_http::invoke(HTTP_GET, "/api/status", validHeaders, "");
+  check(wiredLost.responseBody.find("\"connected\":false,\"ip\":\"\"") != std::string::npos,
+        "the status page kept a lost wired lease");
+  Furble::Ethernet::stop();
+  Furble::WiFi::stationAddress = true;
+#endif
 
   auto noAuth = validHeaders;
   noAuth.erase("Authorization");

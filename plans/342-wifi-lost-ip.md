@@ -270,6 +270,29 @@ It closes review rows 3 to 6 of [342-review-feedback.md](342-review-feedback.md)
 The public API did not grow on the Ethernet side: `getIP()` and
 `isConnected()` keep their names and became one answer.
 
+One behaviour change follows from that. `wiredNetworkActive()` in
+`src/FurbleWiFi.cpp` reads `Ethernet::isConnected()`, so a DHCP NAK or an
+expired wired lease now ends the station deferral on the next 5 s
+`serviceWiredDeferral()` check instead of after `IP_LOST`. The station re-arms
+its join, and `serviceConnectedWired()` hands the network back when the wire's
+next lease arrives. A loss shorter than the 120 s timer used to be invisible to
+the station, so a flapping DHCP server now costs one station join per real
+lease loss. That is the intended direction: the node keeps a working network
+instead of advertising a dead wired one.
+
+`tools/stack_budget.json` gained an `indirect` rule for the new virtual call:
+`Ethernet::getIP()` to `EspEthTransport::assignedAddress()`, the only
+`Transport` the firmware links. Without it the walk stopped at `getIP()` and
+reported a silent lower bound for `main`, `wifi` and `webui` on
+waveshare-s3-eth. The rule is unscoped because every task that reaches
+`getIP()` reaches the same implementation; the review proposed scoping it to
+`wifi` and `webui`, which would have left `main` unresolved. The demangled
+caller is `static std::string Furble::Ethernet::getIP()`, so the pattern is
+anchored at the end only. The two unlabelled indirect sites the walk lists in
+each `assignedAddress()` body are ROM `memset` longcalls (`l32r` then `callx8`
+to `0x400011e8`) for the zeroed `info` and `ip[16]`; the call graph also
+carries `memset` as a direct edge, so they need no rule.
+
 ### Tests
 
 | Target | New case | Reverted behaviour | Result |
@@ -279,6 +302,17 @@ The public API did not grow on the Ethernet side: `getIP()` and
 | `boundary-ethernet-w5500` | netif address zeroed with no event, then netif down with an address | same | three `ETH FAIL` lines, including `a lost lease kept Ethernet connected until IP_LOST` |
 | `real-wifi-lifecycle` | a second `LOST_IP` with no address held | log gated on `cleared` instead of `held` | `FAIL: a DHCP retry with no address held logged a lost IP` |
 | `real-wifi-lifecycle` | `station_up = false` with an address | `esp_netif_is_netif_up` check removed | `FAIL: a down netif with an address read ready` |
+| `webui-handler-eth` | wired-only node: live wired address, then a lease lost with no event | `getIP()` reads the cache | `FAIL: the network gate stayed open after a wired lease loss` and `FAIL: the status page kept a lost wired lease` |
+
+`webui-handler-eth` builds the same `webui_handler_test.cpp` with
+`FURBLE_ETHERNET=1` and links the production `src/FurbleEthernet.cpp` over
+`MockEthNetif`, so the wired branches of `networkReady()` and `/api/status`
+run. It asserts `"connected":true,"ip":"198.51.100.20","rssi":null` on a lease
+and `"connected":false,"ip":""` after the silent loss. The W5500 boundary run
+prints `eth.lease_lost_live connected=0 ip=empty before_event=1`, which
+`run-boundary-conformance.sh`, `hw-boundary-waveshare-eth.txt` and the
+`boundary.waveshare_eth` entry in `sim/coverage/hardware_quirks.json` now
+require.
 
 `real-wifi-lifecycle` also asserts `assignedAddress()` returns the live address
 before `GOT_IP` fills the cache. The W5500 boundary double gained
@@ -311,3 +345,17 @@ surfaces. It shares only `getIP()` with this change, so it stays in plan 349.
   1,561,440, DRAM 46,240 of 48,128. `tools/stack_budget.py --env
   waveshare-s3-eth` passes the three WebUI tasks. No sdkconfig changed.
 - `python3 tools/pre_review.py --base origin/master` passes.
+
+After the review round (stack rule, `webui-handler-eth`, the new token):
+
+- `ctest` passes 239 of 239, the extra one being `webui-handler-eth`.
+  `run_sanitized_host_tests.sh --clean` passes 235 of 235.
+- `run-boundary-conformance.sh` is unchanged at 29 of 31, with the same two
+  "Not Run" targets, and finds the `eth.lease_lost_live` token.
+- `pio run -e waveshare-s3-eth` and `-e waveshare-s3-eth-debug` build.
+  `check_size_budget.py` passes both: the debug image is flash 2,029,056,
+  DRAM 55,360 of 56,320. `stack_budget.py` passes both with no unresolved
+  `getIP()` site; with the rule removed from a manifest copy the debug walk
+  lists one on each of `main`, `wifi` and `webui`. Worst cases are unchanged:
+  debug `wifi` 3,760 of 4,352 and `webui` 3,920 of 4,352, release `wifi` 2,960
+  and `webui` 3,056 of 4,096.
