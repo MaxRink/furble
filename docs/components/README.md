@@ -124,7 +124,7 @@ page names.
 | Awinic AW9523B | [aw9523b.md](aw9523b.md) | board support | IO expander on the CoreS3: resets, external 5 V switch, touch interrupt | M5GFX and M5Unified | AW9523B V1.5 |
 | Awinic AW88298 | [aw88298.md](aw88298.md) | board support | Speaker amplifier on the CoreS3 | M5Unified speaker | AW88298 V1.6 |
 | Sino Wealth SH1106 | [sh1106.md](sh1106.md) | simulator-tested | 128x64 1-bit OLED on the T-Beam Supreme, through M5GFX `Panel_SH110x` | `src/FurbleDisplay.cpp` | none committed, a distributor mirror of V2.3 only |
-| CHIPONE CO5300 | [co5300.md](co5300.md) | future | AMOLED for the T-Watch Ultra profile, and a 466x466 class for the Waveshare AMOLED 1.75 | `src/FurbleDisplay.cpp`, `include/FurblePanels.h` | V0.00 and V0.01 |
+| CHIPONE CO5300 | [co5300.md](co5300.md) | community | AMOLED on the T-Watch Ultra, 410x502 portrait, through M5GFX `Panel_CO5300`; a 466x466 class for the Waveshare AMOLED 1.75 is future | `src/FurbleDisplay.cpp`, `include/FurblePanels.h` | V0.00 and V0.01 |
 | Sitronix ST7796S and ST7796U | [st7796.md](st7796.md) | future | Panel class for the T-LoRa Pager, selected by no board yet | `include/FurblePanels.h`, `include/FurblePanelFacts.h` | ST7796S V1.0 |
 | Raydium RM67162 | [rm67162.md](rm67162.md) | future | AMOLED class for the T-Display S3 AMOLED, selected by no board yet | `include/FurblePanels.h`, `include/FurblePanelFacts.h` | Rev 0.0 |
 | UltraChip UC8253 and Good Display GDEQ031T10 | [uc8253.md](uc8253.md) | future | E-paper class for the T-Deck Pro, selected by no board yet | `src/FurblePanels.cpp`, `include/FurblePanelFacts.h` | UC8253c_A0.6, GDEQ031T10 1.0 |

@@ -14,15 +14,6 @@ CLAUDE.md whose directory it touches.
   Pull requests build only the two mandatory Core debug profiles; master
   pushes and manual runs build every debug env, so the other debug size and
   stack budgets are checked on master. Releases build the six release envs and their matching debug profiles.
-- `lilygo-tbeam-supreme` is a seventh, bench-only environment: the first
-  non-M5 board (LilyGO T-Beam Supreme, ESP32-S3, 8 MB flash, 8 MB quad PSRAM,
-  AXP2101, 128x64 SH1106 OLED, GNSS on UART RX 9 / TX 8). It has its own
-  `-debug` variant, is not in the release, Pages or web-installer matrices, and
-  is built by `reproducible.yml` with both budgets. It pins M5GFX at the
-  display-less StampS3 only to take the no-probe return, answers the board row
-  from `Board::compiledProfile()`, drives the AXP2101 through `lib/hal` over
-  `HalBus`, the OLED through M5GFX's `Panel_SH110x`, and draws through the
-  `Furble::Display` seam. See `plans/390-tbeam-supreme-port.md`.
 - `m5stack-cores3` is an M5 board that is not yet in the release: the M5Stack
   CoreS3 (not the SE), ESP32-S3, 16 MB flash, 8 MB quad PSRAM, AXP2101,
   AW9523B, FT6336U touch, AW88298 speaker. M5Unified detects it, so the row is
@@ -36,6 +27,26 @@ CLAUDE.md whose directory it touches.
   conservative unknown row: untested, but operable. CI (`main.yml`) builds it and
   its `-debug` variant with both budgets; release, Pages and the web installer
   do not until a unit has run it. See `plans/393-cores3-port.md`.
+- Three LilyGO single-board envs, none in the release, Pages or web-installer
+  matrices and none run on a device. `lilygo-tdeck` (T-Deck and T-Deck Plus,
+  16 MB flash, 8 MB octal PSRAM) and `lilygo-twatch-ultra` (16 MB flash, 8 MB
+  quad PSRAM, CO5300 at its native 410x502 portrait) take 6 MiB dual-OTA slots
+  and are in the `main.yml` firmware matrix with their `-debug` profiles, so CI
+  builds all four and runs both budgets on them. `lilygo-tbeam-supreme`
+  (ESP32-S3, 8 MB flash, 8 MB quad PSRAM, AXP2101, 128x64 SH1106 OLED, GNSS on
+  UART RX 9 / TX 8) is the bench env, built with its `-debug` profile only by
+  `reproducible.yml`, with both budgets. All three pin M5GFX at the
+  display-less StampS3 only to take the no-probe return, answer the board row
+  from `Board::compiledProfile()` and draw through the `Furble::Display` seam
+  (`FURBLE_HAS_OWN_PANEL`). The T-Deck and Ultra take their wiring from
+  `include/FurbleLilyGo.h`; the T-Beam drives the AXP2101 through `lib/hal`
+  over `HalBus` and the OLED through M5GFX's `Panel_SH110x`. Every LilyGO
+  `-debug` env merges `sdkconfig.debug`, the stack protector, the PSRAM memtest
+  and the flash coredump. `lilygo-family` and `board-profile-lilygo-*` read
+  each committed sdkconfig and fail a pin on the memory SPI lines its PSRAM
+  mode takes, so an octal setting on a quad board is a test failure, not a
+  boot loop. See `plans/387-lilygo-family-port.md` and
+  `plans/390-tbeam-supreme-port.md`.
 - Panel classes M5GFX 0.2.27 lacks (ST7796, RM67162, 466x466 CO5300, UC8253
   e-paper) live in `include/FurblePanels.h` behind `FURBLE_HAS_PANEL_` macros
   that no board sets. Compile-check them with
