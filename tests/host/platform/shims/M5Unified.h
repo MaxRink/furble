@@ -38,6 +38,8 @@ enum pin_name_t {
   port_a_pin2,
   port_a_sda = port_a_pin2,
   ex_i2c_sda = port_a_pin2,
+  // Board::sdChipSelect() asks for it; this shim answers every pin with -1.
+  sd_spi_cs,
 };
 
 class I2C_Class {

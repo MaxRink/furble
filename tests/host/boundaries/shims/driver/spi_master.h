@@ -16,6 +16,7 @@ struct spi_bus_config_t {
   int sclk_io_num = -1;
   int quadwp_io_num = -1;
   int quadhd_io_num = -1;
+  int max_transfer_sz = 0;
 };
 
 struct spi_device_interface_config_t {
