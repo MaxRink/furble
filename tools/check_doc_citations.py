@@ -175,7 +175,9 @@ def run_git(root: Path, arguments: list[str]) -> str:
 
 def repository_files(root: Path) -> list[str]:
     """Every non-ignored file, so an uncommitted doc is scanned and resolvable."""
-    listed = run_git(root, ["ls-files", "--cached", "--others", "--exclude-standard"])
+    # quotepath off, so a non-ASCII path is listed as itself, not as a C string.
+    listed = run_git(root, ["-c", "core.quotepath=off", "ls-files", "--cached", "--others",
+                            "--exclude-standard"])
     return sorted({line for line in listed.splitlines() if line})
 
 

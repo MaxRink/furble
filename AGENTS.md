@@ -65,6 +65,9 @@ in with `python3 tools/check_coupling_ratchet.py --update`. The heap escape gate
 or `include/`, because the shim includes the C library headers and such a call
 would run on the host heap with no model charge. pre_review passes
 `--base` to it, so `--update` cannot absorb growth over the base manifest.
+When a source edit or a rebase moves cited lines, run
+`python3 tools/remap_doc_citations.py` before the documentation citation gate;
+`CONTRIBUTING.md` gives the revisions to pass.
 `git config core.hooksPath .githooks` runs it from
 `.githooks/pre-push` on every push; the tracked `.claude/settings.json` sets
 that hook path for Claude Code sessions through `GIT_CONFIG_*` env vars. `pre-review.yml` runs the same scanners in CI, and

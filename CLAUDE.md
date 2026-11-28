@@ -227,7 +227,9 @@ CLAUDE.md whose directory it touches.
   unvendored tree go in `tools/doc_citations.json` with a reason, and an
   intentionally approximate citation goes in its `allow` list, which fails when
   an entry suppresses nothing. pre_review runs the full sweep; `--base REV`
-  narrows it to the citations a range could break.
+  narrows it to the citations a range could break. When a source edit or a
+  rebase moves cited lines, `tools/remap_doc_citations.py` rewrites them
+  through the diff instead of a throwaway script; see `CONTRIBUTING.md`.
 - Run the fuzz gate before any hardware image build:
   `python3 tools/check_fuzz.py --full --host-build <host-build> --mqtt-binary
   sim/build-mqtt/furble-sim`. `--smoke` is the pull-request budget. It runs

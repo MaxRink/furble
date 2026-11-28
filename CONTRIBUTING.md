@@ -188,6 +188,51 @@ a changed file, which is how a source edit that moves lines fails an untouched
 plan), and it trusts every citation outside the range. pre_review runs the full
 sweep, because the tree is clean and the sweep is one pass over the docs.
 
+When a source edit moves cited lines, `tools/remap_doc_citations.py` moves the
+citations through the diff, so no branch needs a throwaway script. It reads
+`git diff -U0 FROM TO` for each cited file (TO defaults to the working tree) and
+rewrites the line numbers in every Markdown file the gate scans. It also moves a
+bare `:12` continuation that follows a full citation in the same paragraph or
+table row; any other path in a code span ends that carry. A range maps its
+endpoints. An endpoint inside an edited hunk maps to the hunk's new side, and a
+deleted endpoint snaps to the nearest surviving line inside the range. It never
+guesses. A deleted or edited cited line, a range with no surviving line, a
+citation past the end of its file at `--from` and a citation into a renamed or
+deleted file are printed and left alone, and the exit status is 1. A citation on the gate's allow list is left alone. `--check` is the
+dry run and fails when a citation would change.
+
+A citation on a Markdown line unchanged since `--from` is moved. A line that
+differs from its `--from` side only in citation numbers is checked per
+citation: the old number is moved, the mapped number is already in place, and
+anything else fails the run. That makes a second run a no-op, and it makes a
+second run after more source edits fail loudly instead of skipping the lines
+the first run moved. Remap once per base, or commit and pass the new commit as
+`--from`. A line added or reworded since `--from` is taken to be written
+against the new code, left alone, and listed when the map would move it. On a
+branch, after editing sources:
+
+```sh
+python3 tools/remap_doc_citations.py --from "$(git merge-base HEAD origin/master)"
+python3 tools/check_doc_citations.py
+```
+
+After a rebase, resolve a conflicting citation line to the new base's side.
+Run the tool for the lines that came from the new base first, then for the
+lines the branch carried (`ORIG_HEAD` is the old branch tip the rebase leaves
+behind). The second run sees the first run's numbers as already in place. The
+order matters: the other order can fail on a line the new base remapped.
+
+```sh
+python3 tools/remap_doc_citations.py --from "$(git merge-base HEAD origin/master)" --to HEAD
+python3 tools/remap_doc_citations.py --from ORIG_HEAD --to HEAD
+python3 tools/check_doc_citations.py
+```
+
+Taking the new base's side drops any branch prose on a conflicting line.
+Re-apply that prose by hand after the runs; the tool rewrites numbers only. The
+citation gate still runs last, because a line map cannot see a citation that was
+already wrong.
+
 To run it on every push, enable the tracked hook once per clone:
 
 ```sh
