@@ -3421,24 +3421,44 @@ target_include_directories(board_profile_test PRIVATE ${BOUNDARY_SHIM_DIR}
                            ${FURBLE_ROOT}/include)
 target_compile_options(board_profile_test PRIVATE -Wall -Wextra -Werror)
 
+# 1 when the committed sdkconfig of an image selects octal PSRAM, 0 otherwise.
+# The LilyGO tests check every board pin against the memory SPI lines that mode
+# takes, so a pin map and a PSRAM mode that cannot both be true fail here rather
+# than as a boot loop. Reconfigures when the sdkconfig changes.
+function(furble_psram_octal out env)
+  set(config "${FURBLE_ROOT}/sdkconfig.${env}")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${config}")
+  file(STRINGS "${config}" octal REGEX "^CONFIG_SPIRAM_MODE_OCT=y$")
+  if(octal)
+    set(${out} 1 PARENT_SCOPE)
+  else()
+    set(${out} 0 PARENT_SCOPE)
+  endif()
+endfunction()
+
+furble_psram_octal(FURBLE_TDECK_PSRAM_OCTAL lilygo-tdeck)
+furble_psram_octal(FURBLE_ULTRA_PSRAM_OCTAL lilygo-twatch-ultra)
+furble_psram_octal(FURBLE_TBEAM_PSRAM_OCTAL lilygo-tbeam-supreme)
+
 # The LilyGO rows have no m5::board_t value: M5Unified detects none of those
 # boards, so Board::compiledProfile() answers from the build macro. The
 # capability macros are compile-time, so each board image gets its own target
 # that compiles the same test source against that row.
-function(add_lilygo_board_profile_target target macro)
+function(add_lilygo_board_profile_target target macro octal)
   add_executable(${target}
                  board_profile_test.cpp
                  ${BOUNDARY_DIR}/m5_stub.cpp
                  ${FURBLE_ROOT}/src/FurbleBoard.cpp)
   target_include_directories(${target} PRIVATE ${BOUNDARY_SHIM_DIR}
                              ${FURBLE_ROOT}/include)
-  target_compile_definitions(${target} PRIVATE ${macro})
+  target_compile_definitions(${target} PRIVATE ${macro} FURBLE_TEST_PSRAM_OCTAL=${octal})
   target_compile_options(${target} PRIVATE -Wall -Wextra -Werror)
 endfunction()
 
-add_lilygo_board_profile_target(board_profile_lilygo_tdeck_test FURBLE_LILYGO_TDECK)
+add_lilygo_board_profile_target(board_profile_lilygo_tdeck_test FURBLE_LILYGO_TDECK
+                                ${FURBLE_TDECK_PSRAM_OCTAL})
 add_lilygo_board_profile_target(board_profile_lilygo_twatch_ultra_test
-                                FURBLE_LILYGO_TWATCH_ULTRA)
+                                FURBLE_LILYGO_TWATCH_ULTRA ${FURBLE_ULTRA_PSRAM_OCTAL})
 
 # The family facts and the two pure input decoders. No bus, no GPIO: the decoders
 # are what the UI's roles are built from, so they are pinned without hardware.
@@ -3449,7 +3469,9 @@ add_executable(lilygo_family_test
 target_include_directories(lilygo_family_test PRIVATE ${BOUNDARY_SHIM_DIR}
                            ${FURBLE_ROOT}/include)
 target_compile_definitions(lilygo_family_test PRIVATE FURBLE_LILYGO_TDECK
-                             FURBLE_LILYGO_NO_DEVICE_IO)
+                             FURBLE_LILYGO_NO_DEVICE_IO
+                             FURBLE_TEST_TDECK_PSRAM_OCTAL=${FURBLE_TDECK_PSRAM_OCTAL}
+                             FURBLE_TEST_ULTRA_PSRAM_OCTAL=${FURBLE_ULTRA_PSRAM_OCTAL})
 target_compile_options(lilygo_family_test PRIVATE -Wall -Wextra -Werror)
 # The T-Beam Supreme row, from the build macro that also selects the HAL power
 # backend. No M5 board_t names the board, so this needs its own target; the
@@ -3460,13 +3482,14 @@ add_executable(board_profile_tbeam_test
                ${FURBLE_ROOT}/src/FurbleBoard.cpp)
 target_include_directories(board_profile_tbeam_test PRIVATE ${BOUNDARY_SHIM_DIR}
                            ${FURBLE_ROOT}/include)
-target_compile_definitions(board_profile_tbeam_test PRIVATE FURBLE_LILYGO_TBEAM_SUPREME)
+target_compile_definitions(board_profile_tbeam_test PRIVATE FURBLE_LILYGO_TBEAM_SUPREME
+                           FURBLE_TEST_PSRAM_OCTAL=${FURBLE_TBEAM_PSRAM_OCTAL})
 target_compile_options(board_profile_tbeam_test PRIVATE -Wall -Wextra -Werror)
 
-# The display address probe and the 128x64 panel geometry. Both are decisions in
-# include/FurbleDisplay.h rather than wiring, so a bus double can NACK one
-# address and prove the other branch is reached; the driver in the firmware
-# calls the same functions.
+# The display address probe, the 128x64 panel geometry and init stream, and the
+# paired-window rounder. All are in include/FurbleDisplay.h rather than wiring,
+# so a bus double can NACK one address and prove the other branch is reached;
+# the drivers in the firmware call the same functions and send the same bytes.
 add_executable(display_probe_test display_probe_test.cpp)
 target_include_directories(display_probe_test PRIVATE ${FURBLE_ROOT}/include)
 target_compile_options(display_probe_test PRIVATE -Wall -Wextra -Werror)

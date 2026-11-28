@@ -117,7 +117,10 @@
       ],
       "envs": [
         "m5stack-core",
-        "m5stack-core2"
+        "m5stack-core2",
+        "lilygo-tdeck",
+        "lilygo-twatch-ultra",
+        "lilygo-tbeam-supreme"
       ]
     },
     {
@@ -132,7 +135,10 @@
         "m5stick-s3",
         "m5stack-core2",
         "waveshare-s3-eth",
-        "esp32-s3-headless"
+        "esp32-s3-headless",
+        "lilygo-tdeck",
+        "lilygo-twatch-ultra",
+        "lilygo-tbeam-supreme"
       ]
     },
     {
@@ -152,7 +158,10 @@
         "m5stick-s3",
         "m5stack-core2",
         "waveshare-s3-eth",
-        "esp32-s3-headless"
+        "esp32-s3-headless",
+        "lilygo-tdeck",
+        "lilygo-twatch-ultra",
+        "lilygo-tbeam-supreme"
       ]
     },
     {
@@ -172,7 +181,10 @@
         "m5stick-s3",
         "m5stack-core2",
         "waveshare-s3-eth",
-        "esp32-s3-headless"
+        "esp32-s3-headless",
+        "lilygo-tdeck",
+        "lilygo-twatch-ultra",
+        "lilygo-tbeam-supreme"
       ]
     },
     {
@@ -187,7 +199,10 @@
         "m5stick-s3",
         "m5stack-core2",
         "waveshare-s3-eth",
-        "esp32-s3-headless"
+        "esp32-s3-headless",
+        "lilygo-tdeck",
+        "lilygo-twatch-ultra",
+        "lilygo-tbeam-supreme"
       ]
     },
     {
@@ -202,7 +217,10 @@
         "m5stick-s3",
         "m5stack-core2",
         "waveshare-s3-eth",
-        "esp32-s3-headless"
+        "esp32-s3-headless",
+        "lilygo-tdeck",
+        "lilygo-twatch-ultra",
+        "lilygo-tbeam-supreme"
       ]
     }
   ],
