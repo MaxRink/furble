@@ -175,8 +175,10 @@ constexpr Profile TOUGH         = {"Tough", {true,  true,  true,  true}, 390, tr
 // gauge and ADC, the charge flag from its status, and no current, because
 // Power_Class::getBatteryCurrent() returns 0 for the AXP2101 on the ESP32-S3.
 // 500 mAh is the vendor page figure. The BM8563 answers at 0x51 on the internal
-// bus (G11/G12), but its INT drives the AXP2101 IRQ net (AXP_WAKEUP), which is
-// a PMIC output and reaches no SoC pin, so there is no timed wake; its VDD is
+// bus (G11/G12), but its INT drives the AXP2101 IRQ pin (net AXP_WAKEUP), which
+// reaches no SoC pin. That pin is a DIO, and the AXP2101 can power on from it
+// held low only "by customization" (datasheet V1.0 6.5.4.2 item 4, page 20),
+// which is unverified for this part, so there is no timed wake; its VDD is
 // the AXP2101 RTC_VDD rail through a diode, and the backup cell footprint BAT1
 // is marked NC, so calendar survival across a power off is not claimed. No IR
 // emitter, no software LED (the red charge LED is the AXP2101 CHGLED pin), no

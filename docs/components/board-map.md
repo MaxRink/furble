@@ -60,7 +60,7 @@ pin columns carry values. The evidence for every cell is in
 The CoreS3 column is a detected M5 board on its own `m5stack-cores3` image,
 which pins M5GFX at `board_M5StackCoreS3`. That pin still runs the board's own
 autodetect arm, so a CoreS3 SE is told apart by its missing GC0308 camera and
-falls to the unknown row. Its GPS pins come from M5Unified's Port A table, G1 RX
+falls to the unknown row, while the UI still attaches its touch panel. Its GPS pins come from M5Unified's Port A table, G1 RX
 and G2 TX, and its GPS rail is the `BUS_OUT` net that AW9523B P0_1 switches for
 Port A and the M-Bus together. The evidence for every cell is in
 [plan 393](../../plans/393-cores3-port.md).
@@ -213,12 +213,13 @@ Waveshare image (`platformio.ini:88`), where `post:patches/m5gfx_board.py` pins
 135x240 StickS3 and 320x240 Core (`docs/sim.md:17-21`).
 
 The panel parts are ST7735S on the StickC, an ST7789 variant on the StickC Plus,
-the Plus2 and the StickS3, and ILI9342C on the Core, the Core2 and the Tough,
-each with its own page: [st7735.md](st7735.md), [st7789.md](st7789.md) and
-[ili934x.md](ili934x.md). The Waveshare image has no panel. M5GFX maps the four
-ILI9342C boards to `Panel_ILI9342` and the StickC to `Panel_ST7735S`, so the
-both-direction dwell rule applies to four of the seven display boards, not
-three.
+the Plus2 and the StickS3, ILI9342C on the Core, the Core2 and the Tough, and
+ILI9342C or ILI9342E on the CoreS3, each with its own page:
+[st7735.md](st7735.md), [st7789.md](st7789.md) and [ili934x.md](ili934x.md). The
+Waveshare image has no panel. M5GFX maps the four ILI934x boards to
+`Panel_ILI9342`, the CoreS3 through its `Panel_M5StackCoreS3` subclass, and the
+StickC to `Panel_ST7735S`, so the both-direction dwell rule applies to four of
+the eight M5 display boards.
 
 ### The panel sleep dwell
 

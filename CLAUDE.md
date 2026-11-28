@@ -27,8 +27,11 @@ CLAUDE.md whose directory it touches.
   `profileFor(board_M5StackCoreS3)`, and it takes the 320x240 Core tier with
   `FURBLE_M5COREX` plus `FURBLE_M5STACK_CORES3`, which puts the console on USB
   Serial/JTAG. It pins M5GFX at its own arm, which still tells the SE apart.
-  It has no front buttons, so the touch panel is its whole input and no
-  `setTouchButtonHeightByRatio()` strip is taken. CI (`main.yml`) builds it and
+  It has no front buttons, so the touch panel is its input and no
+  `setTouchButtonHeightByRatio()` strip is taken; the AXP2101 power key is
+  read as `M5.BtnPWR`, and a double click toggles the screen lock as on the
+  Core2. A CoreS3 SE on this image takes the same touch arm and the
+  conservative unknown row: untested, but operable. CI (`main.yml`) builds it and
   its `-debug` variant with both budgets; release, Pages and the web installer
   do not until a unit has run it. See `plans/393-cores3-port.md`.
 - The three 4 MB debug envs use size-optimized debug flags (`-Os -g2 -ggdb2`)
@@ -464,11 +467,14 @@ check.
   pages 100 and 101), and the ILI9341 copy carries the same pair. ST7789V
   sections 9.1.11 and 9.1.12 and ST7796S V1.0 sections 9.2.12 and 9.2.13 need
   120 ms from Sleep Out to the next Sleep In only, plus 5 ms after SLPIN and
-  after SLPOUT before any other command. ILI9342C is the panel on three of
-  the seven board rows: the Core (whose image is also `m5stack-core-usb-debug`),
-  the Core2 and the Tough, which the Core2 image also serves. M5GFX 0.2.27 maps
-  all three rows to `Panel_ILI9342`, so the reverse wait is required on them and
-  the code keeps it.
+  after SLPOUT before any other command. ILI9342C is the panel on four of
+  the eight M5 display rows: the Core (whose image is also
+  `m5stack-core-usb-debug`), the Core2, the Tough, which the Core2 image also
+  serves, and the CoreS3, whose later units carry the ILI9342E. The ILI9342E
+  V100 carries the same 120 ms pair (sections 5.2.12 and 5.2.13, pages 165 and
+  166). M5GFX 0.2.27 maps all four rows to `Panel_ILI9342` (the CoreS3 through
+  its `Panel_M5StackCoreS3` subclass), so the reverse wait is required on them
+  and the code keeps it, for every board alike.
   M5GFX 0.2.27 sends the bare command and no delay
   (`src/lgfx/v1/panel/Panel_LCD.cpp:101-107`,
   `src/lgfx/v1/LGFXBase.hpp:1436-1437`), so both 120 ms waits are furble's:
