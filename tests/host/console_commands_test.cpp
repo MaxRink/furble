@@ -373,6 +373,58 @@ void testOTAStatus(void) {
 
   Furble::OTA::StatusStore::getInstance().set(idle);
 }
+
+// The `mqtt` command and the MQTT settings arms exist only in an MQTT image,
+// so `console_commands_mqtt_test` is the one target that reaches them. The
+// client double reports no broker and an unconfigured hub.
+void testMQTTCommands(void) {
+  std::cerr << "test: mqtt commands and settings\n";
+  ConsoleHost::resetDoubles();
+
+  check(runDirect("mqtt").rc != 0, "mqtt without a subcommand is refused");
+  const Result status = runDirect("mqtt status");
+  check(status.rc == 0, "mqtt status returns success");
+  checkContains(status.out, "configured: false", "mqtt status reports the configuration");
+  checkContains(status.out, "connected: false", "mqtt status reports the link");
+  const Result connect = runDirect("mqtt connect");
+  check(connect.rc != 0, "mqtt connect is refused while the hub is unconfigured");
+  checkContains(connect.out, "set mqtt on first", "the refusal names the missing setting");
+  checkContains(runDirect("mqtt disconnect").out, "queued: mqtt disconnect",
+                "mqtt disconnect is queued");
+  checkContains(runDirect("mqtt discovery clear").out, "queued: mqtt discovery clear",
+                "mqtt discovery clear is queued");
+  checkContains(runDirect("mqtt reboot").out,
+                "expected status, connect, disconnect or discovery clear",
+                "an unknown mqtt subcommand is refused");
+
+  // Each MQTT settings arm: its type, a valid write, a refused one and the read.
+  checkContains(runDirect("settings get mqtt_uri").out, "type: string", "mqtt_uri is a string");
+  checkContains(runDirect("settings get mqtt").out, "type: bool", "mqtt is a bool");
+  const Result uri = runDirect("settings set mqtt_uri mqtt://hub");
+  check(uri.rc == 0, "a valid broker URI saves");
+  checkContains(uri.out, "saved: mqtt_uri", "the broker URI save is confirmed");
+  checkContains(runDirect("settings get mqtt_uri").out, "value: mqtt://hub",
+                "the broker URI reads back");
+  checkContains(runDirect("settings set mqtt_uri http://hub").out, "invalid MQTT value",
+                "a non-MQTT scheme is refused");
+  check(runDirect("settings set mqtt_user furble").rc == 0, "the user saves");
+  checkContains(runDirect("settings get mqtt_user").out, "value: furble", "the user reads back");
+  check(runDirect("settings set mqtt_base studio").rc == 0, "the base topic saves");
+  checkContains(runDirect("settings get mqtt_pass").out, "value: unset",
+                "an empty password reads as unset");
+  check(runDirect("settings set mqtt_pass secret").rc == 0, "the password saves");
+  const Result pass = runDirect("settings get mqtt_pass");
+  checkContains(pass.out, "value: set", "a stored password reads as set");
+  check(!contains(pass.out, "secret"), "the password is never printed");
+  check(runDirect("settings set mqtt on").rc == 0, "the hub switch saves");
+  checkContains(runDirect("settings get mqtt").out, "value: true", "the hub switch reads back");
+  checkContains(runDirect("settings set mqtt maybe").out, "expected on or off",
+                "a non-boolean hub switch is refused");
+  check(runDirect("settings set mqtt_ha off").rc == 0, "the discovery switch saves");
+  checkContains(runDirect("settings get mqtt_ha").out, "value: false",
+                "the discovery switch reads back");
+  check(runDirect("settings set mqtt off").rc == 0, "the hub switch returns to off");
+}
 #endif
 
 void testStatusAndVersion(void) {
@@ -3059,6 +3111,7 @@ int main(void) {
   testStatusAndVersion();
 #if defined(FURBLE_MQTT) && FURBLE_MQTT
   testOTAStatus();
+  testMQTTCommands();
 #endif
   testSettings();
   testRailStatus();
