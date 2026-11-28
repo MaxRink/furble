@@ -30,10 +30,15 @@ CLAUDE.md whose directory it touches.
   raises the compiled log maximum of every translation unit in the image, not
   just furble's, so it overrides the image-wide `CONFIG_LOG_MAXIMUM_LEVEL=3`
   cap from plan 106 group A and every component's DEBUG and VERBOSE format
-  strings are linked. `m5stack-core-debug` pays for them with the BMI270 init
-  blob and driver it no longer links, 8,633 to 9,120 bytes depending on the
-  build (plans/347), and it is the
-  one debug env that omits the stack protector.
+  strings are linked. `m5stack-core-debug` is the exception: it sets the
+  define in `build_src_flags`, and `pre:patches/furble_log_level.py` adds it
+  to the project libraries under `lib/`, so `src/`, `lib/furble/` and
+  `lib/hal/` stay VERBOSE while ESP-IDF components and libdeps keep the INFO
+  sdkconfig maximum. That frees 22,064 bytes; `m5stack-core-usb-debug` keeps
+  the image-wide flag for component debug output (plans/347, Follow-up). The
+  Core debug env also drops the BMI270 init blob and driver, 8,633 to 9,120
+  bytes depending on the build, and it is the one debug env that omits the
+  stack protector.
 - `m5stack-core-usb-debug` is a developer-only USB-UART fallback with one
   factory app partition. It is not part of the six-board release or web
   installer matrices and has no wireless update or rollback path. Normal CI
@@ -64,9 +69,8 @@ CLAUDE.md whose directory it touches.
   the first probe and nothing drives the W5500 pins; the assignment alone was
   not enough, see plans/implemented/352-m5gfx-board-pin.md. `tools/check_m5gfx_pinning.py`
   fails a branch where a pin stops taking effect. Core debug fits its OTA slot
-  again and is a mandatory CI lane; with the u-blox driver (plan 321) and the
-  esp_err codes in error logs (plan 106) it is 1,740,400 bytes, 400 under the
-  slot. Log V2 writes
+  again and is a mandatory CI lane; with the furble-scoped log level it is
+  1,718,432 bytes, 22,368 under the slot (plans/347, Follow-up). Log V2 writes
   one record as three vprintf calls, so `FurbleCrashLog` joins fragments up to
   the newline.
 - Per-env `sdkconfig.<env>` files are committed at the repo root. Debug envs

@@ -349,6 +349,8 @@ same 13 line changes are applied identically to all five board configs.
    in `build_flags`, so it raises the compiled maximum of every translation unit
    in the image and not just furble's, and the `*-debug` builds keep their
    console debug logging without a second config file (plans/347).
+   `m5stack-core-debug` later scoped the flag to furble's `src/` and `lib/` to
+   free its OTA slot; see the plans/347 follow-up.
 
 2. Item 2, silence release assertions. Set
    `CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y` and

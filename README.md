@@ -378,8 +378,12 @@ Build, flash and watch the log:
 
 The runtime log level still starts at `INFO` because `CONFIG_LOG_DEFAULT_LEVEL`
 is `3` in the committed `sdkconfig` files. Call
-`esp_log_level_set("*", ESP_LOG_VERBOSE)` to lift it. The ceiling
-`CONFIG_LOG_MAXIMUM_LEVEL` is already `5`, so no `sdkconfig` change is needed.
+`esp_log_level_set("*", ESP_LOG_VERBOSE)`, or type `log * verbose` at the
+console, to lift it. The level cannot exceed what each file compiled in. The
+debug envs compile with `-DLOG_LOCAL_LEVEL=ESP_LOG_VERBOSE`, so no `sdkconfig`
+change is needed. `m5stack-core-debug` applies it to furble's own `src/` and
+`lib/` only, to fit its OTA slot; use `m5stack-core-usb-debug` for ESP-IDF
+component debug output on the Core.
 
 The M5StickS3 is an ESP32-S3, which has a built-in USB-Serial/JTAG peripheral on
 GPIO19 and GPIO20. Its debug environment selects `debug_tool = esp-builtin`, so

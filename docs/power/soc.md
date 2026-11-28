@@ -882,7 +882,8 @@ This is a documentation and build consistency item, not a separate power lever.
   (`sdkconfig.m5stick-s3:1975-1985`, `sdkconfig.m5stick-c:1710-1720`). Every
   `ESP_LOGI` prints. The debug environments pass
   `-DLOG_LOCAL_LEVEL=ESP_LOG_VERBOSE`, which raises the compiled maximum of
-  every translation unit in the image rather than furble's alone, but the
+  every translation unit in the image rather than furble's alone
+  (`m5stack-core-debug` scopes it to `src/` and `lib/`, plans/347), but the
   runtime default is still INFO (`platformio.ini:117`, `134`, `157`, `183`,
   `200`, `222`).
 - **Evidence:** inferred (kconfig). IDF says the default level limits what is compiled,
