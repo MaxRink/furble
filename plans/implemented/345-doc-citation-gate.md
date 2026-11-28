@@ -336,3 +336,104 @@ definition) so that a future change that starts failing them is a change to the
 gate's contract, not a silent regression. Two tests pin `--base`: a source edit
 that moves a symbol fails an untouched document, and a stale `allow` entry is not
 judged there.
+
+## Follow-up: remapping citations through a diff
+
+State: implemented on `tools/remap-doc-citations` as
+`tools/remap_doc_citations.py` with `tests/test_remap_doc_citations.py`. Not
+merged yet.
+
+### Motivation
+
+The gate finds drift; it does not repair it. Every source insertion moves the
+citations below it, and each branch and each rebase remapped them with a
+throwaway script. The scripts disagreed, and the measurement below shows they
+missed most of the work. Running the new tool with `--check --from C^ --to C`
+on each recent master commit counts the citations C's own source moves should
+have shifted and that its docs did not:
+
+| Commit | PR | Left behind | Already in place | Unmappable |
+| --- | --- | ---: | ---: | ---: |
+| `8feaf591` | #552 | 404 | 627 | 9 |
+| `54ab62fd` | #551 | 622 | 468 | 5 |
+| `8da99ca5` | #555 | 222 | 12 | 9 |
+| `feeb02fa` | #550 | 273 | 862 | 23 |
+| `5badb379` | #531 | 191 | 14 | 0 |
+| `d31b8f95` | #549 | 726 | 132 | 171 |
+| `66b7155f` | #533 | 15 | 304 | 27 |
+| `f6141972` | #534 | 243 | 119 | 6 |
+| `6b2da833` | #548 | 113 | 459 | 0 |
+
+Master merges by squash, so C^ is master at merge time while a branch remapped
+against its own base. A PR that remapped carefully on its branch still leaves
+master's newer lines behind. The gate saw none of this, because most of these
+citations name no symbol.
+
+### Design
+
+The tool imports the gate's citation regex, document discovery, ignore rules
+and `tools/doc_citations.json`. For each cited file changed between `--from`
+and `--to` (default: the working tree) it builds a line map from
+`git diff -U0` hunks. A single line maps through the hunks; a deleted or
+replaced line is reported with what replaced it. A range maps its endpoints: an
+endpoint inside a replaced hunk takes the hunk's new side, a deleted endpoint
+snaps to the nearest surviving line inside the range, and a range with no
+survivor is reported. A citation past the end of its file at `--from`, and a
+citation into a renamed or deleted file, are reported and never rewritten.
+Allow-listed citations are left alone. It rewrites numbers only, never paths or
+prose, and never writes a document that is not strict UTF-8.
+
+The frame rule decides which citations are against `--from`. A doc line
+unchanged since `--from` is moved. A doc line that differs from its `--from`
+side only in citation numbers is checked per citation, the three-case rule:
+
+1. it still holds the old number, so it is moved;
+2. it already holds the mapped number, so it is left alone;
+3. it holds neither, so it is reported and the run exits 1.
+
+Case 2 makes a second run a no-op. Case 3 is a second run after more source
+edits: the first run's numbers belong to no revision the tool can see, and the
+first version of the tool skipped those lines silently. A line added or
+reworded since `--from` is taken to be written against the new code and is
+listed when the map would move it.
+
+Bare `` `:12` `` continuations take the path of the citation before them in the
+same paragraph or table row, because f8182cf5's hand remap moved the ones on
+the same line as their path, and leaving them would make the tool worse than a
+script. A blank line, a new
+table row, a `name:12` that is not a citation and any other path-like code span
+end the carry. The historical example in "Fourteen more citation tokens" above
+was rewritten so its numbers sit outside code spans.
+
+After a rebase, take the new base's side of a conflicting citation line, then
+run the tool twice: `--from "$(git merge-base HEAD origin/master)" --to HEAD`
+for the lines the new base brought, then `--from ORIG_HEAD --to HEAD` for the
+lines the branch carried. The second run sees the first run's numbers as case 2.
+The other order can fail on a line the new base remapped. Branch prose dropped
+on a conflicting line is re-applied by hand. `CONTRIBUTING.md` carries the
+recipe.
+
+### Tests
+
+`tests/test_remap_doc_citations.py` builds small git repositories from one
+template per class: insertion before a citation, at line 0 and at EOF, a pure
+deletion above one, a deleted and an edited cited line, ranges with a deleted
+endpoint, an endpoint in an edited hunk and no survivor, a citation past the
+end at FROM, an untouched file, a rename, continuations, idempotence, the
+iterative case, an added doc line, doc names with a space and a non-ASCII
+character, invalid UTF-8, the allow list, `--check`, a symbol-annotated
+citation that passes the gate only after the remap, and the two-step recipe
+against a real conflicting rebase. pre_review runs the module.
+
+Against f8182cf5 the tool reproduces every hand-remapped citation the gate
+reads. It differs only on continuations whose path sits on an earlier line of
+the paragraph, which the hand pass left unmoved.
+
+### Deviations and open work
+
+The two-step rebase recipe replaces the single `--from <old-base>` run first
+proposed: with the three-case rule that run skips every line master remapped
+and so misses the branch's own shifts. Resyncing master's existing drift needs
+a per-line frame, the commit `git blame` names for each doc line. That is a
+`--blame` mode on the separate `docs/citation-resync` branch, which lands after
+the in-flight pull requests merge.
