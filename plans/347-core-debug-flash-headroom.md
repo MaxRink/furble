@@ -335,9 +335,16 @@ DEBUG lines along with the components', and this one keeps them.
 2. `patches/furble_log_level.py`, a `pre:` script on that env only, reads the
    define back from `build_src_flags` and registers a PlatformIO build
    middleware that recompiles every source under the project `lib/` with it.
-   With no such define it does nothing. It returns the object node, not the
-   node list, because the ESP-IDF builder's own middleware runs after it and
-   calls `srcnode()`.
+   With no such define it does nothing. It takes the library directory from
+   the project config (`platformio` `lib_dir`) and compares real paths, so a
+   symlinked checkout or a worktree still matches. It returns the object node,
+   not the node list, because the ESP-IDF builder's own middleware runs after
+   it and calls `srcnode()`. That node is an `FS.File`, which `lib_archive = no`
+   would hand to `Object()` again; furble keeps the default archive path.
+   `patches/test_furble_log_level.py` covers a `lib/` source, a
+   `.pio/libdeps/` source, a `src/` source, a `lib/` source reached through a
+   symlink, the no-define case and the callback itself, and
+   `reproducible.yml` runs it with the other patch tests.
 3. The stale `platformio.ini` comment that said the USB profile inherits
    `-DFURBLE_GPS_TEXT=0` is corrected: it extends `env:m5stack-core`, not this
    env, and keeps the backend.
@@ -359,5 +366,6 @@ Clean builds of this tree, one env at a time.
 | `tools/size_budget.json` | unchanged. The Core debug RAM figures fell, and measured plus 512 bytes still rounds up to the same KiB budgets |
 | sdkconfig drift | none; no `sdkconfig.*` file changed |
 | `tools/pre_review.py --base origin/master` | `PASS: 14 gates` |
+| rebuild after the review fixes (`lib_dir` from the project config) | `PASS m5stack-core-debug: flash 1,718,416/1,740,800, dram 56,020/57,344, iram 118,496/119,808`, 22,384 bytes of headroom, 16 bytes from the first build and inside the clean-build drift this plan already records |
 | `tools/check_doc_citations.py` | `0 errors of 4011 citations in 214 files` |
 | `sh sim/scripts/check-doc-tokens.sh`, `tools/check_ci_workflows.py`, `tools/check_m5gfx_pinning.py` | all pass |

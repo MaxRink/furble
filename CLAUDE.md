@@ -32,9 +32,9 @@ CLAUDE.md whose directory it touches.
   cap from plan 106 group A and every component's DEBUG and VERBOSE format
   strings are linked. `m5stack-core-debug` is the exception: it sets the
   define in `build_src_flags`, and `pre:patches/furble_log_level.py` adds it
-  to the project libraries under `lib/`, so `src/`, `lib/furble/` and
-  `lib/hal/` stay VERBOSE while ESP-IDF components and libdeps keep the INFO
-  sdkconfig maximum. That frees 22,064 bytes; `m5stack-core-usb-debug` keeps
+  to every project library under `lib/`, so `src/` and `lib/` stay VERBOSE
+  while ESP-IDF components and libdeps keep the INFO sdkconfig maximum. The
+  test is `patches/test_furble_log_level.py`. That frees 22,064 bytes; `m5stack-core-usb-debug` keeps
   the image-wide flag for component debug output (plans/347, Follow-up). The
   Core debug env also drops the BMI270 init blob and driver, 8,633 to 9,120
   bytes depending on the build, and it is the one debug env that omits the
