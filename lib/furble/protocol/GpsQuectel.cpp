@@ -65,6 +65,20 @@ Command verNo(void) {
   return pqtm(GpsText::Op::VERSION, "PQTMVERNO", "");
 }
 
+Command fixRateQuery(void) {
+  Command command = ack(ID_GET_FIX_RATE, GpsText::Op::FIX_RATE, "PAIR051");
+  command.ack = "PAIR051";
+  command.query = true;
+  return command;
+}
+
+Command searchModeQuery(void) {
+  Command command = ack(ID_GET_SEARCH, GpsText::Op::GNSS, "PAIR067");
+  command.ack = "PAIR067";
+  command.query = true;
+  return command;
+}
+
 Command fixRate(uint16_t ms) {
   return ack(ID_FIX_RATE, GpsText::Op::FIX_RATE, "PAIR050," + std::to_string(ms));
 }
@@ -241,14 +255,37 @@ Plan plan(const GpsText::Request &request) {
     const uint8_t without_sbas = static_cast<uint8_t>(mask & ~GpsText::GNSS_SBAS);
     if ((decided & ~GpsText::GNSS_SBAS) != 0) {
       if (gnssSupported(without_sbas, request.q29)) {
-        // queued after the SBAS write: this one goes last
-        plan.commands.push_back(searchMode(without_sbas, request.q29));
+        // PAIR066 reboots the module (Q76 2.3.15 page 43), so it goes first,
+        // before anything the reboot could take with it, and the next command
+        // waits SEARCH_SETTLE_MS. The read-back below settles at runtime what
+        // the document does not say about the rest surviving the reboot.
+        Command search = searchMode(without_sbas, request.q29);
+        search.settle_ms = SEARCH_SETTLE_MS;
+        plan.commands.insert(plan.commands.begin(), search);
+        // $PAIR067 lists GPS, GLONASS, Galileo, BDS and QZSS in that order
+        plan.check.read = searchModeQuery();
+        plan.check.read.check = true;
+        plan.check.flags = true;
+        plan.check.mask = 0x1f;
+        plan.check.expect = (((without_sbas & GpsText::GNSS_GPS) != 0) ? 0x01U : 0U)
+                            | (((without_sbas & GpsText::GNSS_GLO) != 0) ? 0x02U : 0U)
+                            | (((without_sbas & GpsText::GNSS_GAL) != 0) ? 0x04U : 0U)
+                            | (((without_sbas & GpsText::GNSS_BDS) != 0) ? 0x08U : 0U)
+                            | (((without_sbas & GpsText::GNSS_QZSS) != 0) ? 0x10U : 0U);
       } else {
         plan.gnss_refused = true;
       }
     }
   } else {
     plan.gnss = request.gnss;
+  }
+
+  if (!plan.check.valid() && (plan.rate_ms != 0)) {
+    // No search mode to read back: the fix interval is the next most telling
+    // value, because the module's default is 1 Hz.
+    plan.check.read = fixRateQuery();
+    plan.check.read.check = true;
+    plan.check.expect = plan.rate_ms;
   }
 
   plan.fingerprint = GpsText::fingerprint(plan.commands, 0);

@@ -257,13 +257,26 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   GPS task, which also reapplies the plan), a degraded retry and a new autobaud
   lock (`resetText()`) forget it. When in doubt, re-apply: a skipped plan must
   never be the failure mode. A resync does not forget, because a rail wake
-  realigns its bursts that way while the receiver keeps talking. A save frame
+  realigns its bursts that way while the receiver keeps talking. Evidence is
+  read, not assumed: every plan carries a `GpsText::Check`, one read the
+  receiver answers with a value the plan decides (Quectel `PAIR067` or
+  `PAIR051`, Unicore `CFGSYS` or `CFGNAV`). The save queue starts with it and
+  a SKIP sends it, and a mismatch, a refusal or no answer runs
+  `textCheckFailed()`, which resets the ledger and sends the plan again, so a
+  silent reboot or a swapped unit never has defaults saved as the plan. A rail
+  wake also queues the identification query first (`wake_identify`), and a
+  plan whose every command timed out is retried after `TEXT_RETRY_MS`,
+  doubling, at most `TEXT_RETRY_MAX` times. A save frame
   with `settle_ms` (Unicore `$CFGSAVE`) holds the rail for that long after
   every send through `sendSaveFrame()`, which also publishes the hold through
-  `Platform::holdGpsRail()`; the duty path, `textSaveBlocking()` before
-  `disable()` cuts, and `Platform::powerOff()`/`powerOffUntil()` all wait it
-  out. UPD-SOS on UBX stays per cycle: it is navigation state, not
-  configuration (plans/388 follow-up). The backend's fixed state is one heap
+  `Platform::holdGpsRail()` before it checks `Platform::gpsSaveAllowed()`, and
+  gives it back with `textReleaseHold()` once it is over; the duty path,
+  `textSaveBlocking()` before `disable()` cuts, and
+  `Platform::powerOff()`/`powerOffUntil()` all wait it out, the latter two as
+  the last step before the PMIC shutdown, with new saves already refused.
+  `textRestart()` and `sendText()` read `m_TextState` under `m_TextMutex`,
+  because `disable()` frees it. UPD-SOS on UBX stays per cycle: it is
+  navigation state, not configuration (plans/388 follow-up). The backend's fixed state is one heap
   allocation (`GPS::text_state_t`): `enable()` creates it before the UART task
   is woken and `disable()` frees it, because about 230 bytes of sessions and
   status in `.bss` put the classic ESP32 boards over their DRAM budget. The

@@ -629,3 +629,76 @@ the ledger holding a plan at its start, the mid-plan `KEEP`, `forget()`, the rea
 settle, the band keep, the power-off wait, and the restart's reapply
 (`gps-unicore-restart` stays at two resets). The order check and the
 `parseSystem()` checks fail against the first follow-up's code.
+That list did not cover `SEND` clearing `held`; the third follow-up below
+corrects it.
+
+## Follow-up: read-back verification of the ledger
+
+State: implemented on `fix/gnss-388-512-review`, on top of the second
+follow-up. A review of that commit found no blocker, but the ledger still
+trusted a plan on evidence the firmware could not see: a receiver that reboots
+without a rail edge between the plan and its save (a connector bump, a 5 V sag)
+answers nothing wrong, and a unit swapped for another of the same model while
+the rail is off boots its own flash. The decision recorded here is to read the
+plan back rather than infer it.
+
+Every plan now carries one `GpsText::Check`: a cheap read whose answer the plan
+decides, a field index or a run of 0/1 flags, a mask and the expected value
+(`checkMatches()`). The driver sends it as the first frame of every save and on
+every `SKIP`, the wake on which the flash already holds the plan. A value that
+differs, a refusal or no answer runs `textCheckFailed()`, which resets the
+ledger, `saved` included, and sends the plan again; the save is abandoned and
+waits for a read that matches. The read for each dialect:
+
+| Dialect | The plan writes | Read | Reply and source | Compared |
+| :--- | :--- | :--- | :--- | :--- |
+| Quectel | `PAIR066` | `PAIR067` | `$PAIR001,067,0`, then `$PAIR067,<GPS>,<GLO>,<GAL>,<BDS>,<QZSS>,<Reserved>`; Q76 2.3.16 pages 44 and 45, Q29 2.4.16 page 65, example `$PAIR067*3B` answered `$PAIR067,1,1,1,1,1,0*3A` | the five flags, packed GPS bit 0 to QZSS bit 4 |
+| Quectel | no `PAIR066` | `PAIR051` | `$PAIR001,051,0`, then `$PAIR051,<Time>`; Q76 2.3.10 page 39, example `$PAIR051*3E` answered `$PAIR051,1000*13` | the fix interval in ms |
+| Unicore | a mask | `CFGSYS` | `$CFGSYS,<mask>`; UC 3.3 Tables 3-20 and 3-21 pages 44 to 46 | the L1 and SBAS bits (`Unicore::SYS_L1`) |
+| Unicore | no mask | `CFGNAV` | `$CFGNAV,<MeasRate>,<NavRate>,<DRNavRate>`; UC 3.3 Table 3-18 page 43 | MeasRate in ms |
+
+The search mode is the most distinctive Quectel value because a factory part
+runs every constellation it has; the fix rate is the fallback because the
+default is 1 Hz. For a Quectel getter the `$PAIR001` result 0 only says the
+command was taken, so `match()` waits for the value line under `Command::ack`.
+
+| Finding | Verified against | Verdict | Fix | Test |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 a silent reboot between apply and save saved defaults as the plan | `textSave()` trusted `held` | confirmed | the save queue starts with the read-back; a mismatch aborts the save before `$CFGSAVE` and resends the plan | `gps-unicore-silent-reboot` (one save, of the plan) |
+| 1 a swapped unit was skipped forever | `textBeginPlan()` returned on `SKIP` | confirmed | `SKIP` enqueues the read-back; a mismatch resets the ledger and resends; the version query (`$PQTMVERNO`, `$PDTINFO`) goes first on every rail wake (`wake_identify`), and an identity that names another model resets the ledger | `gps-unicore-swap`; gps-text-sim `testReadBack()` |
+| 1 a spoiled plan in continuous mode was never resent | no wake comes without a duty cycle | confirmed | `Ledger::finished()` returns `Drain`; `SPOILED` arms a retry after `TEXT_RETRY_MS` (30 s), doubling, at most `TEXT_RETRY_MAX` (3) times; a clean drain resets the count | `gps-unicore-retry` |
+| 2 a save could start after a power off began its teardown | `Platform::powerOff()` waited before the SD unmount | confirmed | a `PoweringOff` guard raises `s_PoweringOff` before the teardown; `textSave()` refuses while `gpsSaveAllowed()` is false, and `sendSaveFrame()` publishes its hold before it checks the flag, so either the power off waits for it or it does not send; the wait moved to just before the PMIC shutdown | `boundary-platform-timed-wake` (the SD handshake sees the flag) |
+| 3 `restarted` was stored before the restart frame was sent | `textRestart()` | confirmed | stored after `sendText()`, under `m_TextMutex` | none deterministic: the window is a cross-task ordering the host has no seam for; `gps-unicore-restart` still passes |
+| 4 `PAIR066` went last, so its reboot could take the commands before it | Q76 2.3.15 page 43 | confirmed | it goes first with `SEARCH_SETTLE_MS` (1000 ms, furble's own) after it | gps-text order check |
+| nit removing `m_Held = 0` on `SEND` survived the 308 checks | `Ledger::begin()` | confirmed | `begin(G)` with F held now reads `held()` 0 | gps-text `testLedger()` |
+| nit `s_GpsRailHold` was cleared by the waiter and compared without wrap | `waitGpsRailHold()` | confirmed | the GPS side clears it (`textReleaseHold()`, `Platform::releaseGpsRail()` clears only that exact hold by compare-and-swap); the wait compares a signed tick difference and never stores | `boundary-platform-timed-wake` |
+| nit `textRestart()` and `sendText()` read `m_TextState` without `m_TextMutex` | `disable()` frees it | confirmed | both take the mutex around the read | none |
+
+The second follow-up's mutation evidence said each fix it listed failed its
+test when reverted. Finding 2's `SEND` clearing `held` was not covered: removing
+`m_Held = 0` there passed all 308 checks. The `begin(G)` check above covers it
+now.
+
+Mutation evidence for this follow-up, each reverted in place:
+
+| Reverted | Result |
+| :--- | :--- |
+| the read-back at the head of the save queue | `gps-unicore-silent-reboot` fails: `text.sys` reads the factory `h55155` when the first save lands. Before the scenario asserted that, the wake read-back repaired it one cycle later and the scenario passed, so it now asserts the mask at the save and exactly one save |
+| the read-back on `SKIP` | `gps-unicore-swap` fails: `text.saved` stays 0 |
+| arming the retry of a spoiled plan | `gps-unicore-retry` fails: `text.rate_ms` stays 1000 |
+| `PAIR066` at the front of the queue | gps-text fails 14 of 330 checks |
+| the getter's `$PAIR001` result 0 taken as the answer | gps-text fails 1 of 330 |
+| `m_Held = 0` on `SEND` | gps-text fails 1 of 330 |
+| the `PoweringOff` guard | `boundary-platform-timed-wake` fails: the SD handshake saw saves allowed |
+| the compare-and-swap in `releaseGpsRail()` | `boundary-platform-timed-wake` fails: releasing an older hold cleared a newer one |
+
+The `restarted` ordering and the two `m_TextMutex` reads have no mutation
+test; they close cross-task windows the host suites cannot schedule.
+
+UNVERIFIED, added to section 12 in spirit: no device has answered `PAIR051`,
+`PAIR067` or a bare `$CFGNAV` read; the model answers a Unicore read with the
+value and then `$OK`, which the document does not state. Whether every Quectel
+part reports QZSS in `PAIR067` as the plan wrote it is not stated beyond the
+example; a part that did not would fail the read-back on every wake, which
+costs a resend and a reboot but never a wrong skip. The retry constants and the
+`PAIR066` settle are furble's own values.

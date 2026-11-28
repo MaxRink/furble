@@ -126,6 +126,19 @@ bool VirtualQuectel::outputting(uint32_t now) const {
   return (m_State == State::ON) && !m_GnssOff && !sleeping(now) && fixed(now);
 }
 
+void VirtualQuectel::reboot(uint32_t now) {
+  m_Settings = m_Saved ? m_Flash : Settings();
+  m_GnssOff = false;
+  m_SleepForever = false;
+  m_WakeAt = 0;
+  m_FirstFixAt = now + TTFF_MS;
+}
+
+void VirtualQuectel::swap(void) {
+  m_Flash = Settings();
+  m_Saved = false;
+}
+
 bool VirtualQuectel::q29(void) const {
   const std::string version = m_Options.version;
   return (version.rfind("LC29H", 0) == 0) || (version.rfind("LC79H", 0) == 0);
@@ -180,6 +193,10 @@ std::vector<uint8_t> VirtualQuectel::handle(const std::string &line, uint32_t no
   if (parsed.name == "PQTMVERNO") {
     return bytes(GpsText::frame(std::string("PQTMVERNO,") + m_Options.version + ","
                                 + m_Options.buildDate + "," + m_Options.buildTime));
+  }
+  if (deaf) {
+    unknown++;
+    return {};
   }
   if (parsed.name == "PQTMSAVEPAR") {
     store();
@@ -240,6 +257,25 @@ std::vector<uint8_t> VirtualQuectel::handle(const std::string &line, uint32_t no
       }
       m_Settings.rate_ms = static_cast<uint16_t>(rate);
       return ack(50, 0);
+    }
+    case 51:
+    {  // PAIR051 get fix rate: the ack, then the value (Q76 2.3.10 page 39)
+      std::vector<uint8_t> out = ack(51, 0);
+      const std::vector<uint8_t> value =
+          bytes(GpsText::frame("PAIR051," + std::to_string(m_Settings.rate_ms)));
+      out.insert(out.end(), value.begin(), value.end());
+      return out;
+    }
+    case 67:
+    {  // PAIR067 get search mode: the ack, then the flags (Q76 2.3.16 page 45)
+      std::vector<uint8_t> out = ack(67, 0);
+      const std::string flags =
+          std::string("PAIR067,") + (m_Settings.gps ? "1" : "0") + ","
+          + (m_Settings.glonass ? "1" : "0") + "," + (m_Settings.galileo ? "1" : "0") + ","
+          + (m_Settings.bds ? "1" : "0") + "," + (m_Settings.qzss ? "1" : "0") + ",0";
+      const std::vector<uint8_t> value = bytes(GpsText::frame(flags));
+      out.insert(out.end(), value.begin(), value.end());
+      return out;
     }
     case 62:
     {  // PAIR062 sentence rate, types -1 and 0 to 9
@@ -480,6 +516,16 @@ bool VirtualUnicore::fixed(uint32_t now) const {
   return (m_FirstFixAt == 0) || (static_cast<int32_t>(now - m_FirstFixAt) >= 0);
 }
 
+void VirtualUnicore::reboot(uint32_t now) {
+  m_Settings = m_Saved ? m_Flash : Settings();
+  m_FirstFixAt = now + TTFF_MS;
+}
+
+void VirtualUnicore::swap(void) {
+  m_Flash = Settings();
+  m_Saved = false;
+}
+
 std::vector<uint8_t> VirtualUnicore::ok(void) {
   acks++;
   return bytes(GpsText::frame("OK"));
@@ -516,6 +562,10 @@ std::vector<uint8_t> VirtualUnicore::handle(const std::string &line, uint32_t no
     return bytes(GpsText::frame(std::string("PDTINFO,") + m_Options.model + "," + m_Options.config
                                 + "," + m_Options.hw + "," + m_Options.fw
                                 + ",UC6580-WXYZ,PI10A2235000909"));
+  }
+  if (deaf) {
+    unknown++;
+    return {};
   }
   if (parsed.name == "RESET") {
     uint32_t type = 0;
@@ -575,6 +625,16 @@ std::vector<uint8_t> VirtualUnicore::handle(const std::string &line, uint32_t no
     }
     m_Settings.sentence[id] = static_cast<uint8_t>(rate);
     return ok();
+  }
+  if ((parsed.name == "CFGNAV") && (f.empty() || f[0].empty())) {
+    // the read form outputs the rates (UC 3.3 Tables 3-18 and 3-19); the $OK
+    // after it is the same assumption as for the CFGSYS read
+    std::vector<uint8_t> out =
+        bytes(GpsText::frame("CFGNAV," + std::to_string(m_Settings.rate_ms) + ","
+                             + std::to_string(m_Settings.rate_ms) + ",0"));
+    const std::vector<uint8_t> done = ok();
+    out.insert(out.end(), done.begin(), done.end());
+    return out;
   }
   if (parsed.name == "CFGNAV") {
     uint32_t meas = 0;

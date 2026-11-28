@@ -199,8 +199,15 @@ uint32_t textPeriodMsLocked(void) {
   return isQuectelLocked() ? quectel.periodMs() : unicore.periodMs();
 }
 
+// `action gps-text-mute` stops the text receiver's NMEA output without
+// touching its command port, so a scenario can hold off the first duty cycle.
+bool textMuted = false;
+
 bool textOutputtingLocked(void) {
   const uint32_t now = Furble::Sim::clockMillis();
+  if (textMuted) {
+    return false;
+  }
   return isQuectelLocked() ? quectel.outputting(now) : unicore.outputting(now);
 }
 
@@ -1031,6 +1038,37 @@ std::string furble_sim_m10_query(const std::string &key) {
  * furble_sim_m10_query. Keys are "<field>" with the dialect selected by the
  * model on the port.
  */
+bool furble_sim_text_action(const std::string &name) {
+  std::lock_guard<std::mutex> lock(gpsMutex);
+  const uint32_t now = Furble::Sim::clockMillis();
+  const bool quectelOn = isQuectelLocked();
+  if (!quectelOn && !isUnicoreLocked()) {
+    return false;
+  }
+  if (name == "gps-text-mute" || name == "gps-text-unmute") {
+    textMuted = (name == "gps-text-mute");
+  } else if (name == "gps-text-deaf" || name == "gps-text-hear") {
+    const bool deaf = (name == "gps-text-deaf");
+    quectel.deaf = deaf;
+    unicore.deaf = deaf;
+  } else if (name == "gps-text-reboot") {
+    if (quectelOn) {
+      quectel.reboot(now);
+    } else {
+      unicore.reboot(now);
+    }
+  } else if (name == "gps-text-swap") {
+    if (quectelOn) {
+      quectel.swap();
+    } else {
+      unicore.swap();
+    }
+  } else {
+    return false;
+  }
+  return true;
+}
+
 std::string furble_sim_text_query(const std::string &key) {
   std::lock_guard<std::mutex> lock(gpsMutex);
   const uint32_t now = Furble::Sim::clockMillis();

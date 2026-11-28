@@ -62,6 +62,7 @@ the firmware version through `gps text`.
 | Operation | Sentence | UC table, page | Notes |
 | :--- | :--- | :--- | :--- |
 | fix rate | `CFGNAV,<ms>,<ms>,` | 3.19, 43 | measRate must equal navRate or the receiver answers FAIL; furble sends 100 to 1000 ms |
+| fix rate read | `CFGNAV` | 3.18, 43 | answered `$CFGNAV,<MeasRate>,<NavRate>,<DRNavRate>`; the read-back when the plan writes no mask |
 | sentence rate | `CFGMSG,0,<id>,<rate>` | 3.10 to 3.12, 34-36 | ids 0 GGA, 1 GLL, 2 GSA, 3 GSV, 4 RMC, 5 VTG; rate 0 or 1 |
 | constellation read | `CFGSYS` | 3.20, 44 | answered `$CFGSYS,<mask>`; first in the queue, then a one second quiet window so a trailing `$OK` cannot be credited to the write |
 | constellation | `CFGSYS,h<mask>` | 3.20 and 3.21, 44-46 | sent straight after the read, before the rest of the plan, because it resets the receiver and an unsaved configuration does not survive a reset (Table 3-24 page 47); one second of quiet after it |
@@ -101,7 +102,7 @@ writing blind would turn a dual-frequency part into an L1 one.
 ## The constellation rules
 
 UC 3.3 page 46 states three dependencies that `Unicore::gnssSupported()`
-(`lib/furble/protocol/GpsUnicore.h:209`) enforces:
+(`lib/furble/protocol/GpsUnicore.h:217`) enforces:
 
 - QZSS functions only when GPS is enabled.
 - SBAS functions only when GPS or BDS is enabled.
@@ -128,14 +129,35 @@ Both the standby refusal and a platform refusal are visible in `gps text`, in th
 `refused:` line the Raw NMEA page renders, and in `gps.text.refused` in the
 simulator, which is the point: a setting that does nothing says so.
 
+## The read-back
+
+A plan carries one cheap read whose answer tells whether the receiver runs it.
+When the plan writes a mask, that read is the `CFGSYS` read above, and the L1
+and SBAS bits of the answer (`Unicore::SYS_L1`) are compared with the plan's;
+the other bands are the receiver's and are not checked. Otherwise it is the
+`CFGNAV` read, whose `MeasRate` is compared with the planned interval (UC 3.3
+Table 3-18 page 43). A read is answered by its value, never by a bare `$OK`.
+
+The driver sends the read before every `$CFGSAVE` and on every wake that would
+skip the plan because the flash already holds it. A value that differs, a
+`$FAIL` or no answer means the part does not run the plan: it rebooted without a
+rail edge between the plan and the save, or it was swapped for another unit
+while the rail was off. The driver then forgets the plan and its saved copy and
+sends the plan again, and the save waits for a read that matches, so factory
+settings are never saved as the plan. `$PDTINFO` is sent again on every rail
+wake, so a different product on the port is caught too. A plan whose every
+command timed out, which no wake will resend in continuous mode, is retried
+after `GPS::TEXT_RETRY_MS` (30 s), doubling up to `GPS::TEXT_RETRY_MAX` (3)
+times. Those two values are furble's own.
+
 ## The save path
 
 `$CFGSAVE` writes the current configuration to flash (UC 3.3 Table 3-24 page 47).
 "Do NOT power off the product within one second after entering the $CFGSAVE
 command": a cut in that second may restore the factory settings. The save carries
-`Unicore::SAVE_SETTLE_MS` (`lib/furble/protocol/GpsUnicore.h:119`), and the driver
+`Unicore::SAVE_SETTLE_MS` (`lib/furble/protocol/GpsUnicore.h:123`), and the driver
 holds the rail on for that long after every `$CFGSAVE` frame it sends, answered
-or not (`src/FurbleGPSText.cpp:600`), on the duty path and on the blocking
+or not (`src/FurbleGPSText.cpp:711`), on the duty path and on the blocking
 shutdown path alike. The 1.5 s save budget stretches to cover a resent frame. A
 product without flash refuses the command with `$FAIL,0`, and the driver records
 that and does not retry it in the same session.
@@ -148,20 +170,24 @@ on every duty wake either. The driver trusts that only while it has evidence the
 receiver kept its configuration (`GpsText::Ledger`): a `$RESET` it sent, a
 degraded retry after a silent receiver and a new autobaud lock all forget it, and
 the next configuration pass sends the plan again. A restart applies the plan
-again at once.
+again at once, and a read-back that does not match forgets the saved copy too.
 
 Every other path that drops the rail waits out the same second:
 `Platform::powerOff()` and `Platform::powerOffUntil()` read the hold the save
-publishes through `Platform::holdGpsRail()`. The console `gps power off` is a
-rail experiment and does not wait.
+publishes through `Platform::holdGpsRail()`. A power off sets its flag before
+its teardown starts, and no save begins once it is set
+(`Platform::gpsSaveAllowed()`); the wait for a save already on the wire is the
+last step before the PMIC shutdown. The console `gps power off` is a rail
+experiment and does not wait.
 
 ## Simulation
 
 `seed gps_model unicore` puts `Sim::VirtualUnicore` on the port. It answers
 `$PDTINFO`, acknowledges valid commands with `$OK`, refuses a mask that breaks a
 rule or a `CFGNAV` whose two rates differ with `$FAIL,0`, answers `$FAIL,1` to a
-bad checksum, answers the `CFGSYS` read with its mask and then an `$OK` (an
-assumption: the document does not say), comes back from a `$RESET` with what it
+bad checksum, answers the `CFGSYS` read with its mask and the `CFGNAV` read
+with its rates, each followed by an `$OK` (an assumption: the document does not
+say), comes back from a `$RESET` with what it
 saved and nothing else, starts its mask at the
 dual-frequency `h55155` of the document's example (an assumption: no default is
 stated), refuses an L5 set that is not uniform, resets on a `CFGSYS` write,
@@ -170,7 +196,9 @@ a `CFGSAVE`'s second in `text.early_cuts` and loses its flash to it, and stays
 silent for a command it does not know. `seed
 gps_unicore_no_flash true` models a product without flash and `seed
 gps_unicore_silent true` a part that answers nothing at all, which keeps the NMEA
-backend. Scenarios read its state through the `text.` query keys.
+backend. The `gps-text-*` actions in [docs/sim.md](../sim.md) mute it, deafen it,
+reboot it silently or swap it; `gps-unicore-silent-reboot`, `gps-unicore-swap`
+and `gps-unicore-retry` cover the read-back and the retry. Scenarios read its state through the `text.` query keys.
 
 ## Open rows
 

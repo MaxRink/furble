@@ -230,7 +230,41 @@ struct Command {
    * it. A bare Unicore $OK does not, and a $FAIL still refuses it.
    */
   bool query = false;
+  /**
+   * A read that checks a plan rather than one that builds it: its answer is
+   * compared with a Check, and a mismatch or no answer means the receiver does
+   * not run the plan the driver thought it ran.
+   */
+  bool check = false;
 };
+
+/**
+ * An unsigned value in a reply field: decimal, or hexadecimal after an h or H
+ * (UC 1.3 pages 3 and 4). No sign, no space and nothing past 32 bits.
+ */
+bool parseUnsigned(const std::string &text, uint32_t &value);
+
+/**
+ * A read-back that confirms the receiver runs a plan.
+ *
+ * read is the query (Command::query and Command::check set, empty body when the
+ * plan writes nothing that can be read back). The reply names read.ack; its
+ * field `field` carries the value, or with flags the fields from `field` on
+ * are 0 or non-zero flags packed lowest bit first. The plan is confirmed when
+ * the value masked with mask equals expect.
+ */
+struct Check {
+  Command read;
+  uint8_t field = 0;
+  bool flags = false;
+  uint32_t mask = 0xffffffffU;
+  uint32_t expect = 0;
+
+  bool valid(void) const { return !read.body.empty(); }
+};
+
+/** Does this reply confirm the check? False for a reply that is not its answer. */
+bool checkMatches(const Check &check, const Line &line);
 
 /**
  * A fingerprint of a command queue: FNV-1a over every body, in order, then over
@@ -279,25 +313,32 @@ class Ledger {
     return Begin::SEND;
   }
 
+  /** What a drain decided. */
+  enum class Drain : uint8_t {
+    NONE,    /**< no plan was pending, or the queue is not empty yet */
+    CLEAN,   /**< the plan is what the receiver runs */
+    SPOILED, /**< a command went unanswered: the plan has to be sent again */
+  };
+
   /**
    * One command of the pending plan ended. A verdict that leaves the
    * receiver's state unknown spoils the plan; drained says the queue is empty.
    */
-  void finished(Verdict verdict, bool spoils, bool drained) {
+  Drain finished(Verdict verdict, bool spoils, bool drained) {
     if (!settled(verdict) || spoils) {
       m_Clean = false;
     }
-    if (drained) {
-      this->drained();
-    }
+    return drained ? this->drained() : Drain::NONE;
   }
 
   /** The queue emptied: the pending plan is what the receiver runs, if clean. */
-  void drained(void) {
-    if (m_Pending != 0) {
-      m_Held = m_Clean ? m_Pending : 0;
-      m_Pending = 0;
+  Drain drained(void) {
+    if (m_Pending == 0) {
+      return Drain::NONE;
     }
+    m_Held = m_Clean ? m_Pending : 0;
+    m_Pending = 0;
+    return (m_Held != 0) ? Drain::CLEAN : Drain::SPOILED;
   }
 
   /** The receiver may have lost its RAM configuration. */

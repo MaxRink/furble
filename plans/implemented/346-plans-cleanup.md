@@ -192,7 +192,7 @@ their state. Neither this plan nor its review record is listed against itself.
 | [17-imu-gestures.md](../17-imu-gestures.md) | Merged as #45, but it names the StickS3 deep wake path as "for a later PR. Not implemented here", and no other plan owns that work. |
 | [173-review-feedback.md](../173-review-feedback.md) | Stays with plan 173. |
 | [173-sim-scheduler-visibility.md](../173-sim-scheduler-visibility.md) | The README ownership table still assigns it issues #283 and #289, and the document records CI and hardware validation as pending. |
-| [18-gps-motion.md](../18-gps-motion.md) | "Phase 2 receiver policy is still open: nothing consumes `isStationary()`." Confirmed by `src/FurbleGPS.cpp:2448`. |
+| [18-gps-motion.md](../18-gps-motion.md) | "Phase 2 receiver policy is still open: nothing consumes `isStationary()`." Confirmed by `src/FurbleGPS.cpp:2481`. |
 | [18-review-feedback.md](../18-review-feedback.md) | Stays with plan 18. |
 | [25-multiconnect-ui.md](../25-multiconnect-ui.md) | The plan 10 reconciliation is unfinished: `Control::updateConnStats()` exists at `src/FurbleControl.cpp:210` while the Cameras rows still carry "No live RSSI here" in `src/FurbleUI.cpp`, so the rows never read the cached snapshot. |
 | [28-emulator.md](../28-emulator.md) | Carries a `## Remaining work` section; the screenshot command is still open. |

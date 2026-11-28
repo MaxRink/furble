@@ -14,6 +14,7 @@
 
 #include "FurbleControl.h"
 #include "FurbleFeedback.h"
+#include "FurblePlatform.h"
 #include "FurblePower.h"
 #include "FurbleSD.h"
 #include "FurbleSettings.h"
@@ -137,6 +138,7 @@ SD &SD::getInstance(void) {
 }
 
 bool SD::powerOff(void) {
+  gpsSaveAllowedAtPowerOff = Platform::gpsSaveAllowed();
   return true;
 }
 

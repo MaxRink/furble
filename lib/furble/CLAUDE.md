@@ -255,7 +255,12 @@ protocol core.
   built on both: a plan counts as running only once its queue drained with
   every command settled, a re-entry with the same plan mid-flight is `KEEP`,
   and `forget()` is for anything that may have cost the receiver its RAM. It
-  must never let a plan be skipped on a guess. A Quectel part the Q29 document
+  must never let a plan be skipped on a guess. A plan's `GpsText::Check` is
+  the read that proves it: `checkMatches()` compares one field, or a run of
+  0/1 flags packed into bits, under a mask. A Quectel getter's `$PAIR001`
+  result 0 is not its answer; only the value line under `Command::ack` is.
+  `PAIR066` goes first in the Quectel queue, with `SEARCH_SETTLE_MS` after it,
+  because the module reboots on it. A Quectel part the Q29 document
   covers (`Quectel::q29Model()`) takes only its dual-band `PAIR066` set and has a
   stationary `PAIR080` mode. A Unicore `$CFGSYS` write replaces every band
   bit, so the plan starts with a read, the write built from it goes to the

@@ -326,10 +326,23 @@ class Platform: public PowerBackend {
    * powerOffUntil() wait it out too, because they drop the rail with the rest
    * of the device. Written by the GPS task, read by whoever powers off.
    */
-  static void holdGpsRail(uint32_t until) {
-    s_GpsRailHoldUntil.store(until);
-    s_GpsRailHold.store(true);
+  static void holdGpsRail(uint32_t until) { s_GpsRailHold.store((until == 0) ? 1 : until); }
+
+  /**
+   * The GPS side gives a hold back once it is over. Only that exact hold is
+   * cleared, so a newer one published meanwhile stays.
+   */
+  static void releaseGpsRail(uint32_t until) {
+    uint32_t expected = (until == 0) ? 1 : until;
+    (void)s_GpsRailHold.compare_exchange_strong(expected, 0);
   }
+
+  /**
+   * May the GPS start a configuration save? False from the moment powerOff()
+   * or powerOffUntil() begins its teardown, so no $CFGSAVE starts that the
+   * PMIC would then cut inside its second.
+   */
+  static bool gpsSaveAllowed(void) { return !s_PoweringOff.load(); }
 
   /**
    * Can the board switch the external 5 V output off?
@@ -505,8 +518,16 @@ class Platform: public PowerBackend {
   /** Block until a holdGpsRail() deadline has passed, at most GPS_RAIL_HOLD_MAX_MS. */
   void waitGpsRailHold(void);
   static constexpr uint32_t GPS_RAIL_HOLD_MAX_MS = 3000;
-  inline static std::atomic<uint32_t> s_GpsRailHoldUntil {0};
-  inline static std::atomic<bool> s_GpsRailHold {false};
+  /** The tick the GPS rail is held until, 0 when there is no hold. */
+  inline static std::atomic<uint32_t> s_GpsRailHold {0};
+  inline static std::atomic<bool> s_PoweringOff {false};
+  /** Marks a power-off teardown for gpsSaveAllowed(); cleared when the call returns. */
+  struct PoweringOff {
+    PoweringOff(void) { s_PoweringOff.store(true); }
+    ~PoweringOff(void) { s_PoweringOff.store(false); }
+    PoweringOff(const PoweringOff &) = delete;
+    PoweringOff &operator=(const PoweringOff &) = delete;
+  };
 #if defined(FURBLE_SIM)
   // Simulator observability for the retained PMIC model: the watchdog state
   // reader, the aggregated IRQ line, the motion wake gate and the two injected

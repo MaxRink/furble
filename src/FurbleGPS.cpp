@@ -823,6 +823,12 @@ void GPS::serviceCycle(void) {
         if ((m_TextState == nullptr) || text().save_queue.empty()) {
           const std::lock_guard<std::mutex> ubx(m_UbxMutex);
           m_UbxSosBackup = 2;
+        } else if (text().save_session.active() && text().save_session.command().check) {
+          // The read-back went unanswered: nothing is known, so nothing is
+          // saved and nothing is latched as refused; the next wake resends.
+          text().save_aborted = true;
+          text().stopped = false;
+          textSaveFinished();
         } else {
           text().save_refused = true;
           const std::lock_guard<std::mutex> save(m_TextMutex);
@@ -837,6 +843,8 @@ void GPS::serviceCycle(void) {
       if (m_TextState != nullptr) {
         text().save_session.clear();
         text().save_queue.clear();
+        // the deadline covers the hold, so it is over by now
+        textReleaseHold();
       }
 #endif
       m_RailOffPending = false;
@@ -985,8 +993,12 @@ void GPS::serviceCycle(void) {
       if (m_Degraded.retryDue(now)) {
 #if !defined(FURBLE_GPS_TEXT) || FURBLE_GPS_TEXT
         // A receiver that went silent may have browned out or been reseated:
-        // what it runs is unknown, so the configuration below is sent in full.
+        // what it runs is unknown, so the configuration below is sent in full,
+        // and its identity is read again.
         textForget();
+        if (m_TextState != nullptr) {
+          text().wake_identify = true;
+        }
 #endif
         reset();
         m_ConfigChars = getCounters().chars;
@@ -1152,6 +1164,12 @@ void GPS::beginWindow(uint32_t now) {
     m_ConfigChars = getCounters().chars;
     m_ConfigStart = now;
     m_ConfigPending = true;
+#if !defined(FURBLE_GPS_TEXT) || FURBLE_GPS_TEXT
+    if (m_TextState != nullptr) {
+      // a unit swapped while the rail was off answers with another identity
+      text().wake_identify = true;
+    }
+#endif
   }
 
   m_BurstActive = false;
@@ -1859,6 +1877,19 @@ void GPS::serviceConfig(void) {
     m_ConfigStart = Platform::getInstance().tick();
     m_ConfigPending = true;
   }
+  if ((m_TextState != nullptr) && text().retry_armed && !m_ConfigPending
+      && !m_ConfigInFlight.has_value() && m_ConfigQueue.empty()
+      && (m_CycleState != cycle_state_t::STANDBY) && (m_CycleState != cycle_state_t::RAIL_OFF)
+      && tickReached(Platform::getInstance().tick(), text().retry_at)) {
+    // A plan whose commands went unanswered is sent again, a bounded number
+    // of times; continuous mode has no wake that would do it.
+    text().retry_armed = false;
+    text().retries++;
+    text().wake_identify = true;
+    m_ConfigChars = getCounters().chars;
+    m_ConfigStart = Platform::getInstance().tick();
+    m_ConfigPending = true;
+  }
 #endif
   if (m_ConfigPending) {
     const bool awake = getCounters().chars > m_ConfigChars;
@@ -1908,7 +1939,9 @@ void GPS::serviceConfig(void) {
       const GpsText::Op text_op = config.text_command.op;
       const GpsText::Dialect text_dialect = config.text_command.dialect;
       const uint16_t text_settle = config.text_command.settle_ms;
-      const bool text_query = config.text_command.query;
+      const bool text_sysread = config.text_command.query && !config.text_command.check
+                                && (config.text_command.ack == "CFGSYS");
+      const bool text_check = config.text_command.check;
       const uint32_t now = Platform::getInstance().tick();
       switch (text().session.service(now)) {
         case GpsText::Session::Step::SEND:
@@ -1924,7 +1957,7 @@ void GPS::serviceConfig(void) {
         case GpsText::Session::Step::ACKED:
         {
           finishConfigCommand(CONFIG_ACKED);
-          textConfigFinished(text_query, GpsText::Verdict::ACKED);
+          textConfigFinished(text_sysread, text_check, GpsText::Verdict::ACKED);
           if (text_settle != 0) {
             m_ConfigSettle.arm(Platform::getInstance().tick(), text_settle);
           }
@@ -1937,7 +1970,7 @@ void GPS::serviceConfig(void) {
           const GpsText::Dialect dialect = text_dialect;
           ESP_LOGW(LOG_TAG, "GPS %s refused: %s", GpsText::opName(op),
                    GpsText::verdictName(verdict));
-          textConfigFinished(text_query, verdict);
+          textConfigFinished(text_sysread, text_check, verdict);
           {
             const std::lock_guard<std::mutex> lock(m_TextMutex);
             text().status.last_op = static_cast<uint8_t>(op);
@@ -1963,7 +1996,7 @@ void GPS::serviceConfig(void) {
           } else {
             ESP_LOGW(LOG_TAG, "GPS %s went unanswered", GpsText::opName(op));
           }
-          textConfigFinished(text_query, verdict);
+          textConfigFinished(text_sysread, text_check, verdict);
           {
             const std::lock_guard<std::mutex> lock(m_TextMutex);
             text().status.last_op = static_cast<uint8_t>(op);
