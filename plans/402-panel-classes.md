@@ -1,0 +1,201 @@
+# 402 - Panel classes for controllers M5GFX 0.2.27 does not carry
+
+## 1. Why
+
+The next boards in plans/383 and plans/387 need panels the pinned M5GFX 0.2.27
+has no class for. Listing `src/lgfx/v1/panel/` in the pinned library shows
+`Panel_CO5300` (hardcoded to the T-Watch Ultra's 410x502), `Panel_AMOLED`,
+`Panel_LCD` and three e-paper classes for other controllers, and no ST7796,
+RM67162 or UC8253. plans/387 section 5 says a board whose controller is missing
+"needs a driver first", and that writing one from a pin list is the
+invented-values failure this tree has already had. This plan writes the four
+drivers from the controller documents and the vendors' own init code, pins every
+number in a host test, and leaves the board wiring to the board PRs.
+
+| Panel | Board | Controller | Base class |
+| :--- | :--- | :--- | :--- |
+| 2.33 in 222x480 IPS | LilyGO T-LoRa Pager | Sitronix ST7796U (ST7796S command set) | `lgfx::Panel_LCD` |
+| 240x536 AMOLED | LilyGO T-Display S3 AMOLED | Raydium RM67162 | `lgfx::Panel_AMOLED` |
+| 1.75 in 466x466 AMOLED | Waveshare ESP32-S3-Touch-AMOLED-1.75 | CHIPONE CO5300 | `lgfx::Panel_AMOLED` |
+| 3.1 in 240x320 e-paper | LilyGO T-Deck Pro | UltraChip UC8253 on a Good Display GDEQ031T10 | `lgfx::Panel_HasBuffer` |
+
+Upstream LovyanGFX at `dd228d15` has `Panel_ST7796` and `Panel_RM67162`. The
+default branch of m5stack/M5GFX (latest release 0.3.0) has neither: on
+2026-11-28 its `panel/` directory carries `Panel_CO5300` and no ST7796, RM67162
+or UC8253 class. Neither library
+carries a UC8253 class or a 466x466 CO5300, so moving the pinned library would
+not remove the work, and it is a separate change with its own size review.
+
+## 2. Design
+
+- `include/FurblePanelFacts.h` is pure: no M5GFX, no ESP-IDF. It holds the init
+  lists in M5GFX's encoding, the native geometry, the rotation support mask, the
+  window offset rules of `Panel_LCD` and `Panel_AMOLED`, the flush rounder, the
+  clocks and the reset timing. Every number carries its datasheet section and
+  page or its vendor source line at a pinned commit.
+- `include/FurblePanels.h` holds the four `lgfx` classes in `Furble::Display`.
+  They return the facts tables and add no numbers. Three are header only;
+  `PanelUC8253` is implemented in `src/FurblePanels.cpp`.
+- Each class is behind its own capability macro in `include/FurbleBoardCaps.h`:
+  `FURBLE_HAS_PANEL_ST7796`, `FURBLE_HAS_PANEL_RM67162`,
+  `FURBLE_HAS_PANEL_CO5300_466` and `FURBLE_HAS_PANEL_UC8253`. All four are 0.
+  They are driver capabilities, separate from the `FURBLE_PANEL_` layout tiers,
+  because a board picks one of each. A board PR adds its identity macro to the
+  one it needs. `FURBLE_COMPILE_PANEL_DRIVERS` turns all four on for the
+  compile-only check and is set by no environment.
+- `tests/host/panel_facts_test.cpp` (`panel-facts`) decodes each init list,
+  checks the ST7796 table and offsets against the vendor's own rotation table,
+  checks the CO5300 rotation fallback, and drives the rounder over a grid of
+  windows at every supported rotation, asserting each result is aligned in the
+  controller's coordinates and stays inside the panel.
+
+Attribution: the ST7796 class adapts LovyanGFX's `Panel_ST7796` and the UC8253
+class follows M5GFX's `Panel_GDEW0154M09`; both are Lovyan GFX under the FreeBSD
+licence, and the header and source say so with the author and contributors. The
+init lists are the vendors', not LovyanGFX's. GxEPD2 (GPL-3.0) was read only to
+cross-check the UC8253 sequence; no code was taken from it.
+
+## 3. Per panel
+
+### ST7796 on the T-LoRa Pager ([docs/components/st7796.md](../docs/components/st7796.md))
+
+- Geometry: memory 320x480 (ST7796S V1.0 page 1), glass 222x480 at column 49
+  (LilyGoLib `1189726f` `pins_arduino.h`, `rotation_config`). 49 is centred, so
+  `Panel_LCD`'s mirrored offset is 49 at every rotation; the test checks the
+  driven size and the window offset against all four vendor rows.
+- Rotations: all four in hardware (MADCTL MY, MX, MV, 9.2.28 p183). The vendor's
+  MADCTL is M5GFX's sequence with MX inverted, so `getMadCtl()` is overridden.
+  M5GFX rotation r is the vendor's rotation (r + 1) mod 4: rotation 0 is the
+  upright 222x480 portrait, rotation 3 the vendor's default landscape (0xE8).
+- Colour: BGR on every vendor row, so `rgb_order` false; INVON at the end of the
+  vendor list, so `invert` true.
+- Alignment: none; any window.
+- Clock: TSCYCW 66 ns, about 15 MHz write, TSCYCR 150 ns read (7.4.3 p54). The
+  vendor writes at 80 MHz. The board PR chooses, on the bus it shares with the
+  SD card and the radio.
+- Init: the vendor's 19 entries (`LilyGo_LoRa_Pager.cpp` 357 to 377), each cited
+  to its section. Deviation: E0 and E1 carry 14 parameters as the datasheet
+  lists, not the vendor's 15 with a zero pad. DFC keeps the vendor's and the
+  datasheet's default 80h 02h 3Bh; upstream LovyanGFX's 22h would reverse the
+  source scan.
+
+### RM67162 on the T-Display S3 AMOLED ([docs/components/rm67162.md](../docs/components/rm67162.md))
+
+- Geometry: 240x536 at no offset (T-Display-S3-AMOLED `edd13333`
+  `pins_config.h`). The datasheet's resolution list has no such mode.
+- Rotations: all four (MADCTR MY, MX, MV, page 85). The datasheet's comment
+  column states MV backwards; the vendor's landscape is MX plus MV, which is what
+  `Panel_AMOLED::update_madctl()` writes, and the code follows the vendor.
+- Alignment: even start and even width on both axes (CASET p68, RASET p70).
+- Clock: 20 ns write cycle on the 3-wire table (7.6.1 p132), no quad-SPI table.
+  The vendor runs 75 MHz.
+- Reset: tRESW 10 us, 120 ms complete (7.6.3 p136). The vendor holds 300 ms low
+  and 200 ms high. The board's start() pulses it, as `QspiPanel` does today.
+- Init: the vendor's factory quad-SPI list plus FEh 00h first. Upstream
+  LovyanGFX's OVSS writes on pages 5 and 1 are not in the vendor's list and are
+  not sent.
+
+### CO5300 466x466 on the Waveshare AMOLED 1.75 ([docs/components/co5300.md](../docs/components/co5300.md))
+
+- Geometry: 466x466 at column 6 in 480x480 memory (Waveshare `54816190`
+  `01_HelloWorld.ino` lines 10 and 11; CO5300 V0.01 page 6).
+- Rotations: 0 and 2 only. MADCTL has MY and MX and no MV (7.5.29 p172).
+  `setRotation()` drives 1 as 0 and 3 as 2, so the driven size never swaps and
+  the UI rotates in software. The same fact makes the T-Watch Ultra's rotation 1
+  wrong; that is the T-Watch row's open item and is not changed here.
+- Alignment: even start and even width on both axes (7.5.21 p159, 7.5.22 p161).
+  The offset 6 keeps CASET even.
+- Clock: 20 ns write, and note 3 caps quad-SPI RGB transfers at 50 MHz (6.4.1
+  p107).
+- Reset: tRESW 10 us, 120 ms complete (6.6 p116).
+- Init: Waveshare's `co5300_init_operations`, each command cited. It programs no
+  window; M5GFX's `Panel_CO5300` list programs the T-Watch Ultra's 22 to 431,
+  which is why this is a sibling class and not a subclass.
+
+### UC8253 on the T-Deck Pro ([docs/components/uc8253.md](../docs/components/uc8253.md))
+
+- Geometry: 240 sources by 320 gates, one bit per pixel (GDEQ031T10 1.3 p5).
+- Rotations: all four, in the host buffer; the controller never sees one.
+- Alignment: eight columns (PTL banks, UC8253 p37), any row.
+- Clock: 4-SPI write cycle 100 ns, 10 MHz (GDEQ031T10 3.5 p15).
+- Busy: BUSY_N low while working, and a command during a refresh is ignored
+  (p46), so the wait is bounded at twice the 3 s full refresh (GDEQ031T10 3.2
+  p12) rather than M5GFX's one second.
+- Init: PSR soft reset (RST_N 0, at least 50 us), PSR 1Fh 0Dh, TRES 240x320, CDI
+  D7h, PON, following the module flow on GDEQ031T10 page 16.
+- Deviations from M5GFX's `Panel_GDEW0154M09`, which the structure follows:
+  PSR 1Fh (KW mode) where the module flow writes 0Fh (KWR, where DTM2 is red);
+  the PTL end byte carries 111 in its low bits as the table requires, where M5GFX
+  sends 000; no deep sleep without a reset line, because only a hardware reset
+  ends it (p20) and the T-Deck Pro wires none; no frame or row sized buffer on
+  the caller's stack, where M5GFX uses `alloca`; PON is re-sent by `display()`
+  after a power save.
+
+## 4. What the board PR still owes
+
+- Bus, CS, DC, RST, TE and backlight pins from its facts row, and the clock.
+- The reset pulse for the two AMOLEDs, from the constants here.
+- `Panel::alignOutward()` in LVGL's invalidate event for the RM67162, the CO5300
+  and the UC8253, with the steps in the facts header.
+- The rotation the UI draws in; on the CO5300 a software rotation for landscape.
+- For the UC8253, a flush design that does not hold the UI task for a refresh.
+
+## 5. UNVERIFIED
+
+1. Every class on hardware. None has run on a board.
+2. ST7796U against ST7796S: no ST7796U document was found.
+3. The Pager's `rgb_order`, `invert`, upright rotation and read dummy cycles.
+4. The ST7796 and RM67162 clocks the vendors use, above the documented limits.
+5. RM67162 MV polarity (the datasheet comment against the vendor code) and the
+   240x536 mode, which the datasheet does not list.
+6. The CO5300 466 offset and orientation on a real Waveshare board, and whether
+   V0.00 and V0.01 differ where V0.01 is cited.
+7. UC8253 partial refresh time and quality with the OTP LUT, and whether the
+   fast and partial modes need GxEPD2's temperature override.
+8. M5GFX's 320 ms refresh gap and 300 ms quality settle on the UC8253.
+
+## 6. Sources
+
+Datasheets, retrieved 2026-11-28, cited and not stored:
+
+- Sitronix ST7796S V1.0, <https://dl.espressif.com/dl/schematics/ST7796S_SPEC_V1.0.pdf>, sha256 212f7a8e.
+- Raydium RM67162 Rev 0.0, T-Display-S3-AMOLED `datasheet/RM67162 DataSheet_V0.0.pdf` at `edd133335c9f7c38d1e9be2d0eb67371f1f6428e`, sha256 17174059.
+- CHIPONE CO5300 V0.01, <https://files.waveshare.com/wiki/common/Co5300_Datasheet.pdf>, sha256 2ad0461a.
+- UltraChip UC8253c_A0.6 and Good Display GDEQ031T10 1.0, T-Deck-Pro `hardware/` at `53bcfa593b1df064894a8efc5a7e15e4524b09d2`, sha256 bee25538 and ae78f9aa.
+
+Code, pinned:
+
+- LilyGoLib `1189726f8bd76e436ded757ac4e6136889c98740`.
+- T-Display-S3-AMOLED `edd133335c9f7c38d1e9be2d0eb67371f1f6428e`.
+- T-Deck-Pro `53bcfa593b1df064894a8efc5a7e15e4524b09d2`.
+- waveshareteam/ESP32-S3-Touch-AMOLED-1.75 `54816190c194c3a9cf612f85063899c89b18a776`.
+- LovyanGFX `dd228d15a03900ce658fd62e120dc7cc489915dd`.
+- GxEPD2 `de82887e77a78528ea386e68bba2cb0291d2c319` (GPL-3.0, read only).
+- M5GFX 0.2.27, the pinned library.
+
+## 7. Implementation state
+
+Implemented on `feat/402-panel-classes`. No board selects a class, so no
+shipped image changes.
+
+Verification, 2026-11-28:
+
+- Host: `panel-facts` passes, alone and under ASan and UBSan; the full host
+  suite passes, 239 of 239.
+- Compile check: `PLATFORMIO_BUILD_FLAGS=-DFURBLE_COMPILE_PANEL_DRIVERS pio run
+  -e lilygo-tdeck` builds with all four classes on, with no warning from the new
+  files. `FurblePanels.cpp.o` then carries 4,450 bytes of UC8253 text, which the
+  linker drops because nothing references it. The first attempt failed
+  `-Werror=dangling-pointer` in `readRect()`; the chunk pointer is now put back
+  before the function returns.
+- Image unchanged: `origin/master` and this branch, built back to back in one
+  tree with `FURBLE_VERSION=p402`, give the same `lilygo-tdeck` section sizes,
+  text symbol addresses and symbol sizes (Flash 1,915,645 bytes, RAM 47,384
+  bytes). A first master build in the fresh worktree was 84 bytes smaller in
+  `.flash.text`, all of it Xtensa call and instruction relaxation in four UI
+  functions; the master rebuild reproduced the branch, so that difference is
+  build history, not this change.
+- `python3 tools/check_doc_citations.py`: 0 errors.
+  `python3 tools/pre_review.py --base origin/master`: 14 gates pass. The first
+  run failed the coupling ratchet because the facts header's include guard
+  matched the `FURBLE_PANEL_` capability pattern; it is `FURBLE_PANELFACTS_H`.
