@@ -30,6 +30,8 @@ Ethernet::NetworkUpCallback g_NetworkUpCallback;
 bool g_Initialized = false;
 bool g_LinkUp = false;
 bool g_Connected = false;
+// The last GOT_IP address, kept only to detect a change for the network-up
+// callback. getIP() answers from the transport's live address, never this.
 std::string g_IP;
 uint64_t g_LifecycleEpoch = 0;
 

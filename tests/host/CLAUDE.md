@@ -274,6 +274,10 @@ like every fuzz target.
   their refuse-then-retry path, the cached setting/password state, the
   streamed settings JSON and the identity persistence contract covered there.
   A new route or a new credential path needs a matching case.
+  `webui-handler-eth` builds the same source with `FURBLE_ETHERNET=1` and the
+  production `src/FurbleEthernet.cpp` over `MockEthNetif`, so the wired
+  branches of the gate and `/api/status` run; a wired-only change needs its
+  case there, because the plain target compiles those branches out.
 - `companion-memory` pins the 8,320/4,224 companion first-enable floors.
 - `control-e2e-admit-hook-once-per-target` owns where connect admission
   runs: inside `Control::addActive()`, once per new target, never for a

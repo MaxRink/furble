@@ -467,6 +467,32 @@ target_compile_options(webui_handler_test PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(webui_handler_test PRIVATE Threads::Threads)
 add_test(NAME webui-handler COMMAND webui_handler_test)
 
+# The same handler suite on a wired build (waveshare-s3-eth), linking the
+# production Ethernet module over the host transport, so the FURBLE_ETHERNET
+# branches of the readiness gate and /api/status run (plan 342 follow-up).
+add_executable(webui_handler_eth_test
+               webui_handler_test.cpp
+               webui/webui_platform_stubs.cpp
+               mqtt/cJSON.cpp
+               companion/companion_hmac.cpp
+               eth/MockEthNetif.cpp
+               ${FURBLE_ROOT}/src/FurbleCompanionAuth.cpp
+               ${FURBLE_ROOT}/src/FurbleEthernet.cpp
+               ${FURBLE_ROOT}/src/FurbleWebUI.cpp
+               ${FURBLE_ROOT}/src/FurbleMemoryPressure.cpp)
+target_include_directories(webui_handler_eth_test
+                           PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/webui
+                                   ${CMAKE_CURRENT_SOURCE_DIR}/mqtt
+                                   ${CMAKE_CURRENT_SOURCE_DIR}/companion
+                                   ${CMAKE_CURRENT_SOURCE_DIR}
+                                   ${FURBLE_ROOT}/include)
+target_compile_definitions(webui_handler_eth_test
+                           PRIVATE FURBLE_MQTT=1 FURBLE_WEBUI=1 FURBLE_WEBUI_HOST_TEST=1
+                                   FURBLE_ETHERNET=1)
+target_compile_options(webui_handler_eth_test PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(webui_handler_eth_test PRIVATE Threads::Threads)
+add_test(NAME webui-handler-eth COMMAND webui_handler_eth_test)
+
 # Seeded API fuzzer for the same production WebUI handlers. The fixed corpus
 # covers malformed JSON, auth and origin failures, method mismatches and
 # oversized bodies; seeded mutations widen the search while keeping a finding
