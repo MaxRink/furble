@@ -591,8 +591,11 @@ check.
 - `src/` + `include/`: app layer (tasks, UI, settings, GPS, platform).
 - `lib/furble/`: BLE camera protocol library, one class per vendor mode.
 - `lib/blowfish/`, `lib/preferences/`: support libs used by lib/furble.
-- `lib/hal/`: pure, host-tested chip drivers (AXP2101, BQ27220, XL9555,
-  SX1262 sleep) behind a register-bus seam. See plans/322. The SX1262 timing is
+- `lib/hal/`: pure, host-tested chip drivers (AXP2101, BQ25896, BQ27220,
+  CST9217, TCA8418, TCA9554, XL9555, SX1262 sleep) behind a register-bus seam.
+  See plans/322 and plans/401. No board wires BQ25896, CST9217, TCA8418 or
+  TCA9554 yet. The CST9217 register protocol is vendor-code-derived (SensorLib
+  at 93d109d3), because the Hynitron datasheet has no register map. The SX1262 timing is
   document-only: NRESET low typically 100 us (DS.SX1261-2.W.APP Rev 2.2, 8.1
   p. 53), BUSY 600 ns maximum from the NSS rising edge and held high through
   20 kOhm in sleep (8.3.1 p. 55), and the switching table 8-2 p. 56 gives the
