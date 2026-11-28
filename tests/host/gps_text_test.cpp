@@ -457,19 +457,60 @@ bool testQuectelPlan() {
   check(!plan.platform_refused && plan.nav_mode == 0, "portable is PAIR080 normal mode");
   check(!plan.sbas, "SBAS off is sent because the mask decides it");
 
-  // six sentence commands, the fix rate, the mode, SBAS, the search mode
+  // the search mode, six sentence commands, the fix rate, the mode, SBAS
   check(plan.commands.size() == 10, "the plan queues ten commands");
-  check(plan.commands[0].body == "PAIR062,0,1", "PRUNE keeps GGA");
-  check(plan.commands[1].body == "PAIR062,1,0", "PRUNE drops GLL");
-  check(plan.commands[2].body == "PAIR062,2,0", "PRUNE drops GSA");
-  check(plan.commands[3].body == "PAIR062,3,0", "PRUNE drops GSV");
-  check(plan.commands[4].body == "PAIR062,4,1", "PRUNE keeps RMC");
-  check(plan.commands[5].body == "PAIR062,5,0", "PRUNE drops VTG");
-  check(plan.commands[6].body == "PAIR050,200", "the fix rate follows the sentence set");
-  check(plan.commands[7].body == "PAIR080,0", "portable maps to normal");
-  check(plan.commands[8].body == "PAIR410,0", "SBAS is decided by the mask");
-  check(plan.commands[9].body == "PAIR066,1,0,1,0,0,0",
-        "PAIR066 is last because it reboots an LC76G (Q76 2.3.15 page 43)");
+  check(plan.commands[0].body == "PAIR066,1,0,1,0,0,0",
+        "PAIR066 is first because it reboots the module (Q76 2.3.15 page 43)");
+  check(plan.commands[0].settle_ms == Quectel::SEARCH_SETTLE_MS,
+        "and the next command waits for the reboot");
+  check(plan.commands[1].body == "PAIR062,0,1", "PRUNE keeps GGA");
+  check(plan.commands[2].body == "PAIR062,1,0", "PRUNE drops GLL");
+  check(plan.commands[3].body == "PAIR062,2,0", "PRUNE drops GSA");
+  check(plan.commands[4].body == "PAIR062,3,0", "PRUNE drops GSV");
+  check(plan.commands[5].body == "PAIR062,4,1", "PRUNE keeps RMC");
+  check(plan.commands[6].body == "PAIR062,5,0", "PRUNE drops VTG");
+  check(plan.commands[7].body == "PAIR050,200", "the fix rate follows the sentence set");
+  check(plan.commands[8].body == "PAIR080,0", "portable maps to normal");
+  check(plan.commands[9].body == "PAIR410,0", "SBAS is decided by the mask");
+
+  // The read-back of a plan that writes the search mode is PAIR067 (Q76
+  // 2.3.16 pages 44 and 45), the document's own example byte for byte.
+  check(plan.check.valid() && plan.check.read.body == "PAIR067" && plan.check.read.check
+            && GpsText::frame(plan.check.read.body) == "$PAIR067*3B\r\n",
+        "the search mode is read back with PAIR067");
+  const GpsText::Line all = lineOf("$PAIR067,1,1,1,1,1,0*3A", "pair067");
+  GpsText::Check every = plan.check;
+  every.expect = 0x1f;
+  check(GpsText::checkMatches(every, all), "the example reply is GPS through QZSS on");
+  check(!GpsText::checkMatches(plan.check, all), "and does not confirm a GPS and Galileo plan");
+  check(GpsText::checkMatches(plan.check, lineOf("$PAIR067,1,0,1,0,0,0*3B", "gps gal")),
+        "GPS and Galileo confirm it");
+  check(GpsText::checkMatches(plan.check, lineOf("$PAIR067,1,0,1,0,0,0*3B", "gps gal"))
+            && !GpsText::checkMatches(plan.check, lineOf("$PAIR051,1000*13", "other")),
+        "a reply of another name never confirms it");
+  // A get is answered by $PAIR001,<id>,0 and then the value; the ack alone is
+  // not the answer, a refusal is
+  const GpsText::Command get = plan.check.read;
+  check(GpsText::match(lineOf("$PAIR001,067,0*3A", "get ack"), get) == GpsText::Verdict::NONE,
+        "the get's ack waits for the value");
+  check(GpsText::match(lineOf("$PAIR001,067,3*39", "get refused"), get)
+            == GpsText::Verdict::UNSUPPORTED,
+        "an unsupported get is refused");
+  check(GpsText::match(all, get) == GpsText::Verdict::ACKED, "the value answers the get");
+
+  // without a search mode, the fix interval is read back (Q76 2.3.10 page 39)
+  request = GpsText::Request();
+  request.rate_ms = 500;
+  plan = Quectel::plan(request);
+  check(plan.check.valid() && plan.check.read.body == "PAIR051"
+            && GpsText::frame(plan.check.read.body) == "$PAIR051*3E\r\n",
+        "the fix rate is read back with PAIR051");
+  check(!GpsText::checkMatches(plan.check, lineOf("$PAIR051,1000*13", "default rate")),
+        "the 1 Hz default does not confirm a 500 ms plan");
+  request = GpsText::Request();
+  request.platform = 1;
+  check(!Quectel::plan(request).check.valid(),
+        "a plan with nothing to read back has no check and is never skipped");
 
   // the two-of-three gap: GPS plus GLONASS plus Galileo is not in the list
   request = GpsText::Request();
@@ -487,8 +528,8 @@ bool testQuectelPlan() {
   request.gnss_set = GpsText::GNSS_ALL;
   plan = Quectel::plan(request);
   check(!plan.gnss_refused, "the full set is documented");
-  check(plan.commands.size() == 2 && plan.commands[0].body == "PAIR410,0"
-            && plan.commands[1].body == "PAIR066,1,1,1,1,1,0",
+  check(plan.commands.size() == 2 && plan.commands[1].body == "PAIR410,0"
+            && plan.commands[0].body == "PAIR066,1,1,1,1,1,0",
         "the full set is written in PAIR066 field order, Galileo before BDS");
 
   // pedestrian is fitness mode, which forbids SBAS on the same receiver
@@ -500,8 +541,8 @@ bool testQuectelPlan() {
   check(plan.nav_mode == 1, "pedestrian maps to PAIR080 fitness");
   check(plan.sbas_refused && !plan.sbas, "fitness mode refuses SBAS (Q76 2.3.34 page 60)");
   check(plan.commands.size() == 2, "the mode and the constellation are queued");
-  check(plan.commands[0].body == "PAIR080,1", "the fitness mode goes first");
-  check(plan.commands[1].body == "PAIR066,1,0,0,0,0,0", "the search mode goes last");
+  check(plan.commands[1].body == "PAIR080,1", "the fitness mode follows");
+  check(plan.commands[0].body == "PAIR066,1,0,0,0,0,0", "the search mode goes first");
 
   // stationary has no LC76G mode, and vehicle has none on either document
   request = GpsText::Request();
@@ -666,6 +707,22 @@ bool testUnicorePlan() {
         "a refused value leaves the mask alone, and all 32 bits parse");
   check(Unicore::save().settle_ms >= 1000,
         "the rail stays on a second after CFGSAVE (UC 3.3 Table 3-24 page 47)");
+  // the read-back is the L1 part of the CFGSYS mask
+  check(plan.check.valid() && plan.check.read.check && plan.check.read.body == "CFGSYS",
+        "a plan with a mask is read back with CFGSYS");
+  check(GpsText::checkMatches(plan.check, lineOf("$CFGSYS,h5055*5A", "dual")),
+        "the receiver's dual-band mask confirms the L1 bits");
+  check(!GpsText::checkMatches(plan.check, lineOf("$CFGSYS,h55155*6E", "factory")),
+        "the factory mask does not");
+  GpsText::Request rateOnly;
+  rateOnly.rate_ms = 500;
+  const Unicore::Plan ratePlan = Unicore::plan(rateOnly);
+  check(ratePlan.check.valid() && ratePlan.check.read.body == "CFGNAV",
+        "without a mask the navigation rate is read back (UC 3.3 Table 3-18 page 43)");
+  check(GpsText::checkMatches(ratePlan.check, lineOf("$CFGNAV,500,500,0*07", "nav")),
+        "NavRate is the second field");
+  check(!GpsText::checkMatches(ratePlan.check, lineOf("$CFGNAV,1000,1000,0*07", "nav default")),
+        "the 1 s default does not confirm a 500 ms plan");
   check(!plan.gnss_refused, "the mask is expressible");
 
   request = GpsText::Request();
@@ -805,6 +862,18 @@ bool testLedger() {
   check(mid.begin(G, true) == Begin::SEND, "a changed plan mid-flight replaces the old one");
   mid.finished(GpsText::Verdict::ACKED, true, true);
   check(mid.held() == 0, "a refused CFGSYS read spoils the plan");
+
+  // a new plan while another is held: from its first command the receiver
+  // runs neither in full, so nothing is held until the new one drains
+  GpsText::Ledger change;
+  (void)change.begin(F, false);
+  check(change.drained() == GpsText::Ledger::Drain::CLEAN, "a clean drain says so");
+  check(change.begin(G, false) == Begin::SEND && change.held() == 0,
+        "a changed plan clears what the receiver was believed to run");
+  check(change.finished(GpsText::Verdict::TIMEOUT, false, true) == GpsText::Ledger::Drain::SPOILED,
+        "an unanswered command reports a spoiled plan, so the driver retries it");
+  check(change.finished(GpsText::Verdict::ACKED, false, true) == GpsText::Ledger::Drain::NONE,
+        "a drain with no plan pending reports nothing");
 
   // a part that keeps its RAM across a cut still runs what it ran
   GpsText::Ledger kept;

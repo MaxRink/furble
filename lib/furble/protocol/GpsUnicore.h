@@ -84,6 +84,10 @@ constexpr uint32_t SYS_GLO_BANDS = 1UL << 9;
 constexpr uint32_t SYS_GAL_BANDS = (1UL << 13) | (1UL << 14);
 constexpr uint32_t SYS_QZSS_BANDS = (1UL << 17) | (1UL << 18);
 
+/** The bits furble's own mapping writes: one L1 signal per constellation, and SBAS. */
+constexpr uint32_t SYS_L1 =
+    SYS_GPS_L1CA | SYS_BDS_B1I | SYS_GLO_L1 | SYS_GAL_E1 | SYS_QZSS_L1CA | SYS_SBAS;
+
 /**
  * The bits that belong to a constellation furble has a setting for, its L1
  * signal and SBAS included. Any other bit (NavIC, and the reserved ones, which
@@ -153,6 +157,7 @@ struct Plan {
   bool psm_refused = false;      /**< Unicore documents no standby command */
   std::vector<Command> commands; /**< send order */
   uint32_t fingerprint = 0;      /**< GpsText::fingerprint() of commands and sys_mask */
+  GpsText::Check check;          /**< the read that confirms the receiver runs it */
 };
 
 /** $PDTINFO: identification (UC 3.2 Table 3-1, page 26). */
@@ -185,6 +190,9 @@ Command messageRate(uint8_t id, uint8_t rate);
  * rule; sysMask() answers that question alone.
  */
 Command system(uint8_t mask, uint32_t current);
+
+/** $CFGNAV with no field: read the rates (UC 3.3 Table 3-18, page 43). */
+Command navQuery(void);
 
 /**
  * $CFGSYS with no field: read the current mask (UC 3.3 Table 3-20, page 44).

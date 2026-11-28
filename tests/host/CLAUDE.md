@@ -226,7 +226,10 @@ cut decision there was reverted to `false`. It asserts that a refused enable
 writes nothing, that a refused cut writes nothing while the last release still
 cuts, and that an interleaved LED and rail update each keep the other's bit and
 serialize. `boundary-platform-timed-wake` also asserts that `powerOff()` and
-`powerOffUntil()` wait out a `Platform::holdGpsRail()` deadline. Its
+`powerOffUntil()` wait out a `Platform::holdGpsRail()` deadline, that a
+release clears only its own hold, and that `Platform::gpsSaveAllowed()` is
+already false when the SD handshake runs (`platform_shims/FurbleSD.h` records
+it). Its
 `platform_shims/freertos/` double makes a tick one millisecond, and
 `vTaskDelay()` in `platform_rail_support.cpp` advances the same fake clock
 `esp_timer_get_time()` reads. Change those assertions when the rail policy changes.
@@ -251,7 +254,9 @@ Quectel result code, `$OK` and `$FAIL`, the session's ack, nack, timeout, retry
 and "processing" behaviour, both planners and the demultiplexer's vendor
 pieces, the busy resend, the fingerprint and its `Ledger` (a plan counts only
 once drained clean, a forget makes it resend, a mid-plan re-entry keeps the
-queue), the Q29 search and navigation tables and the Unicore band keep. `gps-text-sim` drives the same seam end to end against
+queue, a `SEND` clears what the receiver held), the read-back checks of both
+planners and `checkMatches()`, the `PAIR066`-first order, the Q29 search and
+navigation tables and the Unicore band keep. `gps-text-sim` drives the same seam end to end against
 `sim/vendor_gnss.cpp`, so a model that stops answering like the documented part
 fails there rather than only in a scenario. Both take their facts from
 plans/388, which cites the Quectel and Unicore documents by section and page.

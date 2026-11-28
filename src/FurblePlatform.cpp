@@ -790,18 +790,17 @@ bool Platform::hasTicklessIdle(void) {
 }
 
 void Platform::waitGpsRailHold(void) {
-  if (!s_GpsRailHold.load()) {
-    return;
-  }
   // A GPS receiver is still inside the second a $CFGSAVE is owed (UC 3.3 Table
   // 3-24 page 47). The deadline is at most a second or two out; the cap only
-  // keeps a stale or wrapped value from stalling the power off.
+  // keeps a stale or wrapped value from stalling the power off. The GPS task
+  // clears the hold itself, so nothing here erases one published meanwhile.
   const uint32_t start = tick();
-  while ((static_cast<int32_t>(tick() - s_GpsRailHoldUntil.load()) < 0)
-         && ((tick() - start) < GPS_RAIL_HOLD_MAX_MS)) {
+  for (uint32_t until = s_GpsRailHold.load();
+       (until != 0) && (static_cast<int32_t>(tick() - until) < 0)
+       && ((tick() - start) < GPS_RAIL_HOLD_MAX_MS);
+       until = s_GpsRailHold.load()) {
     vTaskDelay(pdMS_TO_TICKS(20));
   }
-  s_GpsRailHold.store(false);
 }
 
 bool Platform::powerOff(void) {
@@ -815,8 +814,9 @@ bool Platform::powerOff(void) {
     return false;
   }
 
-  waitGpsRailHold();
-
+  // From here no GPS save may start; one that started already is waited out
+  // just before the cut.
+  const PoweringOff poweringOff;
   TimeKeeper::getInstance().flush();
   // the SD writer task closes the track and unmounts, wait for it to finish
   if (!SD::getInstance().powerOff()) {
@@ -825,6 +825,7 @@ bool Platform::powerOff(void) {
     ESP_LOGW(LOG_TAG, "SD writer did not acknowledge, refusing to power off");
     return false;
   }
+  waitGpsRailHold();
 
 #if FURBLE_HAS_M5PM1
   const bool wasArmed = m_WatchdogEnabled;
@@ -1152,7 +1153,8 @@ bool Platform::powerOffUntil(uint32_t seconds) {
   if (seconds == 0) {
     return powerOff();
   }
-  waitGpsRailHold();
+  // no GPS save may start from here; one in its second is waited out at the cut
+  const PoweringOff poweringOff;
 
   // A recent GPS or NTP correction may still be inside the RTC write interval.
   // Checkpoint it before a timed shutdown so the resumed deadline is not based
@@ -1250,6 +1252,7 @@ bool Platform::powerOffUntil(uint32_t seconds) {
       clearRecordRegion();
     }
 
+    waitGpsRailHold();
     if (!m5pm1Access([this]() { return m_M5PM1.shutdown(); })) {
       ESP_LOGE(LOG_TAG, "Failed to shut down M5PM1 for timed wake");
       (void)m5pm1Access([this]() { return m_M5PM1.timerClear(); });
@@ -1329,6 +1332,7 @@ bool Platform::powerOffUntil(uint32_t seconds) {
       return false;
     }
 
+    waitGpsRailHold();
     if (board.powerHoldPin >= 0) {
       // The Plus2 releases the pin that keeps its regulator enabled.
       const auto hold = static_cast<gpio_num_t>(static_cast<uint8_t>(board.powerHoldPin));

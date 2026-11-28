@@ -200,7 +200,7 @@ change beyond the two declarations.
 
 ### Where to feed
 
-Feed from `Platform::update()` (`src/FurblePlatform.cpp:1862-1922`), rate limited
+Feed from `Platform::update()` (`src/FurblePlatform.cpp:1866-1926`), rate limited
 to once per second using `Platform::tick()` (`src/FurblePlatform.cpp:649-651`).
 
 `Platform::update()` is called from `UI::task` at `src/FurbleUI.cpp:2125`, once
@@ -270,7 +270,7 @@ easy to get wrong:
 Disarm before anything that intentionally stops the firmware, otherwise the PM1
 resets a device the user asked to switch off:
 
-- `Platform::powerOff()` (`src/FurblePlatform.cpp:808-869`). Call
+- `Platform::powerOff()` (`src/FurblePlatform.cpp:807-870`). Call
   `watchdogEnable(false)` before `m_M5PM1.shutdown()` at line 76.
 - The Theme page restart button, which calls `esp_restart()` at
   `src/FurbleUI.cpp:1990`. A reset re-runs `Platform::getInstance()` and

@@ -225,7 +225,7 @@ was found that states a board-level ID.
 
 Yes, on every access that goes through the helper, and no on two paths.
 
-- `include/FurblePlatform.h:385-409`: `m5pm1Access()` runs the access, and on
+- `include/FurblePlatform.h:398-422`: `m5pm1Access()` runs the access, and on
   any result other than `M5PM1_OK` it increments a retry counter and runs the
   same access a second time. Two failures increment the failure counter.
   The comment states the vendor rule, so the helper exists for exactly this.
@@ -233,7 +233,7 @@ Yes, on every access that goes through the helper, and no on two paths.
   discards the value, so the wake itself is the retried transaction.
 - `src/FurblePlatform.cpp:452-454`: the power-off path notes that the first
   access only wakes the PMIC and goes through the helper for that reason.
-- Not retried: `btnGetState()` in `Platform::update()` (`src/FurblePlatform.cpp:1057`)
+- Not retried: `btnGetState()` in `Platform::update()` (`src/FurblePlatform.cpp:1058`)
   calls the library directly, and so do `begin()`, `setSingleResetDisable()` and
   `setDoubleOffDisable()` at `src/FurblePlatform.cpp:138-140`. A failed button
   read costs one 20 ms poll, because `PlatformPolicy::pm1PollDue` already limits

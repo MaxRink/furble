@@ -998,6 +998,12 @@ action pmic-boost-keep-off
 action pmic-axp192-adc
 action gps-rail-on
 action gps-rail-off
+action gps-text-mute
+action gps-text-unmute
+action gps-text-deaf
+action gps-text-hear
+action gps-text-reboot
+action gps-text-swap
 action wifi-connect
 action wifi-disconnect
 action wifi-fail-auth
@@ -1726,8 +1732,23 @@ and the Unicore model starts at the dual-frequency mask `h55155`.
 resends the plan once the receiver's flash holds it, and `gps-unicore-restart`
 that a `$RESET`, which the Unicore model answers by dropping what it did not
 save, makes the driver apply the plan again. The Unicore model answers a
-`$CFGSYS` read with its mask and then an `$OK`. `gps-quectel-lc76g` and
-`gps-quectel-lc76g-gps` run the LC76G tables.
+`$CFGSYS` read with its mask and then an `$OK`, and a `$CFGNAV` read with its
+rates and then an `$OK`. The Quectel model answers the `$PAIR051` fix rate and
+`$PAIR067` search mode getters with a `$PAIR001` result 0 and then the value
+line. `gps-quectel-lc76g` and `gps-quectel-lc76g-gps` run the LC76G tables.
+
+Six actions disturb a text receiver at the wire, below the driver.
+`gps-text-mute` stops its NMEA output and `gps-text-unmute` restores it, so no
+fix arms a duty cycle until a scenario says so. `gps-text-deaf` makes it ignore
+every command except the identification query and `gps-text-hear` ends that,
+which models a part still booting. `gps-text-reboot` drops the RAM settings
+without a rail edge and keeps the flash, a silent reboot. `gps-text-swap` makes
+the next power-up run factory settings, a unit swapped for another of the same
+model. `gps-unicore-silent-reboot` pins that the save path reads the plan back
+and refuses to save defaults, `gps-unicore-swap` that a wake that would skip
+the plan reads it back first and resends it, and `gps-unicore-retry` that a
+plan whose every command timed out is retried after a back-off in continuous
+mode. Plan 388, third follow-up.
 
 The driver's own vendor text status is read through the `gps.text.` keys, which
 are not the virtual receiver's view: `gps.text.configured`, `gps.text.model`,

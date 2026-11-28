@@ -131,6 +131,9 @@ void furble_sim_uart_set_text_variant(bool noFixRate,
                                       bool silent);
 // Virtual Quectel and Unicore observability, see furble_sim_text_query.
 std::string furble_sim_text_query(const std::string &key);
+// Virtual Quectel and Unicore faults: gps-text-mute/unmute, deaf/hear, reboot
+// and swap. False when no text receiver is on the port.
+bool furble_sim_text_action(const std::string &name);
 /** Are receiver bytes or a receive event still waiting for the GPS task? */
 bool furble_sim_uart_rx_pending(void);
 #endif

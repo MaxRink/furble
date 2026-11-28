@@ -147,9 +147,13 @@ Public headers for the app layer in src/, one header per module
   keeps a duty wake from saving or resending an unchanged plan.
   `text_state_t::restarted` is the one field another task writes (a restart
   from the console or the UI), an atomic the GPS task consumes.
+  It is stored only after the restart frame is sent, under `m_TextMutex`.
   `save_hold_until` is the rail hold a `$CFGSAVE` is owed, and
-  `Platform::holdGpsRail()` publishes it, as two atomics in `Platform`, to the
-  power-off paths.
+  `Platform::holdGpsRail()` publishes it to the power-off paths through one
+  atomic deadline in `Platform`; `releaseGpsRail()` clears only that exact
+  hold, and the waits compare ticks wrap-safe. A second atomic,
+  `s_PoweringOff`, is raised by a `PoweringOff` guard before a power off tears
+  anything down, and `gpsSaveAllowed()` refuses a save while it is up.
 - `FurbleGPS` exposes the CASIC binary test path and AID-INI injection as
   documented public methods. Keep their wire format comments next to the API.
   `GPS::getBackend()` and `getUbxStatus()` are the UBX receiver surface.
