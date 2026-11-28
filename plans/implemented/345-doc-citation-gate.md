@@ -243,9 +243,9 @@ not a footnote.
 Fourteen more citation tokens changed on lines the gate did not flag: siblings
 on a line whose other citation was flagged, the two plan 303 numbers above, and
 a few the gate is blind to. The clearest is `docs/power/soc.md`, which cited
-`src/FurbleControl.cpp:22` and the bare continuation `:1149` for the
-adaptive-power interval, now `:27` and `:1515`. The bare continuation form
-(`:1149` with no path) is not parsed, which is documented above.
+line 22 of `src/FurbleControl.cpp` and the bare continuation 1149 for the
+adaptive-power interval, now lines 27 and 1515. The bare continuation form, a
+colon and a line number with no path, is not parsed, which is documented above.
 
 The merge-train rebase onto `bbe4d22c` moved those files again. #487 added 14
 lines above `Control::sendCommand`, 40 above `Control::disconnect` and 43 above
