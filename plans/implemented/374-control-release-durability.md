@@ -45,7 +45,7 @@ The return value is "at least one target took it", so a single target that
 refuses the command reads as `pdFALSE` to the caller.
 
 The queue that matters is `Control::Target::m_Queue`, 8 entries
-(`include/FurbleControl.h:100`), and the drop is in `Control::Target::sendCommand`
+(`include/FurbleControl.h:99`), and the drop is in `Control::Target::sendCommand`
 (lines 102 to 137 of `src/FurbleControl.cpp` on the base commit):
 
 ```
@@ -123,7 +123,7 @@ Producer and consumer rates bound the window.
 
 - The UI loop runs on `app_main`'s task, which ESP-IDF starts at priority 1 and
   no sdkconfig in this tree overrides. A target task runs at priority 3
-  (`src/FurbleControl.cpp:1430`) and the control task at 4
+  (`src/FurbleControl.cpp:1453`) and the control task at 4
   (`src/main.cpp:524`).
 - Because a runnable target task preempts the UI, the queue holds at most one
   command in normal operation. It can only build a backlog while the target task
@@ -136,7 +136,7 @@ Producer and consumer rates bound the window.
   `m_IdleTimeout = 700` in 10 ms units).
 - In those seconds the producers keep posting. At the fastest intervalometer
   settings one command leaves per 100 ms tick, so 8 slots is 800 ms. A 1 Hz GPS
-  fan-out adds one per second (`src/FurbleControl.cpp:287-289`), and a
+  fan-out adds one per second (`src/FurbleControl.cpp:310-312`), and a
   multi-connect session shares one radio across up to three queues, which
   multiplies each command's latency by the number of cameras.
 
@@ -158,7 +158,7 @@ release that gets through. That makes case 1 the damaging one, and it is why the
 intervalometer and the shutter lock matter even though they are not the busiest
 producers.
 
-`allConnectedLocked` (`src/FurbleControl.cpp:833-863`) is not part of this. It
+`allConnectedLocked` (`src/FurbleControl.cpp:840-870`) is not part of this. It
 decides whether the machine stays `STATE_ACTIVE`; it does not gate the send and
 does not drop anything. The other refusal in `sendCameraCommand` is a target
 whose link is down, which is intended: the press went with the connection.
@@ -421,8 +421,11 @@ press held after the drain. Only Fujifilm, which writes one frame for both
 releases, hid it, and step 7 of the test asserted the refusal.
 
 The rule now lives in `Control::Target::makeRoomForRelease()`
-(`src/FurbleControl.cpp:183`). It takes the queue out, drops the oldest request
-wherever it sits, puts the rest back in order and appends the release. A queue
+(`src/FurbleControl.cpp:183`). It takes the queue out, drops the oldest GPS
+update, or failing that the oldest other request, wherever it sits, puts the
+rest back in order and appends the release. A GPS update goes first because it
+only re-sends the stored fix, so a newer fix loses nothing, while a press is a
+shot the user asked for. A queue
 that holds only releases gives up the oldest release that a later release of
 the same kind repeats, which leaves the camera in the same state after the
 drain; eight releases of two kinds always repeat one, so a full queue never
@@ -431,9 +434,13 @@ is taken between the receives and the sends. The `sendCommand` contract in
 `include/FurbleControl.h`, `src/CLAUDE.md`, `include/CLAUDE.md`,
 `docs/console-commands.md` and the wiki copy now say this.
 
-Evidence: `control-release-durability` step 7 now expects the focus release to
-be accepted, 15 shutter writes (the queued shutter release, six presses and
-the focus release) and the shutter release still first in the journal. A new
-step 7b fills the queue with eight focus releases and expects a shutter release
-to be accepted with 9 writes. Against master's `src/FurbleControl.cpp` the
-test fails five checks across both steps; with the fix it passes.
+Evidence: `control-release-durability` step 7 queues the shutter release, a
+focus press and six presses, and now expects the focus release to be accepted,
+15 shutter writes (dropping the newest press instead of the oldest request
+would be 14) and the shutter release still first in the journal. Step 7b fills
+the queue with eight focus releases and expects a shutter release to be
+accepted with 9 writes. Step 7c interleaves two GPS updates with three shots
+and expects 13 writes, where dropping the first press would be 11. Against
+master's `src/FurbleControl.cpp` the test fails across steps 7 to 7c, and the
+rule that dropped the oldest request without preferring a GPS update fails
+step 7c with 11 writes; with the fix it passes.

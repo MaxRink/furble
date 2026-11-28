@@ -507,7 +507,7 @@ fail-fast call; it does not change the validated behavior.
 
 Five local Clang/aarch64 TSAN probes reported two concrete plain-flag races
 outside the scheduler mutex path: `Target::m_Stopped` was written by the target task at
-`src/FurbleControl.cpp:174` while `targetTasksStopped()` read it at line 649;
+`src/FurbleControl.cpp:180` while `targetTasksStopped()` read it at line 649;
 and `Control::m_State` was written by `setState()` at line 1112 while
 `Control::task()` read it at line 373. The atomic follow-up changes only these
 cross-thread representations: `m_Stopped` is an acquire/release atomic boolean,

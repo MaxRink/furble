@@ -40,7 +40,7 @@ board identity and its simulator model wrong in three ways.
    Reachability, stated because it limits what this change can fix: the shipped
    `waveshare-s3-eth` image is `FURBLE_NO_DISPLAY`, so `UI::doPowerOff()` is not
    compiled in and the console `power off` command refuses on that build
-   (`src/FurbleConsole.cpp:1924`). The refusal below is a profile invariant, not
+   (`src/FurbleConsole.cpp:2059-2062`). The refusal below is a profile invariant, not
    the fix for a failure a user meets on today's image: it keeps any later
    caller, and any UI image flashed onto this board, from latching a half-off
    state.
@@ -124,7 +124,7 @@ Callers, all checked:
   the row's `canPowerOff` is false, so the timer cannot reach a refusal on the
   Waveshare row.
 - The console `power off` command refuses outright on `FURBLE_NO_DISPLAY`
-  builds (`src/FurbleConsole.cpp:1924`), which is every Waveshare image.
+  builds (`src/FurbleConsole.cpp:2059-2062`), which is every Waveshare image.
 - The simulator `Platform::powerOff()` mirrors the gate, so `platform.power_off`
   stays `no` after a refused request instead of claiming success.
 

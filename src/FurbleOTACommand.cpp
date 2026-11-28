@@ -51,8 +51,9 @@ bool isHTTPSUrl(const char *url) {
     }
   }
   const char *authority = url + (sizeof(HTTPS_PREFIX) - 1);
-  // The host is what follows the last '@' in the authority, so `https://@/x`
-  // names no host even though its authority is not empty.
+  // The host is what follows the last '@' in the authority and precedes any
+  // port, so `https://@/x` and `https://:443/x` name no host even though their
+  // authority is not empty.
   const char *host = authority;
   for (const char *cursor = authority;
        (*cursor != '\0') && (*cursor != '/') && (*cursor != '?') && (*cursor != '#'); cursor++) {
@@ -60,7 +61,8 @@ bool isHTTPSUrl(const char *url) {
       host = cursor + 1;
     }
   }
-  if ((host[0] == '\0') || (host[0] == '/') || (host[0] == '?') || (host[0] == '#')) {
+  if ((host[0] == '\0') || (host[0] == '/') || (host[0] == '?') || (host[0] == '#')
+      || (host[0] == ':')) {
     return false;
   }
   for (const char *cursor = url; *cursor != '\0'; cursor++) {
@@ -192,8 +194,7 @@ Handler::Result Handler::handle(const Request &request, const Meta &meta) {
         return refuse(Refusal::Busy, Action::Check);
       }
 
-      Conditions conditions = m_Context.conditions();
-      conditions.updateBusy = m_Engine.busy();
+      const Conditions conditions = m_Context.conditions();
       if (!conditions.linkReady) {
         return refuse(Refusal::LinkDown, Action::Check);
       }

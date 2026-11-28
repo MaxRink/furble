@@ -56,7 +56,7 @@ const bool bootClearsRtcIrq = p.rtcOnBus && (p.timedWake != TimedWake::RTC_ALARM
 check(!(bootClearsRtcIrq && (p.timedWake == TimedWake::RTC_ALARM)), ...);
 ```
 
-`bootClearsRtcIrq` is true only when `timedWake != RTC_ALARM`, so the second conjunct is always false and the check is always true. Truth table over all four combinations: `False/False -> true`, `False/True -> true`, `True/False -> true`, `True/True -> true`. The old assertion (`check(!p.rtcOnBus || p.timedWake == RTC_ALARM)`) could fail and did guard something. The new one asserts nothing, while the comment at :210-216, `src/CLAUDE.md:72-81` and plans/386 (Test evidence) all say the test asserts the boot rule. It does not.
+`bootClearsRtcIrq` is true only when `timedWake != RTC_ALARM`, so the second conjunct is always false and the check is always true. Truth table over all four combinations: `False/False -> true`, `False/True -> true`, `True/False -> true`, `True/True -> true`. The old assertion (`check(!p.rtcOnBus || p.timedWake == RTC_ALARM)`) could fail and did guard something. The new one asserts nothing, while the comment at :210-216, `src/CLAUDE.md:71-80` and plans/386 (Test evidence) all say the test asserts the boot rule. It does not.
 
 The table pins at :209 and :222 still hold the values, so a wrong profile value is caught. It is specifically the claimed boot-rule check that is vacuous. Make it falsifiable: assert a cross-column rule that a row with `rtcOnBus` true has a modelled chip, exercise the `Platform` guard through a seam, or check the guard site itself. Do not describe it as asserting the boot rule until it can fail.
 

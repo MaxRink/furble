@@ -199,9 +199,11 @@ BaseType_t Control::Target::makeRoomForRelease(cmd_t cmd) {
     count++;
   }
 
-  // The victim is the oldest request. A request is disposable: a press it would
-  // have fired is lost and a release behind it answers the camera with an up it
-  // ignores, and a GPS update is replaced by the next fix a second later.
+  // The victim is a request, never a release. The oldest GPS update goes first:
+  // it only re-sends the stored fix, so a newer fix loses nothing, and the next
+  // one comes a second later. Only then the oldest other request, a press: the
+  // shot it would have fired is lost and the release behind it answers the
+  // camera with an up it ignores.
   //
   // A queued release is not disposable, because the two kinds are not
   // interchangeable: on Lumix, Sony, Canon EOS Smart, Nikon Remote, Ricoh and
@@ -212,6 +214,11 @@ BaseType_t Control::Target::makeRoomForRelease(cmd_t cmd) {
   // releases of two kinds always repeat one.
   UBaseType_t victim = count;
   if (count == m_QueueLength) {
+    for (UBaseType_t i = 0; (i < count) && (victim == count); i++) {
+      if (queued[i] == CMD_GPS_UPDATE) {
+        victim = i;
+      }
+    }
     for (UBaseType_t i = 0; (i < count) && (victim == count); i++) {
       if (!isReleaseCommand(queued[i])) {
         victim = i;

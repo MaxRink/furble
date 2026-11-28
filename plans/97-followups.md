@@ -65,14 +65,14 @@ remediation batches. The batch is named in each GATED-ON tag.
   `src/FurbleControl.cpp:53-58, 360-364`. READY-NOW.
   State: already fixed before this tranche. `Target::sendCommand()` drains the
   queue and posts the disconnect at the front, so a full queue cannot drop it
-  (`src/FurbleControl.cpp:104`, 332f711a, #62), and `Control::disconnect()`
+  (`src/FurbleControl.cpp:130-157`, 332f711a, #62), and `Control::disconnect()`
   waits on the target tasks with the caller's own bound instead of spinning on
-  the link (`src/FurbleControl.cpp:1067`, 633fd8f4, #128).
+  the link (`src/FurbleControl.cpp:1173-1187`, 633fd8f4, #128).
   `control_disconnect_test` covers the dead-camera and clean-disconnect paths.
 - Force-complete on disconnect timeout. High. On timeout mark targets stopped,
   clear m_Targets under the mutex, setState(IDLE), log loudly. Never leave
   STATE_DISCONNECTING without an exit edge. Source: plan 96 B3 (C1/C2 pairing
-  in the task brief), `src/FurbleControl.cpp:301-302`. GATED-ON: fix inside
+  in the task brief), `src/FurbleControl.cpp:290-291`. GATED-ON: fix inside
   feat/68-reconnect-restart (#62) before it merges, or immediate follow-up.
   State: already fixed, in #62 itself (332f711a). The restart path
   force-completes on its timeout and moves any target whose task has not
@@ -85,7 +85,7 @@ remediation batches. The batch is named in each GATED-ON tag.
   `src/FurbleControl.cpp:42-47, 371-372`. READY-NOW.
   State: already fixed before this tranche, 633fd8f4 (#128). `disconnect()`
   moves the targets into the drain set under the mutex without running a
-  destructor, and `reapZombieTargets()` (`src/FurbleControl.cpp:1330`) frees
+  destructor, and `reapZombieTargets()` (`src/FurbleControl.cpp:1337`) frees
   only a target whose task has published m_Stopped, so the destructor skips
   its radio call while the lock is held. `control_zombie_cancel_test` and
   `control_reclaim_uaf_test` pin the drain and the reclaim.
@@ -151,7 +151,7 @@ remediation batches. The batch is named in each GATED-ON tag.
 - Lock the three unlocked m_Targets iterations. Medium. updateGPS, allConnected
   plus the ACTIVE fan-out, and the disconnect wait loop all iterate m_Targets
   from different tasks while mutations happen under the mutex. Source: plan 96
-  B5, `src/FurbleControl.cpp:283-328, 360-364`. READY-NOW. Also present
+  B5, `src/FurbleControl.cpp:272-317, 360-364`. READY-NOW. Also present
   upstream, see the upstream section.
   State: already fixed before this tranche, bbe4d22c (#487). updateGPS, the
   ACTIVE fan-out and allConnected all take Control's mutex, and
@@ -159,7 +159,7 @@ remediation batches. The batch is named in each GATED-ON tag.
   addActive and disconnect.
 - Atomics for m_State and m_ConnectCamera, clear on failure, failcount reset.
   Low now, high once #63 lands. m_ConnectCamera is written unlocked and left
-  dangling on failed connects. Source: plan 96 B7, `src/FurbleControl.cpp:174,
+  dangling on failed connects. Source: plan 96 B7, `src/FurbleControl.cpp:182,
   187, 397-399`. READY-NOW, coordinate with feat/66-pairing-code (#63).
   State: already fixed before this tranche. m_State is atomic (cbb61ce9),
   m_ConnectCamera is published under the mutex through a generation-stamped
@@ -178,11 +178,11 @@ remediation batches. The batch is named in each GATED-ON tag.
   CLAUDE.md warns about.
 - setConnSaver fan-out moved off the LVGL task. High leverage. Move the up-to
   18 s HCI fan-out to the control task via a command; document the watchdog
-  feeder decision. Source: plan 96 B9, `src/FurbleControl.cpp:651-656`.
+  feeder decision. Source: plan 96 B9, `src/FurbleControl.cpp:640-645`.
   READY-NOW.
   State: fixed in this tranche, d08621e2, PR #530. setConnSaver() publishes the value
   and wakes the control task, which applies it before any state work
-  (`src/FurbleControl.cpp:1702`, `src/FurbleControl.cpp:1719`), so the LVGL
+  (`src/FurbleControl.cpp:1835`, `src/FurbleControl.cpp:1852`), so the LVGL
   task never enters NimBLE for the toggle. `control_conn_saver_test` is the
   red-first regression. Deviation from the item text: a pending flag applied
   every tick replaces a new command, which keeps the request from being
@@ -455,7 +455,7 @@ remediation batches. The batch is named in each GATED-ON tag.
 - Adaptive TX wrong-direction RSSI caveat. Low to medium, design note.
   getRssi measures the camera TX, so the step-down loop is open; document in
   plan 11 and optionally step up on supervision-timeout disconnects. Source:
-  plan 96 B12, `src/FurbleControl.cpp:563-594`. READY-NOW. Present upstream in
+  plan 96 B12, `src/FurbleControl.cpp:552-583`. READY-NOW. Present upstream in
   latent form, see the upstream section.
   State: the documentation half is already done, in
   [implemented/11-adaptive-tx-power.md](implemented/11-adaptive-tx-power.md),

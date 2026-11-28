@@ -45,10 +45,13 @@
 //      press, a shutter release behind it at the head of the queue, and seven
 //      presses behind that. A focus release arriving at that full queue must be
 //      accepted, because the shutter release does not cover it on Sony and the
-//      other bodies listed above, and it must displace a press, not the queued
-//      shutter release, which keeps its place at the head,
+//      other bodies listed above, and it must displace the oldest request, not
+//      a newer press and not the queued shutter release, which keeps its place
+//      at the head,
 //   7b. fill the queue with focus releases only: a shutter release must still
 //      be accepted, displacing a focus release that a later one repeats,
+//   7c. interleave two GPS updates with three shots: a release must displace
+//      the oldest GPS update, never a press,
 //   8. park once more, queue a teardown, and prove that no command is accepted
 //      once the teardown is queued. That check is deliberately made on a queue
 //      with seven free slots, because a full queue refuses a press on its own
@@ -58,11 +61,15 @@
 //   - the pre-fix sendCommand() (a release is dropped when the queue is full)
 //     fails step 3 (pdFALSE) and step 5 (lastShutterValue stays
 //     kShutterFullPress, which is the shutter held),
-//   - the plan 546 shape (the head is received and re-sent without checking
-//     what it is) passes steps 3 and 4 and fails step 7, 15 writes instead of
-//     16, with the head write a press,
+//   - the plan 546 shape (the head is received and evicted without checking
+//     what it is) passes steps 3 and 4 and fails step 7, 14 writes instead of
+//     15, with the head write not the release,
 //   - the plan 546 fix (a release at the head refuses the incoming release)
-//     fails step 7 (pdFALSE, 16 writes) and step 7b (pdFALSE, 8 writes),
+//     fails step 7 (pdFALSE, the drain ends on a press), step 7b (pdFALSE,
+//     8 writes) and step 7c (pdFALSE, 12 writes),
+//   - dropping the newest press instead of the oldest request fails step 7
+//     (14 writes), and dropping the oldest request without preferring a GPS
+//     update fails step 7c (11 writes),
 //   - disabling the m_DisconnectPending check in Target::sendCommand() fails
 //     step 8, and both of its checks, because the queue there has space.
 
@@ -206,15 +213,17 @@ int main(void) {
   // Step 7: a release must not evict a queued release, and a release of the
   // other kind must still get in. Park again and build the shape plan 546 got
   // wrong: a delivered press, the shutter release that answers it at the head of
-  // the queue, and seven presses behind that. A focus release arriving at that
-  // full queue is not covered by the shutter release (on Sony a focus release is
-  // FOCUS_UP and a shutter release SHUTTER_UP), so it must be accepted, displace
-  // the oldest press behind the head, and leave the queued shutter release where
-  // it was. Fujifilm writes a shutter release as two frames (01 00, 00 00), a
-  // press as two (01 00, 02 00) and a focus release as one (00 00): the shutter
-  // release, six presses and the focus release are 15 writes, where the refusal
-  // the plan 546 rule made would be 16. The first two writes pin the release at
-  // the head, because evicting it instead would also be 15 writes.
+  // the queue, then a focus press and six shutter presses. A focus release
+  // arriving at that full queue is not covered by the shutter release (on Sony a
+  // focus release is FOCUS_UP and a shutter release SHUTTER_UP), so it must be
+  // accepted, displace the oldest request behind the head, which is the focus
+  // press, and leave the queued shutter release where it was. Fujifilm writes a
+  // shutter release as two frames (01 00, 00 00), a press as two (01 00, 02 00),
+  // a focus press and a focus release as one each (01 00, 00 00): the shutter
+  // release, six presses and the focus release are 15 writes, and dropping the
+  // newest press instead of the oldest request would be 14. The refusal the
+  // plan 546 rule made is caught by the return value and by a drain that ends
+  // on a press. The first two writes pin the release at the head.
   Furble::TestSync::armBarrier("target_command_complete", 15000);
   check(control.sendCommand(Control::CMD_SHUTTER_PRESS) == pdTRUE, "press before the second park");
   check(Furble::TestSync::awaitArrival("target_command_complete", 5000),
@@ -224,7 +233,9 @@ int main(void) {
 
   check(control.sendCommand(Control::CMD_SHUTTER_RELEASE) == pdTRUE,
         "the shutter release behind the press is queued");
-  check(fillQueue(Control::CMD_SHUTTER_PRESS, 7) == 7, "seven presses fill the queue behind it");
+  check(control.sendCommand(Control::CMD_FOCUS_PRESS) == pdTRUE,
+        "the oldest request behind it is a focus press");
+  check(fillQueue(Control::CMD_SHUTTER_PRESS, 6) == 6, "six presses fill the queue behind it");
   check(control.sendCommand(Control::CMD_FOCUS_RELEASE) == pdTRUE,
         "a focus release behind a queued shutter release is accepted, not refused");
 
@@ -232,7 +243,8 @@ int main(void) {
   check(control.waitForCameraCommands(10000), "the target queue drains after the focus release");
   const size_t evictionWrites = peer.shutterAccepted() - evictionBaseline;
   check(evictionWrites == 15,
-        "a press made room, not a release: expected 15 accepted shutter writes after the "
+        "the oldest request made room, not a release or a newer press: expected 15 accepted "
+        "shutter writes after the "
         "press, saw "
             + std::to_string(evictionWrites));
   check(peer.lastShutterValue() == FujifilmVirtualCamera::kShutterRelease,
@@ -272,6 +284,39 @@ int main(void) {
             + std::to_string(releasesWrites));
   check(peer.lastShutterValue() == FujifilmVirtualCamera::kShutterRelease,
         "the camera ends the release-only drain released");
+
+  // Step 7c: a GPS update goes before a press. The control task forwards each
+  // CMD_GPS_UPDATE to the target queue, and the update only re-sends the stored
+  // fix, so dropping one loses nothing a newer fix does not carry. Build
+  // [press, GPS, release, press, GPS, release, press, release] and send a focus
+  // release: the first GPS update must make room, so all three shots survive.
+  // Three presses, three releases and the focus release are 13 writes; dropping
+  // the first press instead would be 11.
+  Furble::TestSync::armBarrier("target_command_complete", 15000);
+  check(control.sendCommand(Control::CMD_SHUTTER_PRESS) == pdTRUE, "press before the fourth park");
+  check(Furble::TestSync::awaitArrival("target_command_complete", 5000),
+        "target task parked a fourth time after delivering the press");
+  const size_t gpsBaseline = peer.shutterAccepted();
+  for (int shot = 0; shot < 3; shot++) {
+    check(control.sendCommand(Control::CMD_SHUTTER_PRESS) == pdTRUE, "a shot's press is queued");
+    if (shot < 2) {
+      check(control.sendCommand(Control::CMD_GPS_UPDATE) == pdTRUE,
+            "a GPS update reaches the control queue");
+      // The control task forwards it to the target queue; wait for that hop so
+      // the update sits between the press and the release.
+      std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+    check(control.sendCommand(Control::CMD_SHUTTER_RELEASE) == pdTRUE,
+          "a shot's release is queued");
+  }
+  check(control.sendCommand(Control::CMD_FOCUS_RELEASE) == pdTRUE,
+        "a focus release is accepted by a queue holding GPS updates");
+  Furble::TestSync::release("target_command_complete");
+  check(control.waitForCameraCommands(10000), "the GPS queue drains");
+  const size_t gpsWrites = peer.shutterAccepted() - gpsBaseline;
+  check(gpsWrites == 13,
+        "a GPS update made room before any press: expected 13 accepted shutter writes, saw "
+            + std::to_string(gpsWrites));
 
   // Step 8: once the teardown is queued no command is accepted. The queue holds
   // exactly one item at that point, the CMD_DISCONNECT the drain left at the
