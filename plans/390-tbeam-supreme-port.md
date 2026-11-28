@@ -400,5 +400,20 @@ cited vendor source before it was fixed:
   both envs, all PASS. `derive_sim_heap.py` records 46,656 static DRAM, 283,072
   bytes at app start and 196,128 derived free in `sim/coverage/board_heap.json`.
 
-Open from this pass: the IMU select on the shared SD bus, the SD card on a
-bench, and everything in the open items above that this change did not touch.
+- **Compact boot splash (pre-push review).** Once the splash drew on the T-Beam
+  it garbled itself: the proportional layout put the version at y 32, the board
+  at 44 and the reset reason at 56, while the label band cleared 32 to 45 and
+  the bar sat at 52. A panel of 64 rows or fewer now takes its own layout: the
+  wordmark at size 2 on rows 2 to 17, the version on 22 to 29, the board name on
+  32 to 39, the stage label's band on 41 to 54 and a 4-row bar on 58 to 61, with
+  the reset reason shown as the first label instead of its own line. The timing,
+  `MIN_VISIBLE_MS` included, is unchanged. A splash captured from the T-Beam
+  simulator with `FURBLE_SIM_CAPTURE_SPLASH` shows the five rows apart. The
+  simulator panel is not 1-bit, so how the bar frame's grey thresholds on the
+  SH1106 is a bench look.
+- **IMU select on the SD bus.** The QMI8658's CS 34 is not driven, and it does
+  not need to be: the part has an internal 200 kOhm pull-up on CS, enabled by
+  default (QMI8658A datasheet Rev D, 1.5 Application Diagrams note), so the IMU
+  stays deselected while the card is clocked.
+
+Open from this pass: the SD card on a bench, and everything in the open items above that this change did not touch.

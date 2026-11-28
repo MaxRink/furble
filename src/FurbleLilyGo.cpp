@@ -209,6 +209,17 @@ void Buttons::injectNav(Nav nav) {
   }
 }
 
+void Buttons::injectStep(Nav step) {
+  if ((step != Nav::LEFT) && (step != Nav::RIGHT)) {
+    return;
+  }
+  const uint8_t index = (step == Nav::LEFT) ? 0 : 1;
+  m_Steps[1 - index] = 0;
+  if (m_Steps[index] < MAX_QUEUED_STEPS) {
+    ++m_Steps[index];
+  }
+}
+
 void Buttons::injectKey(uint8_t byte) {
   injectNav(decodeKey(byte));
 }
@@ -262,11 +273,19 @@ bool Buttons::pressed(Nav role) {
     m_Releasing |= bit;
     return true;
   }
+  if (role != Nav::SELECT) {
+    uint8_t &steps = m_Steps[(role == Nav::LEFT) ? 0 : 1];
+    if (steps > 0) {
+      --steps;
+      m_Releasing |= bit;
+      return true;
+    }
+  }
   return (m_Levels & bit) != 0;
 }
 
 bool Buttons::anyPressed(void) const {
-  return (m_Levels | m_Pending | m_Held) != 0;
+  return ((m_Levels | m_Pending | m_Held) != 0) || (m_Steps[0] != 0) || (m_Steps[1] != 0);
 }
 
 }  // namespace LilyGo

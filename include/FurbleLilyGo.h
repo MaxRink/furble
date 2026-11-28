@@ -284,11 +284,11 @@ class Buttons {
    * True when `role` reads as pressed.
    *
    * The level devices (the trackball click, the side button) answer directly.
-   * A key or trackball event is a one-shot: the first call that sees it reports pressed and arms a
-   * release, and the next call for that role reports released. That keeps a
-   * press alive until LVGL actually reads the input device, which polls at
-   * about 33 ms against this driver's 5 ms sample, so a press cannot be
-   * swallowed between two samples. Not const: a read consumes the event.
+   * A key or a queued trackball step is a one-shot: the first call that sees it reports pressed and
+   * arms a release, and the next call for that role reports released. That keeps a press alive
+   * until LVGL actually reads the input device, which polls at about 33 ms against this driver's 5
+   * ms sample, so a press cannot be swallowed between two samples. Not const: a read consumes the
+   * event.
    */
   bool pressed(Nav role);
 
@@ -303,6 +303,21 @@ class Buttons {
 
   /** Test and simulator seam: feed one navigation event without a bus. */
   void injectNav(Nav nav);
+
+  /**
+   * Most trackball steps queued per direction. A step needs a pressed read and
+   * a released read, so LVGL takes one about every 66 ms; a fast roll queues
+   * the rest instead of merging them. The cap bounds how far the focus keeps
+   * moving after the ball stops: four steps is about a quarter second.
+   */
+  static constexpr uint8_t MAX_QUEUED_STEPS = 4;
+
+  /**
+   * Queue one trackball step (LEFT or RIGHT). Steps are counted, not merged,
+   * and a step the other way drops the opposite queue, because the hand
+   * reversed. The sampler calls it; the host test drives it directly.
+   */
+  void injectStep(Nav step);
 
   /**
    * Test and simulator seam: hold or release a navigation role.
@@ -322,6 +337,7 @@ class Buttons {
   uint8_t m_Pending = 0;    // key events not yet read by LVGL
   uint8_t m_Releasing = 0;  // key events whose press was read, release next
   uint8_t m_Held = 0;       // simulator-only held roles
+  uint8_t m_Steps[2] = {};  // queued trackball steps: [0] LEFT, [1] RIGHT
   uint32_t m_Samples = 0;
   TrackballSteps m_Trackball;
 };
