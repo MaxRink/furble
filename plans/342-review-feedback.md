@@ -30,3 +30,13 @@ and UndefinedBehaviorSanitizer (the two ThreadSanitizer probes excluded), and
 `dc5be70f` that kept master's plan 328 index row.
 `python3 tools/check_review_threads.py --repo MaxRink/furble --pr 485` reports
 no unresolved review thread and every check green on the new head.
+
+## Follow-up
+
+Rows 3, 4, 5 and 6 are fixed on `fix/342-status-ip-race`. Row 3: the wired
+answer is live (`Ethernet::getIP()` reads the transport's `assignedAddress()`).
+Row 4: `/api/status` takes `connected` and `ip` from one live read. Row 5: the
+WiFi double has a mutable `station_up` and a down-with-address case. Row 6: the
+warning is gated on the previous `g_GotIp`. Evidence, including the reverted
+behaviour each new case catches, is in
+[342-wifi-lost-ip.md](342-wifi-lost-ip.md#follow-up-one-live-answer-for-connected-and-ip).

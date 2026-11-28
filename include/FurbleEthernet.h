@@ -30,6 +30,16 @@ class Ethernet {
 
     /** Stop the transport and release its resources. */
     virtual void stop(void) = 0;
+
+    /**
+     * The IPv4 address the netif holds right now, or empty.
+     *
+     * A DHCP lease loss resets the netif address at once, but esp-netif posts
+     * IP_LOST only from its ip-lost timer, up to 120 s later, so the event
+     * cache alone keeps a dead address. Called under the Ethernet state lock:
+     * it must not block or emit a callback.
+     */
+    virtual std::string assignedAddress(void) = 0;
   };
 
   using NetworkUpCallback = std::function<void(const std::string &)>;
@@ -49,10 +59,15 @@ class Ethernet {
   /** Stop the transport and clear the network state. */
   static void stop(void);
 
-  /** Return true after link-up has supplied a usable IP address. */
+  /** True while getIP() returns an address. */
   static bool isConnected(void);
 
-  /** Return the current IPv4 address, or an empty string when offline. */
+  /**
+   * The live IPv4 address while link-up and GOT_IP have connected the wire,
+   * else empty. The connection state comes from the events and the address
+   * from the netif, read together under one lock, so a lost lease reads empty
+   * before IP_LOST arrives and a caller never sees connected without an ip.
+   */
   static std::string getIP(void);
 };
 

@@ -38,6 +38,9 @@ int task_creations = 0;
 // live, so the test moves it exactly as esp-netif does: set on GOT_IP, reset
 // to 0 by the ip-lost path before it posts IP_EVENT_STA_LOST_IP.
 uint32_t station_address = 0x0100007f;
+// Whether the station netif is up. A lost lease keeps it up; a stopped driver
+// or a down interface does not, whatever address it last held.
+bool station_up = true;
 esp_event_base_t WIFI_EVENT = "wifi";
 esp_event_base_t IP_EVENT = "ip";
 int esp_event_handler_register(esp_event_base_t, int32_t, esp_event_handler_t h, void *) {
@@ -55,8 +58,7 @@ int esp_netif_get_ip_info(esp_netif_t *, esp_netif_ip_info_t *i) {
   return 0;
 }
 bool esp_netif_is_netif_up(esp_netif_t *) {
-  // A lost lease does not bring the station netif down.
-  return true;
+  return station_up;
 }
 const char *esp_ip4addr_ntoa(const esp_ip4_addr_t *, char *b, int) {
   return std::strcpy(b, "127.0.0.1");
@@ -460,6 +462,16 @@ int main() {
                  "the WebUI readiness answer stayed true after a lost IP")) {
     return 47;
   }
+  // esp-netif re-arms the ip-lost timer at every DHCP start, so the loss event
+  // repeats while no address is held. Only the first one lost an address.
+  const int warningsAfterLoss = esp_log_warn_count;
+  if (loseIp() != 0) {
+    return 54;
+  }
+  if (require(esp_log_warn_count == warningsAfterLoss,
+              "a DHCP retry with no address held logged a lost IP")) {
+    return 55;
+  }
   // GOT_IP queued an NTP start. The cleared address flag must keep SNTP off
   // when the worker runs that deferred work.
   const int sntpLostBefore = sntp_starts;
@@ -475,6 +487,20 @@ int main() {
       || require(Furble::WiFi::getStatus().ip.empty(), "the cache was filled without an event")) {
     return 49;
   }
+  // Plan 342 follow-up: in that window the address must come from the same
+  // live read as the answer, or /api/status sends connected:true with an
+  // empty ip.
+  if (require(Furble::WiFi::assignedAddress() == "127.0.0.1",
+              "the live address is missing before GOT_IP fills the cache")) {
+    return 56;
+  }
+  // A down netif answers no address whatever it last held.
+  station_up = false;
+  if (require(!Furble::WiFi::hasAssignedAddress(), "a down netif with an address read ready")
+      || require(Furble::WiFi::assignedAddress().empty(), "a down netif reported an address")) {
+    return 57;
+  }
+  station_up = true;
   station_address = 0;
   if (gotIp() != 0) {
     return 50;

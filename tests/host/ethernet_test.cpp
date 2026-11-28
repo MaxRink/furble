@@ -149,6 +149,16 @@ int main(void) {
   check(Furble::Ethernet::isConnected(), "the same IP can be reacquired after loss");
   check(callbackCount == 3, "same-IP reacquisition fires network-up");
 
+  // A lease loss zeroes the netif address up to 120 s before IP_LOST. The
+  // readiness answer and the address come from the same live read, so both
+  // drop at once and come back with the address, with no event either way.
+  mock.setAddress("");
+  check(!Furble::Ethernet::isConnected(), "a silent lease loss keeps Ethernet connected");
+  check(Furble::Ethernet::getIP().empty(), "a silent lease loss keeps the stale IP");
+  mock.setAddress("198.51.100.8");
+  check(Furble::Ethernet::getIP() == "198.51.100.8", "the getter does not report the live address");
+  check(callbackCount == 3, "a live address change fires network-up without an event");
+
   Furble::Ethernet::stop();
   check(!Furble::Ethernet::isConnected(), "stop clears the connected state");
   check(Furble::Ethernet::getIP().empty(), "stop clears the active IP");

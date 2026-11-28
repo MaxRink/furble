@@ -283,7 +283,11 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   pulse before `esp_eth_driver_install()` (which runs the PHY hardware reset and
   then the MAC init over SPI) and passes `reset_gpio_num = -1`. Do not hand the
   pin back: a second 100 us assertion would be the last one and under the
-  datasheet minimum.
+  datasheet minimum. `Ethernet::getIP()` takes the connected state from the
+  link and IP events and the address from the transport's live
+  `assignedAddress()` under `g_StateMutex`, and `isConnected()` is that answer
+  being non-empty, because `IP_EVENT_ETH_LOST_IP` waits for the 120 s ip-lost
+  timer while the netif address is already zero.
 - The duty cycle waits until the receiver is identified and the configuration
   queue is idle. The NMEA sentence prune is `Casic::sentenceCommand()`, never a
   hand-written `$PCAS03`: an empty field keeps the receiver's rate, so a short
@@ -425,9 +429,12 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   task and notifies the worker, without stopping the station, the NTP client or
   the driver: esp-netif resets the address to 0 before it posts the event, and
   the DHCP client recovers on its own. A queued NTP start declines because
-  `startNtp()` re-reads `g_GotIp`. `hasAssignedAddress()` answers readiness
-  from that live station netif instead of the cache; the WebUI gate and its
-  status page call it, and MQTT asks the same question of every netif.
+  `startNtp()` re-reads `g_GotIp`. The warning is logged only when an address
+  was held: esp-netif re-arms the ip-lost timer at every DHCP start, so the
+  event repeats while none is. `assignedAddress()` answers readiness and the
+  address from one read of the live station netif instead of the cache, and
+  `hasAssignedAddress()` wraps it; the WebUI gate and its status page call
+  them, and MQTT asks the same question of every netif.
 - `FurbleMemoryPressure`: the runtime load-shedding governor. `tick()` runs
   right after `CrashLog::update()` in both UI loops and reads the internal heap
   once a second. AMBER pauses the WebUI server, RED also pauses the MQTT
@@ -454,9 +461,12 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   host tested in `tests/host/memory_pressure_test.cpp`.
 - `FurbleWebUI`: HTTPS-only browser and REST surface. Keep it fail closed on
   password or TLS identity errors. `networkReady()` is
-  `WiFi::hasAssignedAddress()`, and `/api/status` reports the same answer, so a
-  lost DHCP lease closes the listener instead of serving on a dead address; the
-  cached `WiFi::status_t` keeps the last address until the next event. Camera
+  `WiFi::hasAssignedAddress()` or `Ethernet::isConnected()`, and `/api/status`
+  derives `connected` from the one address string `WiFi::assignedAddress()` or
+  `Ethernet::getIP()` returns, so a lost DHCP lease closes the listener instead
+  of serving on a dead address and the page never sends `connected:true` with
+  an empty `ip`; the cached `WiFi::status_t` keeps the last address until the
+  next event and is read only for the RSSI. Camera
   actions stay on `UI::sendRequest`, settings stay on `Provision::apply`, and
   held releases remain owned until the Control queue accepts them or the camera
   session ends. Complete Control session replacement expires held ownership by
