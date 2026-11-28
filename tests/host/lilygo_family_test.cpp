@@ -295,6 +295,45 @@ void checkButtonLatch(void) {
   buttons.injectHold(Nav::LEFT, false);
   check(!buttons.pressed(Nav::LEFT), "a released hold reads released");
   check(!buttons.anyPressed(), "nothing is left pressed");
+
+  // Trackball steps are counted, not merged: three steps inside one LVGL read
+  // period come out as three press and release pairs, one step per press.
+  using Furble::LilyGo::Buttons;
+  for (int i = 0; i < 3; ++i) {
+    buttons.injectStep(Nav::RIGHT);
+  }
+  int presses = 0;
+  for (int read = 0; read < 12; ++read) {
+    presses += buttons.pressed(Nav::RIGHT) ? 1 : 0;
+  }
+  check(presses == 3, "three queued steps are three presses");
+  check(!buttons.anyPressed(), "the queue drains to nothing");
+
+  // The queue is capped, so the focus stops soon after the ball does.
+  for (int i = 0; i < 10; ++i) {
+    buttons.injectStep(Nav::LEFT);
+  }
+  presses = 0;
+  for (int read = 0; read < 40; ++read) {
+    presses += buttons.pressed(Nav::LEFT) ? 1 : 0;
+  }
+  check(presses == Buttons::MAX_QUEUED_STEPS, "a long roll is capped at the queue size");
+
+  // A step the other way drops the opposite queue: the hand reversed.
+  buttons.injectStep(Nav::LEFT);
+  buttons.injectStep(Nav::LEFT);
+  buttons.injectStep(Nav::RIGHT);
+  check(!buttons.pressed(Nav::LEFT), "a reversal drops the queued left steps");
+  check(buttons.pressed(Nav::RIGHT), "and the new direction steps");
+  check(!buttons.pressed(Nav::RIGHT), "once, then releases");
+  check(!buttons.anyPressed(), "nothing is left queued");
+
+  // SELECT is never a step, and begin() forgets queued steps.
+  buttons.injectStep(Nav::SELECT);
+  check(!buttons.anyPressed(), "select is not a trackball step");
+  buttons.injectStep(Nav::RIGHT);
+  buttons.begin();
+  check(!buttons.anyPressed(), "begin() clears queued steps");
 }
 
 }  // namespace

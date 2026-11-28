@@ -30,6 +30,8 @@ bool Buttons::begin(void) {
   m_Releasing = 0;
   m_Held = 0;
   m_Samples = 0;
+  m_Steps[0] = 0;
+  m_Steps[1] = 0;
   m_Trackball.reset();
   return true;
 }
@@ -63,9 +65,11 @@ constexpr uint32_t I2C_FREQ = 400000;
 // firmware (T-Deck examples/Keyboard_ESP32C3/Keyboard_ESP32C3.ino has no
 // output on it), so the line idles at its pull-up. That firmware also keeps a
 // single byte, overwritten by the next key, so a second key inside one poll
-// interval is lost. Four samples of the UI's 5 ms active cycle is 20 ms, inside
-// one LVGL read period, at about 50 one-byte reads a second on a 100 kHz bus.
-constexpr uint32_t KEYBOARD_POLL_SAMPLES = 4;
+// interval is lost. The poll is by elapsed time, not by UI cycle, because the
+// loop runs every 5 ms with the panel on and up to every 20 ms with it off:
+// every 20 ms with the panel on and every cycle with it off, so no interval is
+// longer than 20 ms, at about 50 one-byte reads a second on a 100 kHz bus.
+constexpr uint32_t KEYBOARD_POLL_MS = 20;
 // The ST7789V leaves reset within tRT, at most 120 ms (ST7789V datasheet v1.3,
 // 7.4.5 Reset Timing, Table 9, p. 48), and the T-Deck has no reset line: the
 // panel resets with its supply, which GPIO10 switches on. The panel's first
@@ -261,6 +265,8 @@ bool Buttons::begin(void) {
   m_Releasing = 0;
   m_Held = 0;
   m_Samples = 0;
+  m_Steps[0] = 0;
+  m_Steps[1] = 0;
   m_Trackball.reset();
 
   if (f.i2c.keyboardAddress == 0) {
@@ -285,20 +291,27 @@ void Buttons::sample(void) {
 
   // The trackball reports motion as line toggles, so a completed step is a
   // one-shot event, exactly like a key, and a ball at rest reports nothing.
-  // ponytail: sampled once per UI cycle, so two toggles of one line inside a
-  // cycle cancel out; a GPIO edge interrupt or PCNT unit is the upgrade if a
-  // fast roll on the bench undercounts.
+  // Steps the ball completes faster than LVGL reads them (one per press and
+  // release, about 66 ms) are counted, up to Buttons::MAX_QUEUED_STEPS, not
+  // merged. ponytail: the lines are sampled once per UI cycle, so two toggles
+  // of one line inside a 5 ms cycle cancel out; a GPIO edge interrupt or a
+  // PCNT unit is the upgrade if a fast roll on the bench undercounts.
   const Nav step =
       m_Trackball.sample(readPin(f.input.trackballLeft), readPin(f.input.trackballRight),
                          readPin(f.input.trackballUp), readPin(f.input.trackballDown));
   if (step != Nav::NONE) {
-    injectNav(step);
+    injectStep(step);
   }
   if (readPin(f.input.trackballClick) || readPin(f.input.sideButton)) {
     levels |= 0x04;
   }
 
-  if ((f.i2c.keyboardAddress != 0) && ((m_Samples % KEYBOARD_POLL_SAMPLES) == 0)) {
+  // lgfx::millis() is esp_timer based and monotonic; the subtraction is wrap safe.
+  static uint32_t s_KeyPollMs = 0;
+  const uint32_t now = lgfx::millis();
+  const bool pollDue = (m_Samples == 0) || ((now - s_KeyPollMs) >= KEYBOARD_POLL_MS);
+  if ((f.i2c.keyboardAddress != 0) && pollDue) {
+    s_KeyPollMs = now;
     uint8_t key = 0;
     if (lgfx::i2c::transactionRead(f.i2c.port, f.i2c.keyboardAddress, &key, 1, KEYBOARD_I2C_FREQ)
             .has_value()

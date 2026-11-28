@@ -290,12 +290,16 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
 - `FurbleLilyGo.cpp` holds the family facts and the pure decoders;
   `FurbleLilyGoDevice.cpp` the board I/O. The T-Deck trackball lines are Hall
   switches, so `LilyGo::TrackballSteps` counts their edges into one-shot LEFT
-  and RIGHT steps and never reads a level as a press. The keyboard is polled
-  every fourth UI cycle, because its firmware drives no interrupt line and keeps
-  one byte. `LilyGo::powerOn()` brings the supply up (GPIO10 or the Ultra's
-  AXP2101 rails, probed three times), then drives the shared-bus chip selects in
-  `Facts::idleHigh` high, then waits the ST7789V's 120 ms reset window on the
-  T-Deck.
+  and RIGHT steps and never reads a level as a press; `Buttons` counts the
+  steps, up to `MAX_QUEUED_STEPS` per direction, so a fast roll is not merged
+  into one. The keyboard is polled by elapsed time, at most 20 ms apart with the
+  panel on or off, because its firmware drives no interrupt line and keeps one
+  byte. The boot screen takes a compact layout on a panel of 64 rows or fewer
+  (the T-Beam's SH1106): wordmark, version, board, label and a 4-row bar, with
+  the reset reason as the first label. `LilyGo::powerOn()` brings the supply up
+  (GPIO10 or the Ultra's AXP2101 rails, probed three times), then drives the
+  shared-bus chip selects in `Facts::idleHigh` high, then waits the ST7789V's
+  120 ms reset window on the T-Deck.
 - `FurbleEthernet.cpp` owns the W5500 RESETn pulse. The pinned ESP-IDF W5500
   PHY hardcodes 100 us in `w5500_reset_hw()`, so the transport drives a 500 us
   pulse before `esp_eth_driver_install()` (which runs the PHY hardware reset and

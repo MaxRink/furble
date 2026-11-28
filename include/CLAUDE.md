@@ -36,7 +36,9 @@ Public headers for the app layer in src/, one header per module
   its card keeps SPI2_HOST, and an odd `PanelWiring::rotation` is valid only for
   a controller with a row/column exchange bit, which the CO5300 lacks.
   `TrackballSteps` is the trackball's edge decoder: a line level is never a
-  press, and `EDGES_PER_STEP` is the calibration knob. Every facts and row pin is
+  press, and `EDGES_PER_STEP` is the calibration knob. `Buttons` queues the
+  steps per direction up to `MAX_QUEUED_STEPS` and drains one per press and
+  release, and a reversal drops the opposite queue. Every facts and row pin is
   checked against the image's PSRAM mode by `lilygo-family` and
   `board-profile-lilygo-*`, which read the committed sdkconfig.
 - `FurbleControl.h` atomic state changes must document the acquire/release
