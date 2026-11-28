@@ -1,9 +1,10 @@
 # lib/hal/ (pure chip drivers)
 
-Register-level drivers for power, gauge, IO expander and radio chips on boards
-the board support library does not know. Design and board gap tables are in
-`plans/implemented/322-hardware-abstraction.md`; the verification record is
-`plans/353-hal-verification.md`.
+Register-level drivers for power, charger, gauge, IO expander, keypad, touch
+and radio chips on boards the board support library does not know. Design and
+board gap tables are in `plans/implemented/322-hardware-abstraction.md`; the
+verification record is `plans/353-hal-verification.md`; the charger, keypad,
+touch and second expander drivers are `plans/401-hal-next-board-drivers.md`.
 
 - Pure C++17. No vendor SDK, RTOS, board support or UI header, and no token
   `tools/check_portability_inventory.py` forbids, comments included. The
@@ -67,4 +68,14 @@ the board support library does not know. Design and board gap tables are in
   existing board keeps that driver there. Add a register here only for a need
   that library does not cover, and record the gap in plan 322.
 - Never switch off a rail the board lists as protected, and never add VRTC to
-  the AXP2101 rail list: the chip has no switch for it.
+  the AXP2101 rail list: the chip has no switch for it. `setDcdcVoltage()` also
+  refuses a protected rail.
+- A fact with no datasheet section (the CST9217 register protocol) is cited to
+  the vendor code at a pinned commit, file and line, marked
+  VENDOR-CODE-DERIVED in the header, and listed in the page's Citation gaps
+  table. Keep such a block at least seven lines from any section reference, or
+  the gate attributes the section to it. Write timing literals without digit
+  separators: the gate does not read `10'000` as a token.
+- When two revisions of a datasheet disagree on a register the driver writes,
+  follow the newer one, record both on the page and open a row for the
+  difference (AXP2101 REG 84, plan 401).

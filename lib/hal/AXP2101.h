@@ -179,6 +179,64 @@ class AXP2101 {
    */
   bool powerOff(void);
 
+  /*
+   * Charger, converter and monitor setup added by plan 401. Each register
+   * below was read in revision 1.0 and again in revision 1.4 (2022-10-13,
+   * <https://raw.githubusercontent.com/eggfly/AXP2101/main/AXP2101_Datasheet_V1.4.pdf>),
+   * the newest copy found. Where the two differ the driver follows 1.4 and
+   * says so.
+   */
+
+  /**
+   * REG 62 bits 4:0, constant current charge limit (section 6.13.2.60): 25 mA
+   * per code to 200 mA (codes 4 to 8), then 100 mA per code to 1000 mA (code
+   * 16). Codes 1 to 3 and above 16 are reserved, and the reset value is set by
+   * eFuse, so a board must write the limit its cell takes. 100 to 1000 mA;
+   * values between steps round down. Identical in revisions 1.0 and 1.4.
+   */
+  bool setChargeCurrent(uint16_t milliamps);
+
+  /**
+   * Set the DCDC3 (REG 84, section 6.13.2.72) or DCDC4 (REG 85, section
+   * 6.13.2.73) output voltage, bits 6:0, and keep bit 7. Other rails return
+   * false, and so does a protected rail: a rail the board cannot lose keeps the
+   * voltage the eFuse gave it. Values between steps round down.
+   *
+   * DCDC3: 500 to 1200 mV in 10 mV steps (codes 0 to 70), then 1220 to 1540 mV
+   * in 20 mV steps (codes 71 to 87). Revision 1.0 also lists 1600 to 3400 mV in
+   * 100 mV steps (codes 88 to 106); revision 1.4, whose history entry reads
+   * "Update description of DCDC3", marks codes 88 and above reserved and its
+   * feature list and electrical table end the range at 1.54 V. The driver
+   * follows 1.4 and refuses anything above 1540 mV. A board that needs DCDC3
+   * at 3.3 V (an early T-Watch S3 GNSS rail) has to settle that against the
+   * part first; see docs/components/axp2101.md.
+   *
+   * DCDC4: 500 to 1200 mV in 10 mV steps (codes 0 to 70), then 1220 to 1840 mV
+   * in 20 mV steps (codes 71 to 102). Identical in revisions 1.0 and 1.4.
+   */
+  bool setDcdcVoltage(Rail rail, uint16_t millivolts);
+
+  /**
+   * Detach the TS pin from the charger: REG 50 bit 4 = 1 ("TS pin is the
+   * external fixed input and doesn't affect the charger") and bits 3:2 = 00
+   * (TS current source off), section 6.13.2.46, then REG 30 bit 1 = 0 (TS ADC
+   * channel off), section 6.13.2.29. REG 50 bits 4:2 reset from eFuse, so the
+   * driver cannot assume either state. Neither revision says what the charger
+   * does with an open TS in thermistor mode; XPowersLib and the LilyGO
+   * examples detach TS on boards without a thermistor and report that the part
+   * otherwise refuses to charge, which is vendor code, UNVERIFIED here. Only
+   * for a board with no battery NTC on TS.
+   */
+  bool disableTsPin(void);
+
+  /**
+   * Enable the battery voltage ADC channel (REG 30 bit 0, section 6.13.2.29)
+   * and the fuel gauge (REG 18 bit 3, section 6.13.2.14). Both reset to 1, so
+   * this only undoes a previous owner that cleared them. batteryVoltage()
+   * reads REG 34/35 and batteryPercent() refuses with the gauge off.
+   */
+  bool enableBatteryMonitor(void);
+
  private:
   RegisterBus &m_Bus;
   const uint16_t m_ProtectedRails;
