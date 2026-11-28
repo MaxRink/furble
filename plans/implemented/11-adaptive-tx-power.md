@@ -41,14 +41,14 @@ Verified current state:
   `ESP_PWR_LVL_P3`.
 - `src/FurbleSettings.cpp:196-198` defaults `TX_POWER` to 0, which is P3.
 - `lib/furble/Device.cpp:42` calls `NimBLEDevice::setPower(power)` once at init,
-  from `src/main.cpp:29`.
+  from `src/main.cpp:30`.
 - `lib/furble/Camera.cpp:14-19` calls `NimBLEDevice::setPower(m_Power)` again on
   every connect, with the log line "Connected, adjusting transmit power to %d".
 - `lib/furble/Camera.cpp:27-30` stores the level passed to `connect()`.
 - `src/FurbleControl.cpp:106` passes `m_Power`, set by
-  `Control::setPower()` at `src/FurbleControl.cpp:1806` from the UI slider at
-  `src/FurbleUI.cpp:12419`.
-- `src/FurbleUI.cpp:1997-2040` is the TX Power page: a slider with range 0 to 2
+  `Control::setPower()` at `src/FurbleControl.cpp:1807` from the UI slider at
+  `src/FurbleUI.cpp:12420`.
+- `src/FurbleUI.cpp:1998-2041` is the TX Power page: a slider with range 0 to 2
   that saves on `LV_EVENT_RELEASED`.
 - No file in `src/`, `include/` or `lib/` calls `getRssi()` today. RSSI is only
   logged for advertisements at `lib/furble/Scan.cpp:31`.

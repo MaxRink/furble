@@ -51,6 +51,7 @@
 #include "FurbleIR.h"
 #include "FurbleLilyGo.h"
 #include "FurbleMemoryPressure.h"
+#include "FurbleOTABoot.h"
 #include "FurblePlatform.h"
 #include "FurblePower.h"
 #include "FurbleSD.h"
@@ -13822,6 +13823,8 @@ void UI::task(void) {
     }
     serviceStorage();
     m_Mutex.unlock();
+    // Outside the UI mutex: a failed pending image restarts from here.
+    OTABoot::service();
 
     vTaskDelay(pdMS_TO_TICKS(delayMs));
   }

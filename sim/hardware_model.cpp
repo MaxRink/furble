@@ -10,6 +10,7 @@
 #include <vector>
 
 #include <esp_log.h>
+#include <esp_ota_ops.h>
 #include <esp_system.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -943,6 +944,16 @@ struct hardware_state_t {
   bool otaRollback = false;
   uint32_t otaUpdates = 0;
   uint32_t otaCommits = 0;
+  // What the running slot reads back to the production OTA boot health check
+  // (src/FurbleOTABoot.cpp): `valid`, `pending`, `pending_no_fallback`,
+  // `factory` or `unrecorded`. A pending seed models an image in ota_1 that
+  // the bootloader just moved to PENDING_VERIFY, with ota_0 still valid unless
+  // the seed says there is no fallback.
+  std::string otaBoot = "valid";
+  uint32_t otaRollbacks = 0;
+  // Every mark call the model refused: a factory or unrecorded slot refuses
+  // both marks, and a pending image without a fallback refuses the rollback.
+  uint32_t otaMarksRefused = 0;
   std::string iconState = "idle";
   uint32_t resetReason = ESP_RST_POWERON;
   std::string resetReasonName = "poweron";
@@ -2057,6 +2068,16 @@ void hwSetMqttMainStack(size_t bytes, size_t highWater) {
   const std::lock_guard<std::mutex> lock(state().mutex);
   state().mqtt.mainStackBytes = bytes;
   state().mqtt.mainHighWater = highWater;
+}
+
+void hwSetOtaBoot(const std::string &boot) {
+  const std::lock_guard<std::mutex> lock(state().mutex);
+  hardware_state_t &hw = state();
+  hw.otaBoot = boot;
+  if (boot == "pending" || boot == "pending_no_fallback") {
+    hw.otaSlot = "ota_1";
+    hw.otaRollback = true;
+  }
 }
 
 void hwSetBootDefaultsMarker(const std::string &marker) {
@@ -3606,6 +3627,12 @@ std::string hwQuery(const std::string &key) {
   if (key == "ota.commits") {
     return std::to_string(hw.otaCommits);
   }
+  if (key == "ota.rollbacks") {
+    return std::to_string(hw.otaRollbacks);
+  }
+  if (key == "ota.marks_refused") {
+    return std::to_string(hw.otaMarksRefused);
+  }
   if (key == "alloc.icon") {
     return hw.iconState;
   }
@@ -4013,4 +4040,73 @@ void hwNoteWatchdogFeed(void) {
 
 extern "C" uint32_t furble_sim_hw_reset_reason(void) {
   return Furble::Sim::hwResetReason();
+}
+
+// The four app_update calls of sim/shim/esp_ota_ops.h, answered from the OTA
+// slot model with the return codes of the pinned ESP-IDF 5.5.3
+// (components/app_update/esp_ota_ops.c, esp_ota_get_state_partition() and
+// esp_ota_current_ota_is_workable()).
+namespace {
+const esp_partition_t SIM_RUNNING_PARTITION {};
+
+// What esp_ota_current_ota_is_workable() returns when the running slot has no
+// record. The single-factory table has no otadata partition, so read_otadata()
+// fails with ESP_ERR_NOT_FOUND. An unrecorded OTA slot is modelled the same
+// way, a table whose otadata cannot be read; with a readable otadata and no
+// active entry the source returns ESP_FAIL instead.
+constexpr esp_err_t OTA_MARK_WITHOUT_RECORD = ESP_ERR_NOT_FOUND;
+}  // namespace
+
+extern "C" const esp_partition_t *esp_ota_get_running_partition(void) {
+  return &SIM_RUNNING_PARTITION;
+}
+
+extern "C" esp_err_t esp_ota_get_state_partition(const esp_partition_t *partition,
+                                                 esp_ota_img_states_t *ota_state) {
+  if (partition == nullptr || ota_state == nullptr) {
+    return ESP_ERR_INVALID_ARG;
+  }
+  const std::lock_guard<std::mutex> lock(state().mutex);
+  const hardware_state_t &hw = state();
+  if (hw.otaBoot == "factory") {
+    return ESP_ERR_NOT_SUPPORTED;
+  }
+  if (hw.otaBoot == "unrecorded") {
+    return ESP_ERR_NOT_FOUND;
+  }
+  *ota_state = hw.otaRollback ? ESP_OTA_IMG_PENDING_VERIFY : ESP_OTA_IMG_VALID;
+  return ESP_OK;
+}
+
+extern "C" esp_err_t esp_ota_mark_app_valid_cancel_rollback(void) {
+  const std::lock_guard<std::mutex> lock(state().mutex);
+  hardware_state_t &hw = state();
+  if (hw.otaBoot == "factory" || hw.otaBoot == "unrecorded") {
+    hw.otaMarksRefused++;
+    return OTA_MARK_WITHOUT_RECORD;
+  }
+  if (hw.otaRollback) {
+    hw.otaRollback = false;
+    hw.otaCommits++;
+    ESP_LOGI(LOG_TAG, "OTA image in %s marked valid", hw.otaSlot.c_str());
+  }
+  return ESP_OK;
+}
+
+extern "C" esp_err_t esp_ota_mark_app_invalid_rollback(void) {
+  const std::lock_guard<std::mutex> lock(state().mutex);
+  hardware_state_t &hw = state();
+  if (hw.otaBoot == "factory" || hw.otaBoot == "unrecorded") {
+    hw.otaMarksRefused++;
+    return OTA_MARK_WITHOUT_RECORD;
+  }
+  if (hw.otaBoot == "pending_no_fallback") {
+    hw.otaMarksRefused++;
+    return ESP_ERR_OTA_ROLLBACK_FAILED;
+  }
+  hw.otaSlot = hw.otaSlot == "ota_0" ? "ota_1" : "ota_0";
+  hw.otaRollback = false;
+  hw.otaRollbacks++;
+  ESP_LOGW(LOG_TAG, "OTA image marked invalid; next boot selects %s", hw.otaSlot.c_str());
+  return ESP_OK;
 }

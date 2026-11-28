@@ -87,11 +87,11 @@ Settings
    └─ Sleep Threshold  (spinner, seconds, hidden with the switch)
 ```
 
-`Timer` is the existing `m_IntervalometerStr` menu at `src/FurbleUI.cpp:1772`.
+`Timer` is the existing `m_IntervalometerStr` menu at `src/FurbleUI.cpp:1773`.
 No new submenu.
 
 Hide both entries at runtime when `Platform::canTimedWake()` is false, using the
-same hide pattern as the GPS entries at `src/FurbleUI.cpp:1550-1553`. Nothing is
+same hide pattern as the GPS entries at `src/FurbleUI.cpp:1551-1554`. Nothing is
 compiled out.
 
 Board support:
@@ -109,7 +109,7 @@ self wake there.
 ## Implementation notes
 
 Decision point. In `UI::intervalometer()`, `STATE_DELAY`
-(`src/FurbleUI.cpp:1205-1214`) computes the next interval into `next` and the
+(`src/FurbleUI.cpp:1206-1215`) computes the next interval into `next` and the
 handler sets `m_IntervalNext` at line 1225. Add the check there:
 
 ```
@@ -123,7 +123,7 @@ frame is late, so the margin must be generous rather than tight.
 
 Resume state. Before sleeping, persist:
 
-- shot count so far (the `count` static at `src/FurbleUI.cpp:1174`, which must
+- shot count so far (the `count` static at `src/FurbleUI.cpp:1175`, which must
   become a member),
 - target count and the interval values already in the `INTERVAL` blob,
 - a resume magic and version,
@@ -144,9 +144,9 @@ Take NVS as the portable path, and use RTC RAM on StickS3 as an optimisation onl
 if the flash write proves to cost measurable time or power. Keep one interface so
 the state machine does not care which is used.
 
-Clear the resume state on Stop (`src/FurbleUI.cpp:1815-1830`), on
-`STATE_FINISHED` (`src/FurbleUI.cpp:7889`), and whenever the user starts a
-new run from the Start button (`src/FurbleUI.cpp:1791-1803`). Stale resume state
+Clear the resume state on Stop (`src/FurbleUI.cpp:1816-1831`), on
+`STATE_FINISHED` (`src/FurbleUI.cpp:7890`), and whenever the user starts a
+new run from the Start button (`src/FurbleUI.cpp:1792-1804`). Stale resume state
 that survives into an unrelated boot must not silently start shooting.
 
 Sleep, StickS3:
@@ -176,10 +176,10 @@ assert.
 Boot and resume:
 
 1. `app_main()` runs. `Settings::init()` and `Platform::init()`
-   (`src/main.cpp:27-28`, order changed by PR16).
+   (`src/main.cpp:28-29`, order changed by PR16).
 2. Read the resume state. If absent or stale, boot normally.
 3. If present, set a resume flag on the UI and skip straight to reconnect.
-4. Reconnect uses the existing auto connect path at `src/FurbleUI.cpp:918-926`:
+4. Reconnect uses the existing auto connect path at `src/FurbleUI.cpp:919-927`:
    `CameraList::load()`, `CameraList::get(0)`, `setActive(true)`, `doConnect(e)`.
    Do not add a second connect path.
 5. On a successful connect, restore the intervalometer counters, set the state to
@@ -210,7 +210,7 @@ Give this feature priority and disable the motion policy while it is active.
 - PR06 and PR07 for the power module and the sleep infrastructure, per the
   index dependency graph.
 - Existing auto connect setting (`Settings::AUTOCONNECT`,
-  `src/FurbleUI.cpp:918-926`). The resume path uses it, so the PR must handle the
+  `src/FurbleUI.cpp:919-927`). The resume path uses it, so the PR must handle the
   case where the user has auto connect off but deep sleep on. Either force the
   behaviour internally for resume, or require auto connect and say so in the UI.
 - PR09 (reconnect backoff) is not required, but its behaviour must not fight the

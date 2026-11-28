@@ -1,0 +1,19 @@
+# OTA boot health (plan 125): a pending image whose internal heap stays below
+# the memory governor's RED floor fails a real gate. It is not marked valid
+# after the soak, and at the 60 s deadline it asks for the rollback. With no
+# valid fallback slot the model refuses it, so the image stays pending, the
+# device keeps running and no restart is requested.
+seed hw_profile sticks3
+seed ota_boot pending_no_fallback
+seed heap_internal_free 7000
+seed heap_internal_largest 6000
+wait 50000
+assert ota.rollback yes
+assert ota.commits 0
+assert ota.marks_refused 0
+wait 15000
+assert ota.marks_refused 1
+assert ota.rollback yes
+assert ota.commits 0
+assert ota.rollbacks 0
+exit

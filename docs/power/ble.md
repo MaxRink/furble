@@ -98,7 +98,7 @@ the companion GATT server, which is off by default.
 | Phase | Code | Radio behavior |
 | --- | --- | --- |
 | Idle, no link | `Scan` inactive, no client | No BLE radio. The controller is initialized and modem sleeps. |
-| Discovery page | `UI::startScan` to `Scan::start` (`src/FurbleUI.cpp:6741-6778`) | Controller scan at the user preset. Default Full, 100 percent duty. No default timeout. |
+| Discovery page | `UI::startScan` to `Scan::start` (`src/FurbleUI.cpp:6742-6779`) | Controller scan at the user preset. Default Full, 100 percent duty. No default timeout. |
 | Connect | `Control::connectAll` to `Camera::connect` (`src/FurbleControl.cpp:236-281`, `lib/furble/Camera.cpp:203-377`) | For Fujifilm Secure and Nikon, a targeted scan first. Then `NimBLEClient::connect`, which uses the initiator scan at 100 percent duty. |
 | GATT setup | vendor `_connect`, `Camera::gattSubscribe` | Service and characteristic discovery, then CCCD writes at the fast interval. |
 | Connected fast | `Camera.h:469-472` | 30 to 50 ms requested interval, latency 1, 5.12 s supervision timeout. About 20 to 33 connection events per second. |
@@ -320,8 +320,8 @@ then restart the scan at Balanced or Low for the rest of the page visit.
 
 **Current behavior.** The discovery scan runs at the stored preset, default Full,
 until the page is left or the optional timeout fires (`lib/furble/Scan.cpp:252-298`,
-`src/FurbleUI.cpp:6741-6778`). The scan page has a "Scan finished" panel with a
-Rescan button (`src/FurbleUI.cpp:6720-6740`), so a restart path already exists.
+`src/FurbleUI.cpp:6742-6779`). The scan page has a "Scan finished" panel with a
+Rescan button (`src/FurbleUI.cpp:6721-6741`), so a restart path already exists.
 
 **Evidence.** Inferred.
 
@@ -338,14 +338,14 @@ restart, which clears the controller duplicate cache and can re-report devices.
 
 **Effort.** Medium. A timer and a restart path in the UI, plus preservation of
 the found list across the restart. The current `startScan()` clears
-`CameraList::clear()` (`src/FurbleUI.cpp:9802`), so a plain restart would drop rows.
+`CameraList::clear()` (`src/FurbleUI.cpp:9803`), so a plain restart would drop rows.
 
 **Required test.** Simulator scenario that advances past the decay and asserts a
 second scan start at the decayed preset, with the found rows still present. Host
 test for the restart helper. On-device discovery latency for a camera turned on
 before and after the decay.
 
-**Citation.** `lib/furble/Scan.cpp:99-105`, `:252-298`; `src/FurbleUI.cpp:6720-6778`.
+**Citation.** `lib/furble/Scan.cpp:99-105`, `:252-298`; `src/FurbleUI.cpp:6721-6779`.
 
 ### BLE-05 Retune the Balanced preset
 
@@ -383,7 +383,7 @@ existing "Scan finished" panel on wake. A wake plus Rescan restarts the scan.
 
 **Current behavior.** `UI::sleepDisplay()` sleeps the panel, releases the APB
 frequency lock and pauses the icon timer, and does not touch the scan
-(`src/FurbleUI.cpp:1293-1318`). With the Scan page open, the controller keeps
+(`src/FurbleUI.cpp:1294-1319`). With the Scan page open, the controller keeps
 scanning at the stored preset. The default inactivity is Never
 (`src/FurbleSettings.cpp:572-575`), so this triggers only when the user has set a
 timeout, or with Battery Saver, which forces a 60 s screen-off.
@@ -410,7 +410,7 @@ sleep, assert `Scan::isActive()` is false and the finished panel is shown on
 wake; press Rescan, assert the scan starts again. On-device check that a found
 camera row survives the stop.
 
-**Citation.** `src/FurbleUI.cpp:1293-1318`, `:6720-6778`;
+**Citation.** `src/FurbleUI.cpp:1294-1319`, `:6721-6779`;
 `lib/furble/Scan.cpp:339-379`; `src/FurbleSettings.cpp:572-575`.
 
 ### BLE-07 Default discovery scan timeout
@@ -421,7 +421,7 @@ camera row survives the stop.
 (`lib/furble/Scan.cpp:276-287`), so the page scans until it is left. The UI
 roller already offers Never, 30, 60 and 120 s (`include/FurbleUI.h:655-656`),
 and the scan end path already shows "Scan finished" with a Rescan button
-(`src/FurbleUI.cpp:6720-6740`).
+(`src/FurbleUI.cpp:6721-6741`).
 
 **Evidence.** Inferred, code reading.
 
@@ -444,7 +444,7 @@ virtual time, assert the finished panel and that Rescan starts a new scan.
 Console test that `settings get scan_timeout` reports 60 on a fresh NVS.
 
 **Citation.** `src/FurbleSettings.cpp:675-677`, `include/FurbleUI.h:655-656`,
-`src/FurbleUI.cpp:9250-9270`, `lib/furble/Scan.cpp:276-287`.
+`src/FurbleUI.cpp:9251-9271`, `lib/furble/Scan.cpp:276-287`.
 
 ### BLE-08 One targeted scan for all saved cameras
 
