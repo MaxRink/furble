@@ -278,6 +278,14 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   of that size with every pushed block thresholded to the panel's two colours.
   The M5 boards do not compile this file's body at all: their seam lives in
   `src/FurblePlatform.cpp`, which is also where the AXP2101 backend sits.
+- `FurblePanels.cpp` is the UC8253 e-paper class and the completeness checks
+  for the header-only panel classes in `include/FurblePanels.h`. It is empty in
+  every image whose board selects no new panel. The UC8253 driver never sends
+  deep sleep without a reset line (only a hardware reset ends it), bounds its
+  BUSY_N wait at twice the 3 s full refresh, and keeps no row buffer on the
+  caller's stack. Compile-check all four classes with
+  `PLATFORMIO_BUILD_FLAGS=-DFURBLE_COMPILE_PANEL_DRIVERS` on `lilygo-tdeck`
+  (plans/402).
 - `FurbleEthernet.cpp` owns the W5500 RESETn pulse. The pinned ESP-IDF W5500
   PHY hardcodes 100 us in `w5500_reset_hw()`, so the transport drives a 500 us
   pulse before `esp_eth_driver_install()` (which runs the PHY hardware reset and

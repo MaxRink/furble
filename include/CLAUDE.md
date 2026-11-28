@@ -392,6 +392,14 @@ settings-touching rebase.
 - The simulator-only UI geometry surface keeps content overlap, label clipping,
   and focused-control expanded bounds as separate diagnostics. Focus clearance
   excludes the focused object's own descendants and ancestors.
+- `FurblePanelFacts.h` is the pure half of the panel classes M5GFX 0.2.27
+  does not carry (ST7796, RM67162, a 466x466 CO5300, UC8253): init lists in
+  M5GFX's encoding, geometry, rotation support, the `Panel_LCD` and
+  `Panel_AMOLED` window offset rules and the flush rounder, each cited to a
+  datasheet page or a vendor line at a pinned commit. `FurblePanels.h` holds the
+  `lgfx` classes and adds no number of its own; change a value in the facts
+  header with `tests/host/panel_facts_test.cpp`. Each class is behind its own
+  `FURBLE_HAS_PANEL_` macro, which no board sets yet (plans/402).
 - `FurbleBoardCaps.h` turns the board identity macros into capability macros,
   each defined to 0 or 1. Test one with `#if` only, never `#ifdef` or
   `defined()`, and include the header directly in every file that uses one;
