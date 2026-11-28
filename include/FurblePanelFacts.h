@@ -166,23 +166,30 @@ constexpr bool controllerAligned(const Origin &o, const Window &w, int32_t xStep
   return xs % xStep == 0 && width % xStep == 0 && ys % yStep == 0 && height % yStep == 0;
 }
 
-/** Bit r set when the controller can drive rotation r (0 to 3) in hardware. */
-constexpr uint8_t ROTATIONS_ALL = 0x0F;
-constexpr uint8_t ROTATIONS_NO_SWAP = 0x05;
+/**
+ * Rotation support. Bit r (0 to 3) is set when the class can drive rotation r,
+ * and ROTATION_FLIPS when it can also drive the flipped set (4 to 7).
+ */
+constexpr uint8_t ROTATION_FLIPS = 0x10;
+constexpr uint8_t ROTATIONS_ALL = 0x0F | ROTATION_FLIPS;
+constexpr uint8_t ROTATIONS_ZERO_ONLY = 0x01;
 
 /**
- * The rotation a controller is actually driven at for a requested `rotation`.
- * A controller without a row/column exchange bit cannot swap axes, so an odd
- * request falls back to the even rotation on the same mirror pair (1 to 0, 3
- * to 2) and the UI has to rotate in software. The flip bit (4) is kept.
+ * The rotation a class is actually driven at for a requested `rotation`. A
+ * flip the class does not support is dropped. An unsupported rotation falls
+ * back to the other one on the same axis pair (1 to 0, 3 to 2) when that one
+ * is supported, and to rotation 0 otherwise, which every class supports.
  */
 constexpr uint8_t constrainRotation(uint8_t supported, uint8_t rotation) {
   const uint8_t base = rotation & 3;
-  const uint8_t flip = rotation & 4;
+  const uint8_t flip = ((rotation & 4) != 0 && (supported & ROTATION_FLIPS) != 0) ? 4 : 0;
   if ((supported >> base) & 1) {
     return static_cast<uint8_t>(base | flip);
   }
-  return static_cast<uint8_t>((base ^ 1) | flip);
+  if ((supported >> (base ^ 1)) & 1) {
+    return static_cast<uint8_t>((base ^ 1) | flip);
+  }
+  return 0;
 }
 
 /** MIPI DCS MADCTL bits, as named in each controller's MADCTL table. */
@@ -333,6 +340,17 @@ constexpr int32_t RM67162_ALIGN_Y = 2;
 constexpr uint32_t RM67162_WRITE_HZ_DATASHEET = 50000000;
 constexpr uint32_t RM67162_WRITE_HZ_VENDOR = 75000000;
 
+/**
+ * COLMOD (3Ah) for a pixel width, RM67162-DS page 90: the parameter is
+ * 0, 1, 1, 1, 0 then IFPF[2:0] (default 77h), and IFPF 101, 110 and 111 are 16,
+ * 18 and 24 bits. Returns 0 for a width the interface does not take. The
+ * vendor's quad-SPI list writes 55h and its SPI list 75h; 75h is the documented
+ * pattern. `Panel_AMOLED::setColorDepth()` writes 55h, so the class overrides it.
+ */
+constexpr uint8_t rm67162Colmod(int bits) {
+  return bits == 16 ? 0x75 : bits == 18 ? 0x76 : bits == 24 ? 0x77 : 0;
+}
+
 /** Reset: RM67162-DS section 7.6.3 page 136, tRESW 10 us min, 120 ms complete. */
 constexpr uint32_t RM67162_RESET_LOW_US = 10;
 constexpr uint32_t RM67162_RESET_COMPLETE_MS = 120;
@@ -352,8 +370,8 @@ constexpr uint8_t RM67162_INIT[] = {
     0xFE, 1, 0x00,
     // SLPOUT (11h), page 56: 5 ms before the next command, 120 ms before SLPIN.
     0x11, 0 | INIT_DELAY, 120,
-    // COLMOD (3Ah), page 90: IFPF 101 is 16 bits per pixel.
-    0x3A, 1, 0x55,
+    // COLMOD (3Ah), page 90: 0, 111, 0, then IFPF; IFPF 101 is 16 bits per pixel.
+    0x3A, 1, 0x75,
     // WRDISBV (51h), page 99: dark while the display turns on.
     0x51, 1, 0x00,
     // DISPON (29h), page 67, then the vendor's 120 ms.
@@ -378,11 +396,20 @@ constexpr Geometry CO5300_466 = {480, 480, 466, 466, 6, 0};
 
 /**
  * CO5300-DS section 7.5.29 MADCTL, page 172: the parameter is MY, MX, -, -,
- * RGB, -, -, -. There is no row/column exchange, so only rotations 0 and 2
- * exist in hardware. `Panel_AMOLED::update_madctl()` writes 0x60 for rotation
- * 1, which this controller reads as MX alone.
+ * RGB, -, -, -. There is no row/column exchange, so rotations 1 and 3 do not
+ * exist in hardware (`Panel_AMOLED::update_madctl()` writes 0x60 for rotation
+ * 1, which this controller reads as MX alone). Rotation 2 does exist, but MY
+ * and MX mirror the whole 480x480 memory while `Panel_AMOLED::setRotation()`
+ * never mirrors the offset, and this glass is not centred: rotation 2 would
+ * need column 8 and row 14 (`CO5300_466_MIRROR_COL`, `_ROW`) where the base
+ * class keeps 6 and 0. Waveshare never drives it (its second offset pair is
+ * 0, 0). So the class drives rotation 0 only until a bench confirms them.
  */
-constexpr uint8_t CO5300_ROTATIONS = ROTATIONS_NO_SWAP;
+constexpr uint8_t CO5300_ROTATIONS = ROTATIONS_ZERO_ONLY;
+
+/** The window start rotation 2 would need: memory minus glass minus offset. UNVERIFIED. */
+constexpr int32_t CO5300_466_MIRROR_COL = 480 - 466 - 6;
+constexpr int32_t CO5300_466_MIRROR_ROW = 480 - 466 - 0;
 
 /** CASET (7.5.21 p159) and RASET (7.5.22 p161): start and width divisible by 2. */
 constexpr int32_t CO5300_ALIGN_X = 2;
@@ -463,8 +490,12 @@ constexpr uint32_t UC8253_WRITE_HZ_DATASHEET = 10000000;
 
 /**
  * Refresh times at 25 C, GDEQ-DS section 3.2 page 12: full 3 s, fast 1 s,
- * partial 0.4 s, all typical. The busy wait bound is twice the full refresh,
- * because a command sent while BUSY_N is low is ignored (UC8253-DS page 46).
+ * partial 0.4 s, all typical. A command sent while BUSY_N is low is ignored
+ * (UC8253-DS page 46), so the driver waits for BUSY_N, bounded at twice the
+ * full refresh. Neither document gives a refresh time away from 25 C, although
+ * the module operates from 0 to 50 C (GDEQ-DS section 1.2) and the controller
+ * senses temperature before each power on (UC8253-DS page 15, TS_AUTO). The
+ * bound is UNVERIFIED at the cold end; a wait that expires is logged and counted.
  */
 constexpr uint32_t UC8253_FULL_REFRESH_MS = 3000;
 constexpr uint32_t UC8253_BUSY_TIMEOUT_MS = 2 * UC8253_FULL_REFRESH_MS;
@@ -514,25 +545,155 @@ constexpr uint8_t ptlEnd(int32_t x) {
 }
 
 /**
- * The init list. No reset line reaches the panel on the T-Deck Pro
+ * A partial window in the controller's own coordinates: whole banks of eight
+ * columns (`xs` a bank start, `xe` a bank end) and rows `ys` to `ye`.
+ */
+struct PtlWindow {
+  int32_t xs;
+  int32_t xe;
+  int32_t ys;
+  int32_t ye;
+};
+
+/**
+ * The PTL window covering native columns `left` to `right` and rows `top` to
+ * `bottom` on a `width` by `height` panel. PTL requires HRED greater than HRST
+ * and VRED greater than VRST (UC8253-DS page 37), so a window one bank wide or
+ * one row tall is widened by one bank or row, inward at the panel's far edge.
+ * The extra pixels are sent from the frame buffer, which already holds what
+ * the panel shows there. Needs a panel at least two banks wide and two rows tall.
+ */
+constexpr PtlWindow ptlWindow(int32_t left,
+                              int32_t top,
+                              int32_t right,
+                              int32_t bottom,
+                              int32_t width,
+                              int32_t height) {
+  const int32_t l = left < 0 ? 0 : left;
+  const int32_t t = top < 0 ? 0 : top;
+  const int32_t r = right > width - 1 ? width - 1 : right;
+  const int32_t b = bottom > height - 1 ? height - 1 : bottom;
+  const int32_t lastBank = (width - 1) >> 3;
+  int32_t bs = l >> 3;
+  int32_t be = r >> 3;
+  if (be <= bs) {
+    if (bs < lastBank) {
+      be = bs + 1;
+    } else {
+      bs = be - 1;
+    }
+  }
+  int32_t ys = t;
+  int32_t ye = b;
+  if (ye <= ys) {
+    if (ys < height - 1) {
+      ye = ys + 1;
+    } else {
+      ys = ye - 1;
+    }
+  }
+  return {bs << 3, (be << 3) | 7, ys, ye};
+}
+
+/** The seven PTL parameter bytes for a window, UC8253-DS page 37. PT_SCAN is 1. */
+struct PtlBytes {
+  uint8_t b[7];
+};
+constexpr PtlBytes ptlBytes(const PtlWindow &w) {
+  return {
+      {ptlStart(w.xs), ptlEnd(w.xe), static_cast<uint8_t>((w.ys >> 8) & 0x01),
+       static_cast<uint8_t>(w.ys & 0xFF), static_cast<uint8_t>((w.ye >> 8) & 0x01),
+       static_cast<uint8_t>(w.ye & 0xFF), 0x01}
+  };
+}
+
+/**
+ * The CDI byte for the driver's state: `newOnly` while powering down (KW mode
+ * without OLD data), `inverted` when the image polarity is flipped.
+ */
+constexpr uint8_t uc8253Cdi(bool newOnly, bool inverted) {
+  if (newOnly) {
+    return inverted ? UC8253_CDI_NEW_ONLY_INVERT : UC8253_CDI_NEW_ONLY;
+  }
+  return inverted ? UC8253_CDI_INVERT : UC8253_CDI_NORMAL;
+}
+
+/**
+ * Map a logical window at M5GFX internal rotation `r` (0 to 7) to the native
+ * buffer, as `Panel_HasBuffer::_rotate_pos()` maps one pixel: odd rotations
+ * swap the axes, rotations 1, 2, 6 and 7 mirror the columns, and 2, 3, 4 and 7
+ * the rows. The result is ordered, x1 <= x2 and y1 <= y2.
+ */
+constexpr Window rotateToNative(uint8_t r,
+                                int32_t panelWidth,
+                                int32_t panelHeight,
+                                const Window &w) {
+  int32_t xs = w.x1;
+  int32_t ys = w.y1;
+  int32_t xe = w.x2;
+  int32_t ye = w.y2;
+  const uint8_t rot = r & 7;
+  if (rot & 1) {
+    const int32_t t1 = xs;
+    xs = ys;
+    ys = t1;
+    const int32_t t2 = xe;
+    xe = ye;
+    ye = t2;
+  }
+  const uint32_t rb = 1u << rot;
+  if (rb & 0xC6u) {
+    const int32_t a = panelWidth - 1 - xe;
+    const int32_t b = panelWidth - 1 - xs;
+    xs = a;
+    xe = b;
+  }
+  if (rb & 0x9Cu) {
+    const int32_t a = panelHeight - 1 - ye;
+    const int32_t b = panelHeight - 1 - ys;
+    ys = a;
+    ye = b;
+  }
+  return {xs, ys, xe, ye};
+}
+
+/**
+ * Reset pulse for a board that wires RST_N: low at least 50 us (UC8253-DS
+ * page 6), then more than 1 ms before the first command (GDEQ-DS section 3.6.2
+ * note 4, page 17).
+ */
+constexpr uint32_t UC8253_RESET_LOW_MS = 1;
+constexpr uint32_t UC8253_RESET_SETTLE_MS = 2;
+
+/**
+ * The init sequence, in the order of the module flow, GDEQ-DS section 3.6.1
+ * page 16: reset, power on, wait for BUSY_N, panel setting, resolution, VCOM
+ * and data interval. It is three lists because the driver waits on BUSY_N,
+ * bounded, after each one; M5GFX's list format can only wait a fixed time.
+ * No reset line reaches the panel on the T-Deck Pro
  * (T-Deck-Pro 53bcfa593b1df064894a8efc5a7e15e4524b09d2
- * examples/factory/utilities.h `BOARD_EPD_RST -1`), so the soft reset bit
- * stands in for RST_N. The flow follows GDEQ-DS section 3.6.1 page 16: panel
- * setting, resolution, VCOM and data interval, power on.
+ * examples/factory/utilities.h `BOARD_EPD_RST -1`), so the first list is the
+ * PSR soft reset. The flow's booster soft start step names no value, so BTST
+ * keeps its reset value 17h, 17h, 17h (UC8253-DS page 19).
  */
 // clang-format off
-constexpr uint8_t UC8253_GDEQ031T10_INIT[] = {
-    // PSR with RST_N 0: soft reset, at least 50 us (UC8253-DS page 14).
+constexpr uint8_t UC8253_INIT_RESET[] = {
+    // PSR with RST_N 0: soft reset, at least 50 us with BUSY_N low (page 14).
     0x00, 2 | INIT_DELAY, UC8253_PSR_SOFT_RESET, UC8253_PSR2, 1,
-    // PSR: KW mode, OTP LUT, scan up, shift right, booster on.
+    INIT_END, INIT_END,
+};
+constexpr uint8_t UC8253_INIT_POWER[] = {
+    // PON, page 19: BUSY_N returns high when every rail is up.
+    0x04, 0,
+    INIT_END, INIT_END,
+};
+constexpr uint8_t UC8253_INIT_PANEL[] = {
+    // PSR: KW mode, OTP LUT, scan up, shift right, booster on (page 14).
     0x00, 2, UC8253_PSR_KW, UC8253_PSR2,
     // TRES, page 32: 240 sources by 320 gates.
     0x61, 3, tresHorizontal(240), tresVerticalHigh(320), tresVerticalLow(320),
     // CDI, pages 29 and 30. setInvert() rewrites it.
     0x50, 1, UC8253_CDI_NORMAL,
-    // PON, page 19: BUSY_N returns high when every rail is up; the driver
-    // waits on BUSY_N before its first transfer rather than on a fixed delay.
-    0x04, 0,
     INIT_END, INIT_END,
 };
 // clang-format on
