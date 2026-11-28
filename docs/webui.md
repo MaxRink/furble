@@ -187,13 +187,17 @@ companion password is unset or unreadable, the TLS identity cannot be loaded,
 or the internal-heap floor is not met.
 
 "WiFi has no address" is answered from the live interface, not from the last
-address the station reported. `WiFi::hasAssignedAddress()` asks esp-netif for an
-interface that is up with a non-zero IPv4 address, and `/api/status` reports the
-same answer. A lost DHCP lease therefore closes the listener on the next
-supervisor poll and shows `connected:false` with an empty `ip` until a new lease
-arrives. Before plan 342 the cached address kept both claims alive: the page and
-the listener said connected on an address that no longer carried traffic, while
-MQTT, which already queried the live interfaces, had recovered on its own.
+address the station reported. `WiFi::assignedAddress()` asks esp-netif for an
+interface that is up with a non-zero IPv4 address and returns that address, and
+`/api/status` takes both `connected` and `ip` from that one answer. A lost DHCP
+lease therefore closes the listener on the next supervisor poll and shows
+`connected:false` with an empty `ip` until a new lease arrives, and a new lease
+shows its address before `GOT_IP` fills the cache instead of `connected:true`
+with an empty `ip`. On Ethernet builds `Ethernet::getIP()` answers the same way
+for the wire. Before plan 342 the cached address kept both claims alive: the
+page and the listener said connected on an address that no longer carried
+traffic, while MQTT, which already queried the live interfaces, had recovered on
+its own.
 
 An out-of-memory start keeps the stored identity; only a rejected
 certificate/key pair is replaced. Changing the companion password remains a USB
