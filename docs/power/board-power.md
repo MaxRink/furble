@@ -894,7 +894,7 @@ Estimates are not measurements unless the label says `measured-local`.
   transmits, and a current measurement of the boost with and without an IR
   receiver attached.
 - Citation: M5Stack StickS3 product page EXT_5V note and pinmap; M5PM1 manual
-  V1.9 `PWR_CFG`; `src/FurbleGPS.cpp:2402` (`GPS::setRailPower`) and
+  V1.9 `PWR_CFG`; `src/FurbleGPS.cpp:2408` (`GPS::setRailPower`) and
   `:188-233`.
 
 #### RL-04 Core2: LDO2 and LDO3 rail scope

@@ -1712,8 +1712,16 @@ each), `text.sys` (the last Unicore system mask, `h` prefixed), `text.dyn` (the 
 power-ons arrived), `text.restarts`, and the counters
 `text.commands`, `text.acks`, `text.naks`, `text.unsupported`,
 `text.bad_checksum`, `text.saves`, `text.backups`, `text.fails`,
-`text.resets` and `text.unknown`. A key that the dialect on the port does not
-have reads empty, so a scenario asserts the dialect it seeded.
+`text.resets`, `text.reboots` (accepted Quectel `PAIR066` writes, each of which
+reboots the part), `text.early_cuts` (Unicore rail cuts inside the second after
+a `$CFGSAVE`, which cost the model its flash) and `text.unknown`. A key that the
+dialect on the port does not have reads empty, so a scenario asserts the dialect
+it seeded. Both models come back from a rail cut with what they saved and
+nothing else. The Quectel model applies the LC29H search-mode and navigation
+tables when its version string names an LC29H or LC79H, which the default does,
+and the Unicore model starts at the dual-frequency mask `h55155`.
+`gps-quectel-save` and `gps-unicore-save` pin that a duty wake neither saves nor
+resends the plan once the receiver's flash holds it.
 
 The driver's own vendor text status is read through the `gps.text.` keys, which
 are not the virtual receiver's view: `gps.text.configured`, `gps.text.model`,

@@ -122,6 +122,8 @@ class VirtualQuectel {
   uint32_t unknown = 0;
   /** $PAIR002 power-ons. A refused rail cut must leave this above zero. */
   uint32_t powerOns = 0;
+  /** Accepted $PAIR066 writes, each of which reboots the part (Q76 2.3.15 page 43). */
+  uint32_t reboots = 0;
 
   /** Last $PAIR650 interval that was accepted, seconds. */
   uint32_t standbyS = 0;
@@ -130,6 +132,8 @@ class VirtualQuectel {
   std::vector<uint8_t> handle(const std::string &line, uint32_t now);
   std::vector<uint8_t> ack(uint16_t id, uint8_t result);
   void store(void);
+  /** A part the Q29 document covers, named by its version string. */
+  bool q29(void) const;
 
   Options m_Options;
   State m_State = State::OFF;
@@ -168,7 +172,11 @@ class VirtualUnicore {
        model ships GGA, GLL, GSA, GSV, RMC and VTG on and the rest off, the same
        default furble writes. Assumption. */
     uint8_t sentence[9] = {1, 1, 1, 1, 1, 1, 0, 0, 0};
-    uint32_t sys = 0;
+    /* The factory mask is the Table 3-21 example h55155: GPS, BDS, Galileo and
+       QZSS on both bands and GLONASS L1, SBAS off (UC 3.3 page 44). The
+       document states no default, so this is an assumption, chosen because the
+       UC6580 is the dual-frequency part the document is titled for. */
+    uint32_t sys = 0x55155;
     uint32_t baud = 115200;
     /* CFGDYN DynModel: 0 portable, 1 static (UC 3.3 Table 3-41, page 58). */
     uint8_t dyn = 0;
@@ -202,6 +210,8 @@ class VirtualUnicore {
   uint32_t saves = 0;
   uint32_t resets = 0;
   uint32_t unknown = 0;
+  /** Rail cuts inside a CFGSAVE's one second window (UC 3.3 Table 3-24 page 47). */
+  uint32_t earlyCuts = 0;
 
  private:
   std::vector<uint8_t> handle(const std::string &line, uint32_t now);
@@ -217,6 +227,8 @@ class VirtualUnicore {
   bool m_EverPowered = false;
   std::string m_Partial;
   uint32_t m_FirstFixAt = 0;
+  uint32_t m_SavedAt = 0;
+  bool m_SaveWindow = false;
 };
 
 }  // namespace Sim

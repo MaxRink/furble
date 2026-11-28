@@ -32,7 +32,7 @@ file. Both CASIC revisions print `$PCAS10` as a restart and nothing else.
   define `$PCAS10,rs` as "receiver restart": 0 hot, 1 warm, 2 cold and 3
   factory. The argument selects a start type, not a navigation system.
 - The driver sends it in exactly one place, `GPS::restart()`
-  (`src/FurbleGPS.cpp:1267`, the write at `:1279`), and the comment above it says
+  (`src/FurbleGPS.cpp:1271`, the write at `:1283`), and the comment above it says
   the same. It is reached from the diagnostics "Hot restart" button
   (`src/FurbleUI.cpp:10355`, mode 0) and from the simulator driver's restart
   step. No configuration path sends it, so no configuration write can be lost
@@ -56,7 +56,7 @@ agent owns. See the fold-in list at the end.
   L1, BIT3 Galileo E1, BIT4 BDS B1C, BIT5 QZSS L1, BIT6 SBAS L1C/A, BIT7 QZSS
   L1S.
 - The code sends the decimal form. `configure()` stores
-  `GPS_CONSTEL` as `m_NavxConstelVal` (`src/FurbleGPS.cpp:1622`) and builds
+  `GPS_CONSTEL` as `m_NavxConstelVal` (`src/FurbleGPS.cpp:1626`) and builds
   `"PCAS04," + std::to_string(m_NavxConstelVal)` (`:1633` and `:2815`), bounded
   by `CONSTELLATION_MAX = 7` (`include/FurbleGPS.h:394`). The roller labels in
   `include/FurbleUI.h:848` are the V4.2.0.3 enumeration.
@@ -92,7 +92,7 @@ agent owns. See the fold-in list at the end.
 - The code wrote eight arguments: `PCAS03,1,0,0,0,1,0,0,0` for the prune,
   `PCAS03,1,0,1,1,1,0,0,0` while the satellite page is open, and
   `PCAS03,1,1,1,1,1,1,1,1` to restore the default set
-  (`src/FurbleGPS.cpp:1606`, `:3097`, `:3100` and `:3103` at the audit base).
+  (`src/FurbleGPS.cpp:1610`, `:3103`, `:3106` and `:3109` at the audit base).
   Eight arguments set GGA, GLL, GSA, GSV, RMC, VTG, ZDA and ANT and leave DHV,
   LPS, reserved, reserved, UTC and GST alone.
 - So the `GPS_NMEA` prune, whose promise is "RMC and GGA only", only reached the
@@ -137,7 +137,7 @@ Checked, no change needed:
 
 - B1I and GLONASS are never enabled together. `Ubx::plan()` writes B1I only when
   BeiDou is asked for and GLONASS is not, and B1C when both are asked for
-  (`lib/furble/protocol/GpsUbx.cpp:604` to `:606`). The signal table orders B1I
+  (`lib/furble/protocol/GpsUbx.cpp:605` to `:607`). The signal table orders B1I
   off before B1C on before GLONASS on, so no intermediate state of the batch
   breaks the rule either. `testB1cRejections()` pins that order.
 - PSM with B1C is refused by the plan, and `plan.psm_refused` reaches the console
@@ -195,7 +195,7 @@ power save still writes `OPERATEMODE` last.
 - No timeout in the firmware is derived from 108 s. The only acquisition bound is
   `ACQUIRE_TIMEOUT_MS = 30 s` (`include/FurbleGPS.h:533`), and it is a silence
   bound, not a time-to-first-fix bound: an expired deadline only acts when no
-  checksum-valid sentence has arrived (`src/FurbleGPS.cpp:804` to `:806`), and a
+  checksum-valid sentence has arrived (`src/FurbleGPS.cpp:938` to `:943`), and a
   receiver that is working prints GGA and RMC with empty fields from the moment
   it boots. A 23 s or a 108 s fix therefore neither trips it nor needs it raised.
   Raising it to 108 s would only keep the rail on longer for a receiver that is

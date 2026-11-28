@@ -390,7 +390,9 @@ bool GPS::beginSaveOnShutdown(uint32_t now) {
   const backend_t backend = getBackend();
 #if !defined(FURBLE_GPS_TEXT) || FURBLE_GPS_TEXT
   if ((backend == backend_t::QUECTEL) || (backend == backend_t::UNICORE)) {
-    // A text part saves with its own command, which never stops the GNSS first.
+    // A text part saves with its own sequence: a Quectel part powers its GNSS
+    // off with PAIR003 before PAIR513 (Q76 2.3.45 note 2 page 69), a Unicore
+    // part only sends CFGSAVE, and either saves only a changed configuration.
     return textSave(now);
   }
 #endif

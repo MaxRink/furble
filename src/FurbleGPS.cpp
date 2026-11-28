@@ -801,8 +801,7 @@ void GPS::serviceCycle(void) {
       // A vendor text save in flight steps its own sequence.
       answered = textSaveService(now);
       if (answered) {
-        const std::lock_guard<std::mutex> save(m_TextMutex);
-        text().status.save = text().save_refused ? 2 : 1;
+        textSaveFinished();
       }
     } else {
       const std::lock_guard<std::mutex> ubx(m_UbxMutex);
@@ -1198,6 +1197,11 @@ void GPS::railOffOrRestart(void) {
     // disable() reaches here with the state already gone when GPS was never
     // enabled, which is the common boot path on a board with GPS switched off.
     text().stopped = false;
+    if (cut && Platform::canCutGpsRail()) {
+      // Power is gone, so the receiver boots from its flash next time: what it
+      // will run is what was saved, and nothing when nothing was.
+      text().held = text().saved;
+    }
   }
 #endif
 }
@@ -1907,6 +1911,7 @@ void GPS::serviceConfig(void) {
           const GpsText::Dialect dialect = text_dialect;
           ESP_LOGW(LOG_TAG, "GPS %s refused: %s", GpsText::opName(op),
                    GpsText::verdictName(verdict));
+          textConfigFinished(text().session.command(), verdict);
           {
             const std::lock_guard<std::mutex> lock(m_TextMutex);
             text().status.last_op = static_cast<uint8_t>(op);
@@ -1932,6 +1937,7 @@ void GPS::serviceConfig(void) {
           } else {
             ESP_LOGW(LOG_TAG, "GPS %s went unanswered", GpsText::opName(op));
           }
+          textConfigFinished(text().session.command(), verdict);
           {
             const std::lock_guard<std::mutex> lock(m_TextMutex);
             text().status.last_op = static_cast<uint8_t>(op);

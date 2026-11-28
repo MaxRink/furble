@@ -382,8 +382,10 @@ See `docs/power/board-power.md` and `plans/implemented/364-ext5v-rail.md`.
   was refused because the part has no such command or never asked for because
   the setting was off, the save state, the
   acknowledgement, refusal and timeout counts, and the last command with its
-  verdict. It reads no UART, so unlike `gps ubx` and `gps monhw` it never wakes
-  a receiver.
+  verdict. Its `standby:` line is the GPS Power Save setting, which neither
+  vendor has a command for, and `standby_state:` is the `PAIR650` standby the
+  duty cycle sent or refused. It reads no UART, so unlike `gps ubx` and
+  `gps monhw` it never wakes a receiver.
 - `gps power on | off` drives the external 5V rail, for rail-cut experiments.
 
 ## time

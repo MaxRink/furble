@@ -45,7 +45,6 @@ constexpr uint16_t ID_SBAS = 410;          /* Q76 2.3.34 page 60 */
 constexpr uint16_t ID_SAVE_NAV = 511;      /* Q76 2.3.44 page 67 */
 constexpr uint16_t ID_SAVE_SETTINGS = 513; /* Q76 2.3.45 page 68 */
 constexpr uint16_t ID_BACKUP = 650;        /* Q76 2.3.46 page 69 */
-constexpr uint16_t ID_BAUD = 864;          /* Q76 2.3.56 page 78 */
 
 /** Fix interval bounds, milliseconds (Q76 2.3.9 page 38, Q29 2.4.9 page 57). */
 constexpr uint16_t FIX_RATE_MIN_MS = 100;
@@ -87,13 +86,19 @@ struct Plan {
   uint8_t nav_mode = 0;          /**< PAIR080 value sent, 0 normal */
   bool rate_refused = false;     /**< the rate is outside PAIR050's range */
   std::vector<Command> commands; /**< send order */
+  uint32_t fingerprint = 0;      /**< GpsText::fingerprint() of commands */
 };
+
+/**
+ * Is this PQTMVERNO version string a part the Q29 document covers?
+ *
+ * Q29 is the "LC29H Series&LC79H (AL)" specification, and the version string
+ * starts with the module name ("LC29HAANR01A04S", Q29 2.3.1 page 33).
+ */
+bool q29Model(const std::string &version);
 
 /** $PQTMVERNO: identification (Q76 2.4.5 pages 99 to 100, Q29 2.3.1 page 33). */
 Command verNo(void);
-
-/** $PQTMCFGMSGRATE,W,PQTMEPE,<rate>,2 (Q76 2.4.1 pages 96 to 97). */
-Command messageRate(uint8_t rate);
 
 /** $PAIR050,<ms> (Q76 2.3.9 page 38). */
 Command fixRate(uint16_t ms);
@@ -102,26 +107,37 @@ Command fixRate(uint16_t ms);
 Command sentenceRate(uint8_t type, uint8_t rate);
 
 /**
- * $PAIR066,<GPS>,<GLO>,<GAL>,<BDS>,<QZSS>,0 (Q76 2.3.15 pages 43 to 44).
+ * $PAIR066,<GPS>,<GLO>,<GAL>,<BDS>,<QZSS>,0 (Q76 2.3.15 pages 43 to 44, Q29
+ * 2.4.15 pages 63 to 65).
  *
  * Returns an empty Command when the mask is not one of the documented
  * combinations; gnssSupported() answers that question alone.
  */
-Command searchMode(uint8_t mask);
+Command searchMode(uint8_t mask, bool q29);
 
-/** Is this constellation mask one PAIR066 documents (Q76 2.3.15 page 44)? */
-bool gnssSupported(uint8_t mask);
+/**
+ * Is this constellation mask one PAIR066 documents?
+ *
+ * An LC76G-family part takes GPS alone, GPS plus one of GLONASS, Galileo and
+ * BDS, or all four, each with or without QZSS (Q76 2.3.15 note 2 page 44). A
+ * Q29 part lists the same set for L1 only (Q29 2.4.15 note 2 page 65), but its
+ * L1 + L5 modes are GPS plus Galileo plus BDS, with or without GLONASS and
+ * QZSS (note 3), and moving between the two band modes needs PAIR104 and a
+ * GNSS power cycle first (note 5 and the examples on page 64), which furble
+ * does not send. So on a Q29 part only the dual-band set is accepted.
+ */
+bool gnssSupported(uint8_t mask, bool q29);
 
 /** $PAIR410,<0|1> (Q76 2.3.34 page 60). */
 Command sbasEnable(bool enable);
 
-/** $PAIR080,<mode>: 0 normal, 1 fitness (Q76 2.3.23 page 50). */
+/**
+ * $PAIR080,<mode>: 0 normal, 1 fitness (Q76 2.3.23 page 50), and on a Q29 part
+ * 4 stationary (Q29 2.4.23 page 72).
+ */
 Command navMode(uint8_t mode);
 
-/** $PAIR864,0,0,<baud> (Q76 2.3.56 page 78). Empty for an undocumented rate. */
-Command baud(uint32_t baud);
-
-/** $PAIR382,1 (Q76 2.3.30 page 56): keep the command port alive across PAIR003. */
+/** $PAIR382,1 (Q76 2.3.30 pages 56 and 57): keep the command port alive across PAIR003. */
 Command lockSleep(void);
 
 /** $PAIR003 / $PAIR002: GNSS subsystem off and on (Q76 2.3.3 page 34, 2.3.2 page 34). */
@@ -139,7 +155,15 @@ Command powerOn(void);
  */
 Command powerBackOn(const std::string &model);
 
-/** $PAIR513 and $PQTMSAVEPAR: save settings to flash (Q76 2.3.45 page 68, 2.4.3 page 98). */
+/**
+ * $PAIR513 and $PQTMSAVEPAR: save settings to flash (Q76 2.3.45 pages 68 and
+ * 69, 2.4.3 page 98).
+ *
+ * "If RTC cannot be powered by the hardware after the module power supply is cut
+ * off, this command must be sent every time the parameters are modified" (Q76
+ * 2.3.45 note 1 page 69, and the same for PAIR511 in 2.3.44 note 1 page 68): a
+ * save follows a change, not every power cycle.
+ */
 Command saveSettings(void);
 Command saveParameters(void);
 

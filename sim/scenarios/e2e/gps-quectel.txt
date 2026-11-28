@@ -2,12 +2,14 @@
 # identification probes in one window, the receiver answers $PQTMVERNO, and the
 # Quectel backend takes over: PAIR062 sets the sentence set, PAIR050 the fix
 # rate, PAIR080 the navigation mode, PAIR410 SBAS and PAIR066 the
-# constellation, each acknowledged by $PAIR001,<id>,0. Plan 388.
+# constellation, each acknowledged by $PAIR001,<id>,0. An LC29H runs its
+# dual-band search modes, GPS plus Galileo plus BDS (Q29 2.4.15 note 3 page 65),
+# so that is the mask the scenario asks for. Plan 388.
 seed gps true
 seed gps_model quectel
 seed gps_nmea true
 seed gps_rate 2
-seed gps_gnss 9
+seed gps_gnss 11
 seed gps_platform 1
 wait 8000
 assert gps.backend quectel
@@ -23,11 +25,12 @@ assert-eventually 5000 gps.config.9.state ACKED
 assert text.naks 0
 assert_min text.acks 10
 
-# What the receiver kept: 500 ms, GGA and RMC only, GPS and Galileo, SBAS off,
-# and PAIR080 normal mode for the Portable platform setting.
+# What the receiver kept: 500 ms, GGA and RMC only, GPS, Galileo and BDS, SBAS
+# off, and PAIR080 normal mode for the Portable platform setting.
 assert text.rate_ms 500
 assert text.sentence 1000100000
-assert text.gnss 101000
+assert text.gnss 101100
+assert text.reboots 1
 
 # The fix still comes from the NMEA stream the receiver prints.
 assert-eventually 5000 gps.source uart

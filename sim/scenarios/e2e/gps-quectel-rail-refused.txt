@@ -8,7 +8,7 @@ seed gps_model quectel
 seed gps_power 2
 seed gps_duty 10
 seed gps_rail_refused true
-seed gps_gnss 1
+seed gps_gnss 11
 seed gps_rate 1
 wait 6000
 assert gps.backend quectel

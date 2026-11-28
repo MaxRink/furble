@@ -26,10 +26,6 @@ namespace Unicore {
 
 using GpsText::Command;
 
-/** UART rates CFGPRT documents (UC 3.3 Table 3-9, page 33). */
-constexpr uint32_t BAUD_MIN = 9600;
-constexpr uint32_t BAUD_MAX = 921600;
-
 /**
  * Fix interval bounds, milliseconds.
  *
@@ -75,6 +71,16 @@ constexpr uint32_t SYS_QZSS_L1CA = 1UL << 16;
 constexpr uint32_t SYS_QZSS_L5 = 1UL << 18;
 constexpr uint32_t SYS_SBAS = 1UL << 20;
 
+/** The L5-band bits, one per constellation that has one (UC 3.3 Table 3-21). */
+constexpr uint32_t SYS_L5 = SYS_GPS_L5 | SYS_BDS_B2A | SYS_GAL_E5A | SYS_QZSS_L5;
+
+/**
+ * Hold the rail on for this long after a $CFGSAVE: "Do NOT power off the
+ * product within one second after entering the $CFGSAVE command" (UC 3.3
+ * Table 3-24, page 47).
+ */
+constexpr uint16_t SAVE_SETTLE_MS = 1000;
+
 /**
  * $CFGDYN lock point mask and dynamic model values (UC 3.3 Table 3-41,
  * page 58). Bit 0 selects DynModel; StaticHoldThresh is left at 0 because
@@ -84,15 +90,22 @@ constexpr uint8_t DYN_MASK_MODEL = 0x01;
 constexpr uint8_t DYN_PORTABLE = 0;
 constexpr uint8_t DYN_STATIC = 1;
 
-/** Reset clear masks (UC 3.2 Table 3-5, page 29). */
+/**
+ * Reset clear masks (UC 3.2 Table 3-5, pages 29 and 30). HFF is the cold start
+ * the document recommends over H85 (page 30).
+ */
 constexpr uint32_t CLEAR_HOT = 0x00;
 constexpr uint32_t CLEAR_WARM = 0x01;
-constexpr uint32_t CLEAR_COLD = 0x85;
+constexpr uint32_t CLEAR_COLD = 0xff;
 
 /** What a plan decided, so the driver keeps only this. */
 struct Plan {
-  uint16_t rate_ms = 0;      /**< fix interval sent, 0 when left alone */
-  uint32_t sys_mask = 0;     /**< CFGSYS mask sent, 0 when left alone */
+  uint16_t rate_ms = 0; /**< fix interval sent, 0 when left alone */
+  /**
+   * The L1 bits of the CFGSYS mask the plan asks for, 0 when left alone. The
+   * write itself waits for the receiver's own mask, see system().
+   */
+  uint32_t sys_mask = 0;
   uint8_t gnss = 0;          /**< effective constellation mask, furble bits */
   bool gnss_refused = false; /**< the mask broke a documented rule */
   uint8_t sentences = 0;     /**< the GpsText::SentenceSet that was sent */
@@ -102,6 +115,7 @@ struct Plan {
   uint8_t platform = 0;          /**< GPS_PLATFORM value sent with CFGDYN, 0 none */
   bool psm_refused = false;      /**< Unicore documents no standby command */
   std::vector<Command> commands; /**< send order */
+  uint32_t fingerprint = 0;      /**< GpsText::fingerprint() of commands and sys_mask */
 };
 
 /** $PDTINFO: identification (UC 3.2 Table 3-1, page 26). */
@@ -120,19 +134,34 @@ Command messageRate(uint8_t id, uint8_t rate);
 /**
  * $CFGSYS,h<mask> (UC 3.3 Table 3-21, pages 44 to 46).
  *
+ * The mask replaces the whole set, L5 included, and furble's settings name
+ * constellations, not bands. So the write keeps the L5 bit of every
+ * constellation the request leaves on, as the receiver reported it in current
+ * (systemQuery()), and clears the L5 bit of one it turns off. A dual-frequency
+ * part stays dual-frequency and an L1 part is never handed an L5 bit it did not
+ * report. Keeping the receiver's own bits also keeps its L5 set uniform, which
+ * the table asks for: "each constellation must be enabled or disabled at the
+ * same time" (page 46).
+ *
  * Returns an empty Command when the constellation mask breaks a documented
  * rule; sysMask() answers that question alone.
  */
-Command system(uint8_t mask);
+Command system(uint8_t mask, uint32_t current);
 
-/** The CFGSYS mask a furble constellation mask maps to. */
+/** $CFGSYS with no field: read the current mask (UC 3.3 Table 3-20, page 44). */
+Command systemQuery(void);
+
+/** The mask a $CFGSYS,<sysMask> output line carries (UC 3.3 Table 3-21). */
+bool parseSystem(const GpsText::Line &line, uint32_t &mask);
+
+/** The L1 CFGSYS bits a furble constellation mask maps to. */
 uint32_t sysMask(uint8_t mask);
+
+/** The L5 bits of current that belong to a constellation mask leaves on. */
+uint32_t keptL5(uint8_t mask, uint32_t current);
 
 /** Is this constellation mask one CFGSYS can express under its own rules? */
 bool gnssSupported(uint8_t mask);
-
-/** $CFGPRT,1,0,<baud>,1,3: keep UNICORE input, add NMEA output (UC 3.3 Table 3-9, page 32). */
-bool port(uint32_t baud, Command &out);
 
 /**
  * $CFGDYN,1,<DynModel>,0: portable or static lock point (UC 3.3 Table 3-41,
@@ -144,13 +173,15 @@ bool port(uint32_t baud, Command &out);
  */
 Command dynamicModel(uint8_t model);
 
-/** $CFGSAVE: write the configuration to flash (UC 3.3 Table 3-24, page 47). */
+/**
+ * $CFGSAVE: write the configuration to flash (UC 3.3 Table 3-24, page 47).
+ *
+ * Carries SAVE_SETTLE_MS: the receiver must stay powered for a second after the
+ * command, or its configuration may be lost to factory settings.
+ */
 Command save(void);
 
-/** $CFGCLR: drop the stored configuration (UC 3.3 Table 3-25, page 47). */
-Command clear(void);
-
-/** $RESET,0,<mask>: hot, warm or cold start (UC 3.2 Table 3-5, page 29). */
+/** $RESET,0,<mask>: hot, warm or cold start (UC 3.2 Table 3-5, pages 29 and 30). */
 Command restart(uint8_t mode);
 
 /**
@@ -158,8 +189,9 @@ Command restart(uint8_t mode);
  *
  * Order: the sentence set, the navigation rate, the dynamic model, then the
  * constellation mask, which resets the receiver (UC 3.3, page 44), so it goes
- * last. Standby has no documented command in UC R1.5 and is reported refused
- * rather than approximated; the platform setting uses $CFGDYN, and the two
+ * last. The queue ends with the systemQuery() read; the driver builds the
+ * system() write from its answer and sends it next. Standby has no documented command in UC R1.5
+ * and is reported refused rather than approximated; the platform setting uses $CFGDYN, and the two
  * values it cannot express are refused.
  */
 Plan plan(const GpsText::Request &request);

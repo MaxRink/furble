@@ -694,7 +694,11 @@ default off). `gps_gnss` also selects the mask a Quectel or Unicore receiver is
 given, and both read `Power saving` and `Platform` too: where the part has no
 command for one of them, furble says so instead of sending nothing. On a Quectel
 part, `Power saving` needs the 10 or 15 second duty interval, because backup
-mode has no setting below 10 seconds and the 5 second interval is refused.
+mode has no setting below 10 seconds and the 5 second interval is refused. An
+LC29H or LC79H only takes its dual-band constellation set, GPS with Galileo and
+BeiDou, and a Unicore part keeps the L5 band of each constellation it is left.
+With Rail cycling, both save their configuration to flash once after it changes
+rather than on every duty cycle.
 
 Run `gps` to see which backend was detected, and `gps text` to see a
 Quectel or Unicore receiver's identity, the plan it was given, and how each
