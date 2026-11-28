@@ -754,7 +754,7 @@ gaps advance on the virtual clock.
 #### Board, PMIC, USB and memory-profile model
 
 `hw_profile` selects a supported board identity from `stickc`, `stickc-plus`,
-`stickc-plus2`, `sticks3`, `core-4mb`, `core-16mb`, `core2`, `tough`,
+`stickc-plus2`, `sticks3`, `core-4mb`, `core-16mb`, `core2`, `tough`, `cores3`,
 `headless-s3`, `waveshare-s3-eth`, `tdeck`, `twatch-ultra` or the Core USB-UART
 fallback. The two LilyGO profiles are the only ones whose `Board::profile()` row
 does not come from this hook: their image is built for one board, so

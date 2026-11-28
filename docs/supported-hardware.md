@@ -34,6 +34,7 @@ logging and the USB serial console.
 | `m5stick-s3` | ESP32-S3 | 8 MB | Yes | M5StickS3 | No | Native USB Serial/JTAG. PSRAM enabled. Only board with Sleep while connected and Watchdog. |
 | `m5stack-core` | ESP32 | 4 MB | No | M5Stack Core (Basic/Gray) | No | No Auto off or Low battery. No IR emitter, no RTC, no software power off. |
 | `m5stack-core2` | ESP32 | 16 MB | Yes | M5Stack Core2, M5Tough (untested) | Yes | PSRAM enabled. On-screen shutter buttons, touch calibration, power-button screen lock. The firmware detects the M5Tough and branches for it, but it has not been verified on hardware. The Tough shares the Core2 SD slot, speaker and BM8563; no backup cell is recorded for its RTC. |
+| `m5stack-cores3` | ESP32-S3 | 16 MB | Yes | M5Stack CoreS3 (not the SE) | Yes | Bench port with no device run yet; CI builds it, release and the web installer do not. 8 MB quad PSRAM, native USB Serial/JTAG console, AXP2101 battery level, voltage and charge state (no current), 320x240 ILI9342C or ILI9342E with FT6336U touch, AW88298 speaker, microSD on the panel bus, BM8563 RTC with no timed wake and no backup cell. No front buttons, IR, LED or vibration motor. GPS on Grove Port A, G1/G2. |
 | `waveshare-s3-eth` | ESP32-S3 | 16 MB | Yes | Waveshare ESP32-S3-ETH | No | Display-less wired-Ethernet node pinned to the display-less StampS3, so no M5 probe touches the W5500 pins. Wi-Fi and BLE 5 on the SoC, W5500 for wired Ethernet. No PMIC, battery, RTC part, IMU or IR, and no software power-off path. Hardware verification remains outstanding. |
 | `lilygo-tdeck` | ESP32-S3 | 16 MB | Yes | LilyGO T-Deck and T-Deck Plus | No | A 2.8 inch 320x240 ST7789, an ESP32-C3 keyboard over I2C, a five-switch trackball, a MAX98357A speaker and a microSD slot. No PMIC and no gauge: the battery divider on GPIO4 is not read yet, so no battery level or voltage is shown. No software power-off, no IR, no IMU, no RTC part. GPS pins are the Grove UART the T-Deck Plus puts its MIA-M10Q on. |
 | `lilygo-twatch-ultra` | ESP32-S3 | 16 MB | Yes | LilyGO T-Watch Ultra | No | A 2.06 inch 502x410 CO5300 AMOLED over quad SPI, an AXP2101 whose rails this image brings up, an MIA-M10Q GNSS, a MAX98357A speaker and a microSD slot. **Input is one button**: the CST9217 touch controller has no driver, so the UI can activate the focused row but not move focus. No battery level, voltage or charging state is reported and there is no software power-off, because the AXP2101 power backend is a separate change. The BHI260AP and the DRV2605 have no backend. |
@@ -56,6 +57,23 @@ backend, the RTC part is not read because the vendor wiki and the schematic
 disagree on it (PCF85063ATL against PCF8563), and the row keeps the
 conservative RTC-backing and GPS-backup answers. Every one of those is a bench
 item in [plan 390](../plans/390-tbeam-supreme-port.md), not a measured result.
+
+The M5Stack CoreS3 is a detected M5 board: M5Unified 0.2.20 and M5GFX 0.2.27
+drive its AXP2101, its AW9523B expander, the panel, the touch controller, the
+speaker and the RTC, so the port is a profile row, the touch input arm and an
+environment, with no new driver. The board has no front buttons. Its touch panel
+ends at row 239, so M5Unified's virtual A, B and C buttons below row 240 never
+fire, and the on-screen touch layout is the whole input, as on the Core2's
+screen. The power key is the AXP2101 PWRON input and is not a furble input. The
+BM8563 alarm drives the AXP2101 IRQ net, which reaches no SoC pin, so there is no
+timed wake, and the RTC backup cell footprint is not fitted, so the calendar is
+not treated as battery backed. Port A is G1/G2 with nothing else on it, and its
+5 V pin is the boost output that `M5.Power.setExtOutput()` switches for Port A
+and the M-Bus together. M5Stack labels the Unit GPS v1.1 for Port C (G18 RX,
+G17 TX); this image reads the GPS on Port A, which is the port on the unit body.
+The CoreS3 SE is detected as a different board and gets the unknown row here.
+Every one of those is recorded with its source in
+[plan 393](../plans/393-cores3-port.md); none is a measured result.
 
 The Waveshare ESP32-S3-ETH is a mains or PoE node rather than a handheld. Its
 board row reports no battery and no PMIC, so `status` shows battery level and
@@ -156,6 +174,7 @@ for both bands of each enabled constellation. The answer appears as `bands` in
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | GPS/BDS Unit v1.1 | AT6668 | Ceramic patch (built in) | All five | Grove Port A | Supported. Indoor reception is marginal because of the patch antenna. |
 | Unit-GPS (SMA) | AT6668 | External SMA active antenna | All five | Grove Port A | Supported, drop in, zero wiring change. Recommended fix for weak or indoor reception because of the external antenna. |
+| GPS/BDS Unit v1.1 on a CoreS3 | AT6668 | Ceramic patch (built in) | `m5stack-cores3` | Grove Port A (G1 RX, G2 TX) | Hardware-untested. M5Stack labels this unit for Port C; the CoreS3 image reads Port A. |
 | Module GPS v2.1 | AT6668 | SMA | Core, Core2 only | M5-Bus module | Planned, not yet in firmware. Needs a Core/Core2 gated port setting before it works. |
 | Atomic GPS Base v2.0 | AT6668 | SMA | None | Atom base | Out of scope. furble targets no Atom board. |
 | Generic M10 UART module | u-blox MAX-M10S or other M10 | Module dependent | All five | Grove Port A, 3.3 V logic | Simulator-tested, hardware-untested. MAX-M10S runs at 9600 baud and MIA-M10Q at 38400, so select `Auto`. |

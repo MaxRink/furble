@@ -23,6 +23,16 @@ CLAUDE.md whose directory it touches.
   from `Board::compiledProfile()`, drives the AXP2101 through `lib/hal` over
   `HalBus`, the OLED through M5GFX's `Panel_SH110x`, and draws through the
   `Furble::Display` seam. See `plans/390-tbeam-supreme-port.md`.
+- `m5stack-cores3` is an M5 board that is not yet in the release: the M5Stack
+  CoreS3 (not the SE), ESP32-S3, 16 MB flash, 8 MB quad PSRAM, AXP2101,
+  AW9523B, FT6336U touch, AW88298 speaker. M5Unified detects it, so the row is
+  `profileFor(board_M5StackCoreS3)`, and it takes the 320x240 Core tier with
+  `FURBLE_M5COREX` plus `FURBLE_M5STACK_CORES3`, which puts the console on USB
+  Serial/JTAG. It pins M5GFX at its own arm, which still tells the SE apart.
+  It has no front buttons, so the touch panel is its whole input and no
+  `setTouchButtonHeightByRatio()` strip is taken. CI (`main.yml`) builds it and
+  its `-debug` variant with both budgets; release, Pages and the web installer
+  do not until a unit has run it. See `plans/393-cores3-port.md`.
 - The three 4 MB debug envs use size-optimized debug flags (`-Os -g2 -ggdb2`)
   to keep dual-OTA slots while retaining debug symbols, the assert() check and
   abort, the full `ESP_LOG_VERBOSE` log maximum and the `sdkconfig.debug`
@@ -510,12 +520,12 @@ check.
   mains power (plans/363).
 - M5Unified instantiates an RTC only when its writes to the PCF8563 family at
   0x51 are acknowledged. A BM8563 answers on the StickC, the StickC Plus, the
-  StickC Plus2, the Core2 and the Tough, so `M5.Rtc.isEnabled()` is true on
-  those five rows, and the AXP192's internal RTC is never reachable. Guard RTC
-  writes with `Board::profile().rtcOnBus`, not with the timed-wake kind, and do
-  not assume the flag tracks the timed wake: the boot IRQ clear is
-  `rtcOnBus && timedWake != RTC_ALARM`, which is live on the StickC, Core2 and
-  Tough.
+  StickC Plus2, the Core2, the Tough and the CoreS3, so `M5.Rtc.isEnabled()` is
+  true on those six rows, and the AXP192's internal RTC is never reachable. Guard
+  RTC writes with `Board::profile().rtcOnBus`, not with the timed-wake kind, and
+  do not assume the flag tracks the timed wake: the boot IRQ clear is
+  `rtcOnBus && timedWake != RTC_ALARM`, which is live on the StickC, Core2,
+  Tough and CoreS3.
 - S3 native USB Serial/JTAG resets the chip on each host port open: the host
   sets RTS 1 with DTR 0 (ESP32-S3 TRM v1.8, Table 33.3-2 p. 1248), and SRST
   resets the digital system but not the USB Serial/JTAG controller, so the port

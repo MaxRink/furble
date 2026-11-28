@@ -21,6 +21,7 @@ console.
 | `m5stick-s3` | ESP32-S3 | 8 MB | Yes | M5StickS3 | No | Native USB Serial/JTAG. PSRAM enabled. Only board with Sleep while connected and Watchdog. |
 | `m5stack-core` | ESP32 | 4 MB | No | M5Stack Core (Basic/Gray) | No | No Auto off or Low battery. |
 | `m5stack-core2` | ESP32 | 16 MB | Yes | M5Stack Core2, M5Tough (untested) | Yes | PSRAM enabled. On-screen shutter buttons, touch calibration, power-button screen lock. The M5Tough row enables its microSD slot, NS4168 speaker and battery-backed BM8563 RTC alarm wake from the vendor pinmap and schematic, but no Tough hardware has verified them. |
+| `m5stack-cores3` | ESP32-S3 | 16 MB | Yes | M5Stack CoreS3 (not the SE) | Yes | Bench port with no device run yet; not a release or web installer image. 8 MB quad PSRAM, native USB Serial/JTAG console, AXP2101 battery level, voltage and charge state (no current), FT6336U touch with no front buttons, AW88298 speaker, microSD, BM8563 RTC with no timed wake. GPS on Grove Port A, G1/G2. |
 | `waveshare-s3-eth` | ESP32-S3 | 16 MB | Yes | Waveshare ESP32-S3-ETH | No | Display-less wired-Ethernet node. Wi-Fi and BLE 5 on the SoC, W5500 for wired Ethernet. No PMIC, battery, RTC part, IMU or IR, and no software power-off path. Hardware verification remains outstanding. |
 | `lilygo-tbeam-supreme` | ESP32-S3 | 8 MB | Yes | LilyGO T-Beam Supreme (L76K or MAX-M10S trim) | No | Bench port with no device run yet. 8 MB quad PSRAM, AXP2101 battery level, voltage and charge direction, 128x64 1-bit SH1106 OLED, GPS on UART RX 9 / TX 8, 32.768 kHz crystal on XTAL_32K. No touch, IR, LED, speaker, vibration motor or SD mount. |
 
@@ -87,6 +88,7 @@ and runs both bands of each constellation it enables.
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | GPS/BDS Unit v1.1 | AT6668 | Ceramic patch | All five | Grove Port A | Supported. Indoor reception is marginal. |
 | Unit-GPS (SMA) | AT6668 | External SMA active antenna | All five | Grove Port A | Supported, drop in. Recommended for weak or indoor reception. |
+| GPS/BDS Unit v1.1 on a CoreS3 | AT6668 | Ceramic patch | `m5stack-cores3` | Grove Port A (G1 RX, G2 TX) | Hardware-untested. M5Stack labels this unit for Port C; the CoreS3 image reads Port A. |
 | Module GPS v2.1 | AT6668 | SMA | Core, Core2 only | M5-Bus module | Planned, not yet in firmware. |
 | Atomic GPS Base v2.0 | AT6668 | SMA | None | Atom base | Out of scope. furble targets no Atom board. |
 | Generic M10 UART module | u-blox MAX-M10S or other M10 | Module dependent | All five | Grove Port A, 3.3 V logic | Simulator-tested, hardware-untested. MAX-M10S runs at 9600 baud and MIA-M10Q at 38400, so select `Auto`. |

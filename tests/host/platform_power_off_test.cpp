@@ -52,8 +52,9 @@ const Expected EXPECTED[] = {
   // Mains or PoE, no PMIC and no switchable rail: nothing to switch.
   {m5::board_t::board_M5StampS3,     "Waveshare", PowerOffAction::REFUSE},
   // A board furble has no row for keeps the generic attempt.
+  // The CoreS3 cuts through the AXP2101 in M5Unified (plan 393).
+  {m5::board_t::board_M5StackCoreS3, "CoreS3",    PowerOffAction::CUT},
   {m5::board_t::board_unknown,       "M5",        PowerOffAction::CUT},
-  {m5::board_t::board_M5StackCoreS3, "M5",        PowerOffAction::CUT},
 };
 // clang-format on
 
