@@ -346,7 +346,7 @@ question from plan 50 section 9.
   RECONNECT. Rejected with status 3 while a scan is running or a connect is
   already in flight.
 - `disconnect` maps to `Control::disconnect()`
-  (`include/FurbleControl.h:115-117`), which is all-targets today. Per-camera
+  (`include/FurbleControl.h:304-322`), which is all-targets today. Per-camera
   disconnect needs `Control` to grow target addressing and is deferred; the
   wire format already carries the id so adding it later is not a wire change.
 - Companion link loss never disconnects cameras. The deadman rule from plan 50
@@ -494,7 +494,7 @@ Verified on fork master at `916e831`:
   `:814-901` handleSettings and apply hooks
 - `include/FurbleCompanion.h:31-37` frozen UUID base, `:63-78` status struct
 - `lib/furble/CameraList.h:68-71` index entry
-- `include/FurbleControl.h:105-117` targets, connectAll, disconnect
+- `include/FurbleControl.h:100-112` targets, connectAll, disconnect
 - `companion/android/.../protocol/FurbleProtocol.kt:117-134` SettingRecord
 - `companion/android/.../ble/CompanionState.kt:26-40` CompanionUiState
 - [25-multiconnect-ui.md](25-multiconnect-ui.md) Cameras page row model

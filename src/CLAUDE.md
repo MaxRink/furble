@@ -23,11 +23,12 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   interactive disconnect posts one no-op `CMD_ERROR`, or every cancel holds
   the connect gate for up to a tick (plan 317).
   A per-target queue of 8 bounds every camera command except a shutter or focus
-  release, which takes the slot of the oldest waiting request instead of being
-  dropped, wherever that request sits, and goes to the tail. A release already
-  in the queue is kept, because on Lumix, Sony, Canon EOS Smart, Nikon Remote,
-  Ricoh and DJI a focus release does not let go of the shutter, so the two
-  release kinds are not interchangeable (plans 374 and 546). Only a queue of
+  release, which takes the slot of the oldest waiting GPS update, or failing
+  that the oldest waiting request, instead of being dropped, wherever that
+  request sits, and goes to the tail. A release already in the queue is kept,
+  because on Lumix, Sony, Canon EOS Smart, Nikon Remote, Ricoh and DJI a focus
+  release does not let go of the shutter, so the two release kinds are not
+  interchangeable (plans 374 and 546). Only a queue of
   releases alone gives one up, and only one that a later release of the same
   kind repeats, so a full queue never refuses a release. The press a release
   ends was already delivered and no vendor driver times the hold out, so the
@@ -159,7 +160,7 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   (`components/esp_driver_rmt/src/rmt_common.c:230`), and `ESP_PM_APB_FREQ_MAX`
   appears nowhere in `esp_driver_rmt`. `createChannel()` never sets `with_dma`.
   furble raises the PM CPU maximum itself, 160 MHz by default
-  (`include/FurblePlatform.h:25-28`, `src/FurblePlatform.cpp:95`), and APB is
+  (`include/FurblePlatform.h:25-28`, `src/FurblePlatform.cpp:307`), and APB is
   80 MHz at that maximum, so the 38 kHz carrier holds. The divisor is
   fixed at channel creation, before the lock is taken, so this only holds while
   APB is already 80. Setting `with_dma` on the S3 would swap the lock for

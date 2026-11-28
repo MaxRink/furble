@@ -418,7 +418,7 @@ remainder becomes one `NMEA` piece, which is harmless but not what it says.
 
 ### 9. No refusal reaches any UI
 
-`getTextStatus()` is read only by `src/FurbleConsole.cpp:1676`. The LVGL UI shows
+`getTextStatus()` is read only by `src/FurbleConsole.cpp:1672`. The LVGL UI shows
 a fix icon only (`src/FurbleUI.cpp:2411-2414`), and neither the WebUI nor the
 companion status carries a GPS text field. So `gnss_refused`, `sbas_refused`,
 `platform_refused` and `psm_refused` are visible on the serial console and in
@@ -429,7 +429,7 @@ of the refusal model with no user surface and no test.
 
 ### 10. `gps text` says "sent" when nothing was sent
 
-`src/FurbleConsole.cpp:1692` prints `platform: sent` whenever
+`src/FurbleConsole.cpp:1688` prints `platform: sent` whenever
 `platform_refused` is false, including the default "Do not send" setting where
 no command was queued; `1689` prints `standby: available` with the same problem.
 Add a third state, or report what the plan actually queued.

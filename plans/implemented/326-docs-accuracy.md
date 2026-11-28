@@ -29,7 +29,7 @@ tree that no longer exists.
 | The wiki said the boot splash, Infrared and Storage pages had no screenshot: that the default simulator board has no IR LED or SD card, and that the splash is replaced before a script can capture it. | The capture script sets `FURBLE_SIM_IR`, `FURBLE_SIM_SD` and the splash hook, and the images are committed. | `sim/scripts/docs-capture.sh:77-96` |
 | The UI walkthrough GPS paragraph repeated a stale fragment and named two live pages. | Three pages exist, and the row order includes Motion Adaptive before Fix Hold and Platform after Extrapolate. | `src/FurbleUI.cpp:9907-9953` |
 | The fuzz corpus is quoted as 10 targets, 135 seed runs and 89,145 iterations. | 11 targets, 145 seed runs, 124,148 iterations. | `sim/coverage/fuzz_results.json` `summary` |
-| The readiness paragraph cites master `2d2be868` and 188 hardware entries. | The manifests hold 198 modeled hardware entries and 6,912 permutations, and the boundary runner covers 18 ctest cases. | `sim/coverage/hardware_quirks.json`, `permutation_results.json`, `tests/host/CMakeLists.txt:2791-2808, :2311` |
+| The readiness paragraph cites master `2d2be868` and 188 hardware entries. | The manifests hold 198 modeled hardware entries and 6,912 permutations, and the boundary runner covers 18 ctest cases. | `sim/coverage/hardware_quirks.json`, `permutation_results.json`, `tests/host/CMakeLists.txt:2785-2802, :2311` |
 | The hardware doc says every M5Stack GPS receiver is AT6668 so no per-unit protocol code exists, then describes the UBX path. | M5Stack's own receivers are AT6668; a u-blox M10 needs the UBX path. The wiki needed the same correction plus the u-blox rows. | `src/FurbleGPSUbx.cpp`, `lib/furble/protocol/GpsUbx.cpp` |
 
 ## What changed

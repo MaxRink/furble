@@ -828,15 +828,15 @@ Out of scope:
 - New `src/FurbleMQTT.cpp` and `include/FurbleMQTT.h`.
 - `include/FurbleSettings.h:16-29` and `src/FurbleSettings.cpp:11-24`. Six new
   entries.
-- `include/FurbleControl.h:13-22`, `cmd_t`. `CMD_SHUTTER_PRESS`,
+- `include/FurbleControl.h:20-29`, `cmd_t`. `CMD_SHUTTER_PRESS`,
   `CMD_SHUTTER_RELEASE`, `CMD_FOCUS_PRESS`, `CMD_FOCUS_RELEASE`, `CMD_CONNECT`
   and `CMD_DISCONNECT` are what the command topics map onto.
-- `src/FurbleControl.cpp:174-174`, `Control::sendCommand`. One `xQueueSend` with
+- `src/FurbleControl.cpp:700-725`, `Control::sendCommand`. One `xQueueSend` with
   a zero timeout, safe from the MQTT event task. Same entry point PR27 uses.
-- `src/FurbleControl.cpp:159-174`. Commands are only forwarded in
+- `src/FurbleControl.cpp:672-690`. Commands are only forwarded in
   `STATE_ACTIVE`. The MQTT layer must publish an error rather than accept
   silently when no camera is connected.
-- `include/FurbleControl.h:101` `getTargets()` and `:124` `getState()`. These
+- `include/FurbleControl.h:247` `getTargets()` and `:364` `getState()`. These
   back the status topics.
 - The UI request queue PR27 adds at `src/FurbleUI.cpp:2263-2274`. Anything that
   touches LVGL, which includes connect and disconnect via
@@ -1264,7 +1264,7 @@ for dashboards that want one blob. The per-camera topics are additive.
 
 Per-camera shutter buttons are deliberately absent from version 1.
 `Control::sendCommand` fans out to all active targets
-(`src/FurbleControl.cpp:693`); there is no per-target trigger in the
+(`src/FurbleControl.cpp:700`); there is no per-target trigger in the
 control layer yet. Plan 51 reserves per-camera addressing on its wire, and
 when `Control` grows it, the camera device gains a shutter button in the same
 release. Declaring the button before the firmware can honor it would fire
@@ -1389,7 +1389,7 @@ roughly 100 consecutive connection events can be missed before the link drops.
 WiFi does not hold the radio for five seconds. The link survives.
 
 What does not survive unharmed is latency. A shutter command travels through
-`Control::sendCommand` (`src/FurbleControl.cpp:693-718`) to a per camera task,
+`Control::sendCommand` (`src/FurbleControl.cpp:700-725`) to a per camera task,
 then waits for the next connection event. With a 30 to 50 ms interval and a
 contended radio, that wait can stretch by several intervals. A photographer
 pressing a button on a phone dashboard will not notice 100 ms. A photographer
@@ -1584,8 +1584,8 @@ publish.
 **A separate `esp_timer` publishing task.** Rejected. The MQTT event task and
 the existing control task are enough. Another task is another stack and another
 priority interaction with the per camera tasks at priority 3
-(`src/FurbleControl.cpp:268`) and the control task at priority 4
-(`src/main.cpp:32`).
+(`src/FurbleControl.cpp:1448-1453`) and the control task at priority 4
+(`src/main.cpp:524`).
 
 ---
 

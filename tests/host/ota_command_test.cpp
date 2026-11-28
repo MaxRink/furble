@@ -404,6 +404,10 @@ void testUpdateRefusals(void) {
         "an authority of userinfo alone names no host and is refused");
   check(hostless.deliver("https://user@/furble.bin").refusal == OTA::Refusal::InvalidSource,
         "userinfo with an empty host is refused");
+  check(hostless.deliver("https://:443/furble.bin").refusal == OTA::Refusal::InvalidSource,
+        "a port with no host is refused");
+  check(hostless.deliver("https://user@:443/furble.bin").refusal == OTA::Refusal::InvalidSource,
+        "userinfo and a port with no host is refused");
   check(hostless.source.calls == 0, "a URL without a host never reads a manifest");
   check(hostless.deliver("https://user@updates.example/furble.bin").accepted,
         "userinfo in front of a host is still a URL");
