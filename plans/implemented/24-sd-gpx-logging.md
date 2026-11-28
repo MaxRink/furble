@@ -95,7 +95,7 @@ Settings
 ```
 
 `Storage` is a new submenu created by this PR. Take the next free `{col,row}` on
-the Settings grid at `src/FurbleUI.cpp:53-76`. PR01, PR05, PR08, PR16, PR22 and
+the Settings grid at `src/FurbleUI.cpp:53-77`. PR01, PR05, PR08, PR16, PR22 and
 PR23 also add cells. Whichever lands last settles the grid.
 
 The whole `Storage` entry is hidden when `SD::isSupported()` is false, so nothing
@@ -221,7 +221,7 @@ the NVS layout and would break across firmware versions. Text survives.
 Import parses the same file, validates each key against the table, and saves only
 keys it recognises. Unknown keys are logged and skipped. Values out of range are
 rejected. Then restart, using the same pattern as the Theme restart button at
-`src/FurbleUI.cpp:1984-1992`.
+`src/FurbleUI.cpp:1985-1993`.
 
 `TOUCH_CALIBRATION` and `INTERVAL` are structs. Serialise them as hex of the raw
 bytes with a length prefix, and refuse to import when the length does not match

@@ -41,7 +41,7 @@ Verified current state:
   `ESP_PWR_LVL_P3`.
 - `src/FurbleSettings.cpp:196-198` defaults `TX_POWER` to 0, which is P3.
 - `lib/furble/Device.cpp:42` calls `NimBLEDevice::setPower(power)` once at init,
-  from `src/main.cpp:29`.
+  from `src/main.cpp:30`.
 - `lib/furble/Camera.cpp:14-19` calls `NimBLEDevice::setPower(m_Power)` again on
   every connect, with the log line "Connected, adjusting transmit power to %d".
 - `lib/furble/Camera.cpp:27-30` stores the level passed to `connect()`.

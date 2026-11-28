@@ -53,7 +53,7 @@ The Waveshare image reports `board_M5StampS3`, the only image that does, so
 M5Unified resolves `GPIO_NUM_15,GPIO_NUM_13` (`M5Unified.cpp:93`).
 `ETH_SPI_SCLK_GPIO = 13`, `MOSI = 11`, `MISO = 12`, `CS = 14`,
 `INT = 10`, `RST = 9` (`src/FurbleEthernet.cpp:131-136`, `sclk` applied at
-`:153`). `GPS::init()` runs on this board too (`src/main.cpp:528`, the
+`:153`). `GPS::init()` runs on this board too (`src/main.cpp:530`, the
 `FURBLE_NO_DISPLAY` path), so `uart_set_pin(UART_NUM_2, 13, 15, ...)` rewrote
 the GPIO13 pad output selection after `spi_bus_initialize` and silently killed
 the W5500 clock.

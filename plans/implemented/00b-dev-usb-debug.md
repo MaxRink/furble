@@ -152,7 +152,7 @@ On device, M5StickS3 over USB:
 
 1. `pio run -e m5stick-s3-debug -t upload`
 2. `pio device monitor -e m5stick-s3-debug`. Confirm the banner and the
-   `furble version` line from `src/main.cpp:25` appear.
+   `furble version` line from `src/main.cpp:26` appear.
 3. `pio debug -e m5stick-s3-debug`. Confirm the debugger attaches and halts at
    `app_main`.
 4. Step once, continue, confirm the UI still runs.

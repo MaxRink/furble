@@ -17,12 +17,12 @@ camera to acquire focus and start the shutter".
 The Shutter value is the remote's press-to-release window. It is not a wait for
 the camera to finish autofocus, and it is not a timeout on the camera.
 
-- `UI::intervalometer()` in `src/FurbleUI.cpp:7764-7773` enters
+- `UI::intervalometer()` in `src/FurbleUI.cpp:7765-7774` enters
   `STATE_SHUTTER_OPEN`, posts `CMD_SHUTTER_PRESS`, sets the LVGL timer period to
   the Shutter value, and moves to `STATE_DELAY`.
-- `src/FurbleUI.cpp:7775-7778` enters `STATE_DELAY`, posts
+- `src/FurbleUI.cpp:7776-7779` enters `STATE_DELAY`, posts
   `CMD_SHUTTER_RELEASE`, then sets the timer period to the Delay value.
-- The run page label for that state reads SHUTTER, from `src/FurbleUI.cpp:360-361`
+- The run page label for that state reads SHUTTER, from `src/FurbleUI.cpp:361-362`
   and `docs/ui-walkthrough.md:221-226`.
 
 So the value is the wall-clock gap between one press command and one release
@@ -38,7 +38,7 @@ writes with response except Canon EOS Smart. On the rest the release therefore
 cannot reach the radio before the press write has returned.
 `Control::sendCommand` routes shutter and focus straight to the per-target queue
 and never reorders ordinary commands (`src/FurbleControl.cpp:102-129` puts
-`CMD_DISCONNECT` at the front and nothing else; `src/FurbleControl.cpp:680-688`
+`CMD_DISCONNECT` at the front and nothing else; `src/FurbleControl.cpp:681-689`
 does the routing).
 
 The delivery floor is set by the link. While the connection saver is off, which
@@ -179,7 +179,7 @@ default cannot simply be changed:
 Both are recorded here so the next reader does not have to rediscover them.
 
 1. **A configured Shutter of 0 is not an immediate release.**
-   `src/FurbleUI.cpp:7837-7840` only calls `lv_timer_set_period` when `next > 0`,
+   `src/FurbleUI.cpp:7838-7841` only calls `lv_timer_set_period` when `next > 0`,
    so the Shutter state inherits whatever period the timer already had. With
    Shutter set to 0 the release is therefore scheduled at the previous period,
    which after a frame is the Delay value: a 15 s delay becomes a 15 s shutter

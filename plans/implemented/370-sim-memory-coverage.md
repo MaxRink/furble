@@ -40,7 +40,7 @@ Call sites are counted over `src/`, `lib/` and `include/` at the base commit
 | :--- | ---: | :--- | :--- |
 | `heap_caps_malloc` | 5 | `sim/shim/esp_heap_caps.h` to `sim/heap_model.cpp` | pool exhaustion, `alloc_fail`, `task_create_fail` |
 | `heap_caps_aligned_alloc` | 2 | same entry point | same |
-| `heap_caps_malloc_prefer` | 1 (`src/FurbleUI.cpp:123`) | same shim, each set's pool tested before the charge | `prefer-exhausted` when no set fits |
+| `heap_caps_malloc_prefer` | 1 (`src/FurbleUI.cpp:124`) | same shim, each set's pool tested before the charge | `prefer-exhausted` when no set fits |
 | `heap_caps_calloc` | 3 | same shim, zeroing and overflow guard | pool exhaustion, overflow, `alloc_fail` |
 | `heap_caps_realloc` | 0 | same shim, copy path | exhaustion and `alloc_fail` in unit tests |
 | `heap_caps_free` | 5 | same shim to the device registry | double free |

@@ -65,7 +65,7 @@ bytes used in brackets. This plan first read it as bytes used; the
 | Task | Configured stack | Free at high-water (used) | Evidence |
 | :--- | ---: | ---: | :--- |
 | `main` | 16,384, now 12,288 | 7,020 (9,364) | `CONFIG_ESP_MAIN_TASK_STACK_SIZE`; `perf tasks` |
-| `control` | 8,192 | 7,372 (820) | `src/main.cpp:505`; `perf tasks` |
+| `control` | 8,192 | 7,372 (820) | `src/main.cpp:507`; `perf tasks` |
 | `nimble_host` | 16,384 | 14,200 (2,184) | `CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE`; `perf tasks` |
 | `wifi` | 4,096 | 3,516 (580) | `src/FurbleWiFi.cpp:61`; `perf tasks` |
 | `esp_timer` | 3,584 | 3,068 (516) | `CONFIG_ESP_TIMER_TASK_STACK_SIZE`; `perf tasks` |
@@ -76,7 +76,7 @@ bytes used in brackets. This plan first read it as bytes used; the
 | `IDLE` (two cores) | 1,536 each | 788 (748) | `CONFIG_FREERTOS_IDLE_TASK_STACKSIZE`; `perf tasks` |
 | `tcpip` | 3,072 | not measured | `CONFIG_LWIP_TCPIP_TASK_STACK_SIZE` |
 | `sys_evt` | 2,304 | not measured | `CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE` |
-| per-camera target | 4,096 each | not measured | `src/FurbleControl.cpp:1240` |
+| per-camera target | 4,096 each | not measured | `src/FurbleControl.cpp:1241` |
 | MQTT owner | 6,144, 4,096 in #393 | under 1,024 in #393 | `src/FurbleMQTT.cpp:229` |
 | esp-mqtt worker | 6,144, 4,096 plain in #393 | not measured | esp-mqtt, #393 |
 | WebUI supervisor | 3,072 | 512 | `include/FurbleWebUIMemory.h`; plan 304 |

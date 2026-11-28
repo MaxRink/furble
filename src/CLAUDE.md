@@ -606,7 +606,7 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   wake press is swallowed until every input source reports released. The dwell
   rule is per panel: ILI9342C needs 120 ms from SLPIN to the next SLPOUT as
   well as from SLPOUT to the next SLPIN, so `wakeDisplay()` keeps its wait
-  (`src/FurbleUI.cpp:1887-1897`); ST7789V and ST7796S need only the SLPOUT to
+  (`src/FurbleUI.cpp:1888-1898`); ST7789V and ST7796S need only the SLPOUT to
   next SLPIN interval, which `sleepDisplay()` gates at `:1843-1845`.
   Only a pending low battery power-off countdown holds the panel awake
   through that state machine, the plain warning rides the normal dim/sleep
@@ -703,6 +703,17 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   without terminating the host process, and refuses it on the same profile rows
   the firmware refuses, so `platform.power_off` cannot read a success the
   hardware would not produce.
+- `FurbleOTABoot`: the OTA rollback health check (plan 125). `app_main()` arms
+  it after `BootScreen::finish()` and both UI loops call `OTABoot::service()`
+  after releasing their locks. It marks a PENDING_VERIFY image valid with
+  `esp_ota_mark_app_valid_cancel_rollback()` only when `OTA::BootMonitor`
+  returns MarkValid, and on a gate still failing at the 30 s deadline it calls
+  `esp_ota_mark_app_invalid_rollback()` and then `Platform::restart()`, never
+  `esp_ota_mark_app_invalid_rollback_and_reboot()`, so the restart keeps the
+  camera teardown and watchdog disarm. A factory image (`ESP_ERR_NOT_SUPPORTED`)
+  and a slot with no otadata record (`ESP_ERR_NOT_FOUND`) are settled, not read
+  errors. The file refuses to build without
+  `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`.
 - New source files must be added to `src/CMakeLists.txt` (alphabetical, before
   main.cpp). Component deps go in `idf_component_register` there.
 
@@ -718,6 +729,8 @@ and debug-only `m_SleepLockHeld`, whose readers cross task or snapshot
 boundaries. The reconnect mode, backoff, attempt, and hint fields are also
 independent acquire/release atomics for their cross-task reads and writes. They
 do not provide group coherence, reset-wins, or a new request policy;
-`m_ConnectFailCount` remains control-task-owned. These are narrow
+`m_ConnectFailCount` remains control-task-owned. `m_Heartbeat` is a relaxed
+counter the control task bumps per loop pass for the OTA boot health check;
+it orders nothing and must not be used as a state flag. These are narrow
 synchronization changes, not a claim that the Control state surface is
 race-free; raw TSAN and firmware/hardware evidence remain required.

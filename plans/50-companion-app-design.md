@@ -200,7 +200,7 @@ it only uses `age_ms` to start the staleness clock at the correct point.
 furble already has one authority on GPS freshness. `GPS::update()` runs on a 1 s
 LVGL timer, checks `location.age() < MAX_AGE_MS` with `MAX_AGE_MS = 30 s`
 (`include/FurbleGPS.h:38`), sets `m_HasFix`, drives the status bar icon, and
-calls `Control::updateGPS()` (`src/FurbleControl.cpp:762`).
+calls `Control::updateGPS()` (`src/FurbleControl.cpp:763`).
 
 The companion service does not call `Control::updateGPS()` directly. It hands
 the record to `Furble::GPS` through a new method, for example
@@ -254,7 +254,7 @@ cannot silently change the protocol.
 
 Battery values come from the same source as the status bar
 (`M5.Power.getBatteryLevel()`, `M5.Power.getBatteryCurrent()`,
-`src/FurbleUI.cpp:165-174`). PR02 promotes this into a proper battery module, so
+`src/FurbleUI.cpp:166-175`). PR02 promotes this into a proper battery module, so
 the companion service should consume that module rather than call M5Unified
 directly.
 

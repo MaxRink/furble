@@ -109,8 +109,8 @@ the opposite direction.
 ### 3.1 Boot and ownership
 
 `esp_netif_init` and the default event loop are owned by `app_main`
-(`src/main.cpp:334-335`). `WiFi::init()` runs unconditionally on every release
-environment (`src/main.cpp:376`). It creates the default station netif, registers
+(`src/main.cpp:335-336`). `WiFi::init()` runs unconditionally on every release
+environment (`src/main.cpp:377`). It creates the default station netif, registers
 a handler for every `WIFI_EVENT` plus `IP_EVENT_STA_GOT_IP`, loads the remembered
 BSSID and channel from NVS, and creates a 4 KB task (`src/FurbleWiFi.cpp:504-530`).
 The radio itself does not start unless the `WIFI` setting is true; the setting
@@ -149,7 +149,7 @@ that matter are taken by drivers:
   which the battery-saver profile only forces on the StickS3
   (`src/FurbleSettings.cpp:786-796`).
 - `Control` adds its own `NO_LIGHT_SLEEP` while `STATE_ACTIVE` when sleep while
-  connected is off (`src/FurbleControl.cpp:1101-1130`).
+  connected is off (`src/FurbleControl.cpp:1102-1131`).
 
 So a station does not add a lock of its own. It adds wake events: every DTIM
 receive window re-acquires APB, and every application exchange extends the time
@@ -244,7 +244,7 @@ The coordinator assigns `P-xxx` identifiers when these rows are merged into
 - **Required test:** boot with Ethernet up and `WIFI` true, confirm the station
   never starts; pull the cable and confirm the station joins; replug and confirm
   it stops.
-- **Citation:** `src/FurbleMQTT.cpp:528-549`; `src/main.cpp:356-360`;
+- **Citation:** `src/FurbleMQTT.cpp:528-549`; `src/main.cpp:357-361`;
   `src/FurbleEthernet.cpp`.
 
 #### W-03 Stop the station when its last consumer goes away
@@ -293,7 +293,7 @@ The coordinator assigns `P-xxx` identifiers when these rows are merged into
 
 - **Change:** create the netif, handlers, task and remembered-AP load on the
   first `wifi enable`, not at boot.
-- **Current behavior:** unconditional at `src/main.cpp:376`. The default netif,
+- **Current behavior:** unconditional at `src/main.cpp:377`. The default netif,
   the handler registrations, a 4 KB stack task and one NVS read exist even when
   the setting is false and no MQTT or WebUI build exists.
 - **Evidence:** `inferred`.
@@ -305,7 +305,7 @@ The coordinator assigns `P-xxx` identifiers when these rows are merged into
 - **Effort:** small.
 - **Required test:** boot with `WIFI` false, run `wifi status` and `debug heap`,
   then `wifi enable` and confirm the station joins.
-- **Citation:** `src/main.cpp:376`; `src/FurbleWiFi.cpp:504-530`;
+- **Citation:** `src/main.cpp:377`; `src/FurbleWiFi.cpp:504-530`;
   `plans/96-wifi-bt-ble-hardening.md:332-339`.
 
 ### B. Station sleep and 802.11 timers
@@ -568,7 +568,7 @@ The coordinator assigns `P-xxx` identifiers when these rows are merged into
 - **Effort:** small (a two-line condition in `sampleAdaptivePower`).
 - **Required test:** 24 h soak with Wi-Fi plus MQTT traffic at the far edge of
   range, counting supervision timeouts with and without the floor.
-- **Citation:** `src/FurbleControl.cpp:1136-1306`;
+- **Citation:** `src/FurbleControl.cpp:1137-1307`;
   `plans/96-wifi-bt-ble-hardening.md:360-364`.
 
 #### W-19 Cap hub-mode camera count

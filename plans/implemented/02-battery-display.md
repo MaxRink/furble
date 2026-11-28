@@ -30,19 +30,19 @@ Out of scope:
 
 ## Files to change
 
-- `src/FurbleUI.cpp:146-150`, the `FURBLE_BATTERY_DEBUG` fork that creates either
+- `src/FurbleUI.cpp:147-151`, the `FURBLE_BATTERY_DEBUG` fork that creates either
   a label or an image for `m_Status.batteryIcon`. Replace with an always present
   icon plus an optional label, driven by the setting.
-- `src/FurbleUI.cpp:156-201`, the 250 ms icon timer. It currently holds both the
+- `src/FurbleUI.cpp:157-202`, the 250 ms icon timer. It currently holds both the
   `FURBLE_BATTERY_DEBUG` EWMA branch (lines 160-167) and the five level icon
   branch (lines 169-183). Split battery sampling out of this timer.
 - `include/FurbleUI.h:67-75`, `status_t`. `batteryIcon` is at line 70. Add a
   `batteryLabel` member and the last sampled values.
 - `include/FurbleUI.h:176-182`, add `m_BatteryStr = "Battery"`.
 - `include/FurbleUI.h:337`, declare `void addBatteryMenu(const menu_t &parent);`.
-- `src/FurbleUI.cpp:53-76`, add the `m_BatteryStr` entry to `UI::m_Menu`. It sits
+- `src/FurbleUI.cpp:53-77`, add the `m_BatteryStr` entry to `UI::m_Menu`. It sits
   under Power, which is a scrolling page, so `{0, 0}` is fine.
-- `src/FurbleUI.cpp:1851-1950`, add `addBatteryMenu` following the
+- `src/FurbleUI.cpp:1852-1951`, add `addBatteryMenu` following the
   `addDisplayMenu` layout, and add the style roller to the Power page created by
   PR01.
 - `include/FurblePlatform.h:52`, `M5PM1 m_M5PM1;`. Add battery accessors on
@@ -84,7 +84,7 @@ grid slot is consumed on Core and Core2 beyond the one PR01 already takes.
 
 ### Sampling rate
 
-`src/FurbleUI.cpp:156` creates the icon timer with a 250 ms period. Battery reads
+`src/FurbleUI.cpp:157` creates the icon timer with a 250 ms period. Battery reads
 go over I2C to the PMIC. Four I2C reads per second for a value that changes over
 minutes is waste, and on the S3 each read may cost two transactions, see below.
 Add a separate battery timer at 5 s, keep the 250 ms timer for the GPS icon and
@@ -93,7 +93,7 @@ the screen lock message box, and have the 250 ms timer render the cached values.
 ### Board backends
 
 Use the runtime `M5.getBoard()` switch pattern already used at
-`src/FurbleUI.cpp:95-109` and `src/FurblePlatform.cpp:24-32`. Do not compile out
+`src/FurbleUI.cpp:96-110` and `src/FurblePlatform.cpp:24-32`. Do not compile out
 board paths.
 
 - AXP192 boards, `board_M5StickC`, `board_M5StickCPlus`, `board_M5StackCore2`:
@@ -130,7 +130,7 @@ current in mA. Needs three things:
    guess.
 2. Remaining capacity from `getBatteryLevel()`, which returns 0 to 100.
 3. Smoothed current. Reuse the EWMA already written at
-   `src/FurbleUI.cpp:164-165`, `mean = mean + (current - mean) / 3`. At a 5 s
+   `src/FurbleUI.cpp:165-166`, `mean = mean + (current - mean) / 3`. At a 5 s
    sample period that is a time constant of roughly 15 s, which is too twitchy
    for a runtime figure. Use a slower alpha, for example `/ 12`, and say in the
    UI that the estimate is rough.
@@ -140,7 +140,7 @@ While charging, show charging instead of a runtime.
 
 ### Percent in the header
 
-The header height is set from the font line height at `src/FurbleUI.cpp:204`.
+The header height is set from the font line height at `src/FurbleUI.cpp:205`.
 Adding a label next to the icon costs horizontal space, which is tight on the
 StickC at 80 px wide. Check the StickC first. If the percent does not fit there,
 still offer the setting and let the text clip or hide it on that board, but state

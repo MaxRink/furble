@@ -17,6 +17,7 @@
 #include "FurbleIR.h"
 #include "FurbleMQTT.h"
 #include "FurbleMemoryPressure.h"
+#include "FurbleOTABoot.h"
 #include "FurblePlatform.h"
 #include "FurbleSD.h"
 #include "FurbleSettings.h"
@@ -161,6 +162,21 @@ const char *levelName(level_t) {
 }
 
 }  // namespace MemoryPressure
+
+// The rollback policy is host tested in ota-state-machine. This target proves
+// the call sites: app_main arms once after boot.finish and the headless loop
+// services every pass.
+namespace OTABoot {
+
+void arm(void) {
+  record("otaboot.arm");
+}
+
+void service(void) {
+  HeadlessState::otaBootServices++;
+}
+
+}  // namespace OTABoot
 
 const std::string &Device::getStringID() {
   static const std::string id = "furble-headless";

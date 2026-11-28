@@ -31,7 +31,7 @@ facts the hardware traps depend on.
 | 4 | The SoC has an SPI interface with SPI, Dual, Quad, QPI and OPI support | S3-DS section 4.2.1.5 Serial Peripheral Interface | `src/FurbleEthernet.cpp:150` to `:165` | VERIFIED |
 | 5 | The SoC has a remote control peripheral, RMT, with transmit and receive | S3-DS section 4.2.1.11 Remote Control Peripheral | `src/FurbleIR.cpp:226` to `:296` | VERIFIED |
 | 6 | The SoC has a USB Serial/JTAG controller, which is the console on this part | S3-DS section 4.2.1.8 USB Serial/JTAG Controller | `src/FurbleConsole.cpp:93` | VERIFIED |
-| 7 | The SoC has an LED PWM controller with up to 8 channels | S3-DS feature list, "LED PWM controller, up to 8 channels". The subsection number was not captured. | Backlight through the board support library, `src/FurbleUI.cpp:508` (count read, subsection number not read) | UNVERIFIED |
+| 7 | The SoC has an LED PWM controller with up to 8 channels | S3-DS feature list, "LED PWM controller, up to 8 channels". The subsection number was not captured. | Backlight through the board support library, `src/FurbleUI.cpp:509` (count read, subsection number not read) | UNVERIFIED |
 | 8 | This SoC has no REF_TICK clock source, so the GPS UART must use the crystal | `src/FurbleGPS.cpp:176` to `:180`, comment. The TRM clock table was not read. | `src/FurbleGPS.cpp:183` uses `UART_SCLK_XTAL` (claim from a code comment, TRM not read) | UNVERIFIED |
 | 9 | One RMT memory block is 48 symbols on this SoC, against 64 on the ESP32 | `src/FurbleIR.cpp:233` to `:235`, comment. The TRM RMT chapter was not read. | `src/FurbleIR.cpp:235` | UNVERIFIED |
 | 10 | Opening the native USB Serial/JTAG port resets the chip, so a port open is the safe state transition | `CLAUDE.md`, hardware traps | `include/FurbleCrashRecord.h:150`, `src/FurbleConsole.cpp:2451` (no document statement) | UNVERIFIED |
@@ -45,7 +45,7 @@ facts the hardware traps depend on.
 - `src/FurbleEthernet.cpp:131` to `:165`: SPI pins, clock and DMA.
 - `src/FurbleConsole.cpp:97` and `:3687`: the console UART, which is the USB
   Serial/JTAG port on this part.
-- `src/FurbleUI.cpp:508` to `:511`: the APB lock for the backlight.
+- `src/FurbleUI.cpp:509` to `:512`: the APB lock for the backlight.
 
 ## Citation gaps
 

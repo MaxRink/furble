@@ -6,7 +6,7 @@
 is the UI loop and not `GPS::task()`: `GPS::startService()` registers an LVGL
 timer for display builds and `vUITask()` calls it inline in headless ones, both
 from `app_main`'s task, while `GPS::task()` only reads the receiver and publishes
-the fix. It walked `m_Targets` with no lock from `src/FurbleControl.cpp:673`. That vector is mutated
+the fix. It walked `m_Targets` with no lock from `src/FurbleControl.cpp:674`. That vector is mutated
 under `m_Mutex` by four other paths. Line numbers in this section are those of
 the parent commit, `dc5be70f`; PR #477 touched documentation only, so
 `src/FurbleControl.cpp` is byte-identical to `b57f0118` there:

@@ -618,6 +618,131 @@ bool testEspIdfAdaptersAndDiagnostics() {
   return g_Failures == before;
 }
 
+OTA::BootHealth healthyProbes() {
+  OTA::BootHealth probes;
+  probes.nvsReady = true;
+  probes.platformReady = true;
+  probes.bleReady = true;
+  probes.controlReady = true;
+  probes.freeHeap = 50000;
+  probes.heapFloor = 40000;
+  probes.resetReason = OTA::ResetReason::Software;
+  // poll() owns these three, so stale caller values must not leak through.
+  probes.rollbackState = OTA::RollbackState::Valid;
+  probes.serviceTicks = UINT32_MAX;
+  probes.validationDeadlineReached = true;
+  return probes;
+}
+
+bool testBootMonitor() {
+  std::cout << "test: the boot monitor acts once, only after the health gates\n";
+  const int before = g_Failures;
+
+  // The slot read decides what can ever be pending.
+  check(OTA::rollbackStateFromSlotRead(OTA::SlotRead::Ok, 1U) == OTA::RollbackState::PendingVerify,
+        "an OTA slot read passes the raw state through");
+  check(OTA::rollbackStateFromSlotRead(OTA::SlotRead::NotOta, 1U) == OTA::RollbackState::Undefined,
+        "a factory image is never pending");
+  check(
+      OTA::rollbackStateFromSlotRead(OTA::SlotRead::NoRecord, 1U) == OTA::RollbackState::Undefined,
+      "a slot without an otadata record is never pending");
+  check(OTA::rollbackStateFromSlotRead(OTA::SlotRead::Failed, 1U) == OTA::RollbackState::ReadError,
+        "any other read failure stays a read error");
+
+  // Factory, unrecorded and settled images settle at once and are never written.
+  for (const OTA::SlotRead read : {OTA::SlotRead::NotOta, OTA::SlotRead::NoRecord}) {
+    OTA::BootMonitor monitor(OTA::rollbackStateFromSlotRead(read, 0U));
+    const OTA::BootDecision first = monitor.poll(OTA::BootHealth {}, 0);
+    check(first.action == OTA::BootAction::NoAction, "a non-OTA boot requests no action");
+    check(first.failure == OTA::BootFailure::NotPending, "a non-OTA boot reports not-pending");
+    check(monitor.settled(), "a non-OTA boot settles on the first poll");
+    check(monitor.poll(OTA::BootHealth {}, OTA::BootHealth::VALIDATION_WINDOW_MS).action
+              == OTA::BootAction::NoAction,
+          "a non-OTA boot never reaches the deadline action");
+  }
+  for (const OTA::RollbackState state :
+       {OTA::RollbackState::Valid, OTA::RollbackState::Invalid, OTA::RollbackState::Aborted,
+        OTA::RollbackState::Undefined}) {
+    OTA::BootMonitor monitor(state);
+    check(monitor.poll(healthyProbes(), 0).action == OTA::BootAction::NoAction,
+          "a settled image is never marked again");
+    check(monitor.settled(), "a settled image settles the monitor");
+  }
+
+  // A healthy pending image waits for the service loop, then is marked once.
+  {
+    OTA::BootMonitor monitor(OTA::RollbackState::PendingVerify);
+    for (uint32_t tick = 1; tick < OTA::BootHealth::MIN_SERVICE_TICKS; tick++) {
+      monitor.countServiceTick();
+      const OTA::BootDecision waiting = monitor.poll(healthyProbes(), tick);
+      if (waiting.action != OTA::BootAction::WaitForHealth
+          || waiting.failure != OTA::BootFailure::ServiceLoop) {
+        check(false, "a pending image is not marked valid before the service loop proves itself");
+        break;
+      }
+    }
+    check(!monitor.settled(), "a waiting monitor is not settled");
+    monitor.countServiceTick();
+    const OTA::BootDecision accepted = monitor.poll(healthyProbes(), 1000);
+    check(accepted.action == OTA::BootAction::MarkValid,
+          "the pass that completes the health check marks the image valid");
+    check(monitor.settled(), "mark valid settles the monitor");
+    monitor.countServiceTick();
+    check(monitor.poll(healthyProbes(), 2000).action == OTA::BootAction::NoAction,
+          "mark valid is returned exactly once");
+  }
+
+  // The deadline comes from poll(), not from the caller's probe.
+  {
+    OTA::BootMonitor monitor(OTA::RollbackState::PendingVerify);
+    OTA::BootHealth unsafe = healthyProbes();
+    unsafe.resetReason = OTA::ResetReason::Panic;
+    for (uint32_t tick = 0; tick < 2 * OTA::BootHealth::MIN_SERVICE_TICKS; tick++) {
+      monitor.countServiceTick();
+    }
+    const OTA::BootDecision waiting =
+        monitor.poll(unsafe, OTA::BootHealth::VALIDATION_WINDOW_MS - 1);
+    check(waiting.action == OTA::BootAction::WaitForHealth,
+          "a failing gate waits inside the window");
+    check(waiting.failure == OTA::BootFailure::UnsafeReset, "the waiting gate is named");
+    const OTA::BootDecision rollback = monitor.poll(unsafe, OTA::BootHealth::VALIDATION_WINDOW_MS);
+    check(rollback.action == OTA::BootAction::MarkInvalidRollbackAndReboot,
+          "a gate still failing at the deadline rolls back");
+    check(rollback.failure == OTA::BootFailure::UnsafeReset,
+          "the rollback carries the failing gate for the log");
+    check(monitor.settled(), "a rollback settles the monitor");
+    check(monitor.poll(healthyProbes(), OTA::BootHealth::VALIDATION_WINDOW_MS + 1).action
+              == OTA::BootAction::NoAction,
+          "a rollback is requested exactly once, and a late healthy probe cannot undo it");
+  }
+
+  // A pending image whose slot read failed rolls back at the deadline only.
+  {
+    OTA::BootMonitor monitor(OTA::RollbackState::ReadError);
+    check(monitor.poll(healthyProbes(), 0).action == OTA::BootAction::WaitForHealth,
+          "a read error waits inside the window");
+    check(monitor.poll(healthyProbes(), OTA::BootHealth::VALIDATION_WINDOW_MS).action
+              == OTA::BootAction::MarkInvalidRollbackAndReboot,
+          "a read error never marks valid and rolls back at the deadline");
+  }
+
+  // A control task that has not beaten since arm blocks the mark.
+  {
+    OTA::BootMonitor monitor(OTA::RollbackState::PendingVerify);
+    for (uint32_t tick = 0; tick < OTA::BootHealth::MIN_SERVICE_TICKS; tick++) {
+      monitor.countServiceTick();
+    }
+    OTA::BootHealth stalled = healthyProbes();
+    stalled.controlReady = false;
+    check(monitor.poll(stalled, 1000).failure == OTA::BootFailure::Control,
+          "a stalled control task is the named failing gate");
+    check(monitor.poll(healthyProbes(), 1250).action == OTA::BootAction::MarkValid,
+          "the image is marked once the control task beats");
+  }
+
+  return g_Failures == before;
+}
+
 }  // namespace
 
 int main() {
@@ -635,6 +760,7 @@ int main() {
   testRollbackHealthNoOpOutsidePending();
   testRollbackHealthTimingContract();
   testEspIdfAdaptersAndDiagnostics();
+  testBootMonitor();
 
   if (g_Failures != 0) {
     std::cout << "ota state machine harness: FAIL (" << g_Failures << " checks)\n";

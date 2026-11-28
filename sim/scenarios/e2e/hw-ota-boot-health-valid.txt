@@ -1,0 +1,15 @@
+# OTA boot health (plan 125): a healthy PENDING_VERIFY image is marked valid
+# by the production check, and only after the service loop has run.
+seed hw_profile sticks3
+seed ota_boot pending
+wait 100
+assert ota.slot ota_1
+assert ota.rollback yes
+assert ota.commits 0
+wait 2000
+assert ota.rollback no
+assert ota.commits 1
+assert ota.slot ota_1
+assert ota.rollbacks 0
+assert ota.marks_refused 0
+exit

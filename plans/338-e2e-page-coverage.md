@@ -9,7 +9,7 @@ Related: [28](28-emulator.md) (the simulator), [165](165-sim-no-touch-layout.md)
 
 ## The gap
 
-The page-name contract in `src/FurbleUI.cpp:5805-5862` lists 57 pages. The
+The page-name contract in `src/FurbleUI.cpp:5806-5863` lists 57 pages. The
 certified `sim/scenarios/e2e` suite asserted 34 of them. The other 23 appeared
 only in `sim/scenarios/bughunt`, which is not part of the certified e2e run: its
 page-matrix walks those pages and asserts their identity and both scroll ends,
@@ -34,8 +34,8 @@ Eight files, grouped by shared setup, covering all 23 pages:
 | `interval-spinner-pages.txt` | interval_count, interval_delay, interval_shutter, interval_wait |
 
 Two pages cannot be reached through `action nav`: `power_off` because its entry
-handler performs the power-off itself (`src/FurbleUI.cpp:3410-3418`), and `ir`
-because it has no navigation entry (`src/FurbleUI.cpp:4415-4463`). Both use the
+handler performs the power-off itself (`src/FurbleUI.cpp:3411-3419`), and `ir`
+because it has no navigation entry (`src/FurbleUI.cpp:4416-4464`). Both use the
 page route.
 
 ## Findings recorded, not fixed
