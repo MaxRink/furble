@@ -1076,6 +1076,7 @@ std::string furble_sim_text_query(const std::string &key) {
         {"backups",      quectel.backups    },
         {"restarts",     quectel.restarts   },
         {"power_ons",    quectel.powerOns   },
+        {"reboots",      quectel.reboots    },
         {"unknown",      quectel.unknown    },
     };
     for (const auto &counter : counters) {
@@ -1139,6 +1140,7 @@ std::string furble_sim_text_query(const std::string &key) {
         {"bad_checksum", unicore.badChecksum},
         {"saves",        unicore.saves      },
         {"resets",       unicore.resets     },
+        {"early_cuts",   unicore.earlyCuts  },
         {"unknown",      unicore.unknown    },
     };
     for (const auto &counter : counters) {

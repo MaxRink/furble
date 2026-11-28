@@ -130,7 +130,7 @@ page 32, Q29 2.4 page 51).
 | fix rate | `$PAIR050,<ms>` | 2.3.9, 38 | 2.4.9, 57 | 100 to 1000 ms; LC76G (PA)/(PB) refuse it (Q76 note 2 page 38) |
 | NMEA sentence rate | `$PAIR062,<type>,<n>` | 2.3.12, 40-41 | 2.4.13, 61 | types 0 to 9; LC29H (BA, CA, DA, EA) accept types 0 to 5 and rate 0 or 1 only |
 | constellation | `$PAIR066,<GPS>,<GLO>,<GAL>,<BDS>,<QZSS>,0` | 2.3.15, 43-44 | 2.4.15, 63-65 | reboots the GNSS engine on LC76G; refused on LC29H (BA, CA, DA, EA) (Q29 note 4 page 65) |
-| navigation mode | `$PAIR080,<mode>` | 2.3.23, 50-51 | 2.4.23, 72 | 0 normal, 1 fitness, 5 drone, 7 swimming |
+| navigation mode | `$PAIR080,<mode>` | 2.3.23, 50-51 | 2.4.23, 72 | Q76: 0 normal, 1 fitness, 5 drone, 7 swimming; Q29 adds 4 stationary and 9 bike (see the follow-up) |
 | sleep lock | `$PAIR382,1` | 2.3.30, 56 | 2.4.31, 80 | required before `$PAIR003` if the port must still answer |
 | SBAS | `$PAIR410,<0/1>` | 2.3.34, 60 | 2.4.35, 84 | not supported in fitness or swimming mode |
 | GNSS off | `$PAIR003` | 2.3.3, 34 | 2.4.3, 53 | |
@@ -186,8 +186,9 @@ pages 3 and 4).
 
 `sysMask` bits used by the driver (UC 3.3 Table 3-21 pages 44 to 46): bit 0 GPS
 L1CA, bit 4 BDS B1I, bit 8 GLONASS L1, bit 12 Galileo E1, bit 16 QZSS L1CA, bit
-20 SBAS. L5 keys exist in the same table and are not written, because furble's
-signal table is L1 only and its settings have no L5 switch.
+20 SBAS. L5 keys exist in the same table. The first version of this plan said
+they were not written; a `$CFGSYS` write replaces the whole mask, so they were
+written as zero. The follow-up below reads the mask first and keeps them.
 
 ### 5.1 What Unicore does not have
 
@@ -438,9 +439,11 @@ a second OTA target. So the backend is a build capability:
    0 so whichever port furble is on receives the setting. Whether that also
    changes a second port the product may expose is not stated.
 9. **The 1 s `$CFGSAVE` power-off window.** UC 3.3 page 47 says not to power off
-   within one second of the command. The save budget is 1.5 s and the rail cut
-   waits for it, but whether a cut at 1.1 s is safe on a part that answered
-   slowly is unmeasured.
+   within one second of the command. The first version of this item said the
+   rail cut waited for the 1.5 s budget; it did not, it cut on the
+   acknowledgement. Since the follow-up the rail stays on for one second after
+   every `$CFGSAVE` frame, answered or not, on both save paths. Whether one
+   second is enough on a part that answered slowly is unmeasured.
 10. **The `PENDING` result.** Result 1 means "being processed" (Q76 2.3.1 page
     33). The session treats it as "keep waiting without spending an attempt",
     re-arms the one second deadline, and gives up after five answers as
@@ -504,3 +507,85 @@ builds and `check_size_budget.py` on all three.
 
 Not done, and not claimed: any run on Quectel or Unicore hardware. Every row of
 section 12 needs a device.
+
+## Follow-up: review of PRs 550 and 552
+
+State: implemented on `fix/gnss-388-512-review`. An independent review read the
+merged code against Q76, Q29 and UC (the revisions in section 13) and filed two
+blockers, eight should-fix items and twelve nits. Each was re-read against the
+document before it was changed; page numbers are the printed ones (Q76 and Q29
+print one less than the PDF page, UC eleven less). The F10 items are recorded in
+the plan 512 follow-up.
+
+| Finding | Verified against | Verdict | Fix | Test |
+| :--- | :--- | :--- | :--- | :--- |
+| B1 `$CFGSAVE` then an immediate rail cut | UC 3.3 Table 3-24 page 47: "Do NOT power off the product within one second after entering the $CFGSAVE command" | confirmed | `Unicore::save()` carries `SAVE_SETTLE_MS` = 1000. `sendSaveFrame()` holds the rail for it after every send, answered or not, and stretches the save deadline to cover it; `textSaveBlocking()` waits it out before `disable()` cuts | gps-text `save().settle_ms`; gps-text-sim early-cut model; `gps-unicore-save` `text.early_cuts 0` |
+| B2 every rail-cycle duty wake writes flash | Q76 2.3.44 note 1 page 68 and 2.3.45 note 1 page 69: "must be sent every time the parameters are modified" | confirmed | the text state keeps `held` (fingerprint of the plan the receiver runs) and `saved` (of its flash); `textSave()` runs only when they differ and the configuration queue is idle | gps-text fingerprint checks; `gps-quectel-save` `text.saves 3` after several cycles; `gps-unicore-save` `text.saves 1` |
+| S5 `PAIR066` and `CFGSYS` resent on every rail wake | Q76 2.3.15 page 43 "The module reboots when it receives this command"; UC 3.3 pages 44 and 45 | confirmed | a cut sets `held = saved`; `textBeginPlan()` skips a plan whose fingerprint equals `held` | `gps-quectel-save` `text.reboots 1`; `gps-unicore-save` `text.resets 1` |
+| S1 busy never reaches `Verdict::BUSY` | Q76 2.3.1 page 33, result 5 "MNL service is busy. You can try again soon" | confirmed: one answer per frame, so the deadline expired and the timeout branch resent, spending attempts | after a busy answer the session waits `BUSY_BACKOFF_MS` (200 ms, furble policy) and returns `SEND` without spending an attempt; the cap then fails as busy | gps-text: one busy per send, resend after the back-off, ack after one busy, and the cap |
+| S2 LC29H dual-band constellation rule | Q29 2.4.15 notes 2, 3 and 5 page 65, examples page 64 (`$PAIR066,1,0,1,1,0,0*3B` checked byte for byte) | confirmed | `GpsText::Request::q29` from the `$PQTMVERNO` string (`Quectel::q29Model()`); on such a part only GPS plus Galileo plus BDS, GLONASS and QZSS optional, is written. `PAIR104` band switching is not implemented, so an L1 set is refused | gps-text Q29 rule and example frame; gps-text-sim LC29H plan; `gps-quectel` seeds the dual-band set |
+| S3 `CFGSYS` strips L5 | UC 3.3 Table 3-21 pages 44 to 46, example `h55155`, and "each constellation must be enabled or disabled at the same time" page 46 | confirmed | the plan ends with a `$CFGSYS` read (`Command::query`, a bare `$OK` does not answer it); the write is queued from the answer and keeps the L5 bit of each constellation left on (`Unicore::keptL5()`). No answer, no write, and the constellation is reported refused | gps-text match and `system()` checks; gps-text-sim dual and L1 parts; `gps-unicore` `text.sys h100055` |
+| S6 LC29H `PAIR080` | Q29 2.4.23 page 72: 4 stationary, 9 bike; Q76 2.3.23 page 50: 4 reserved | confirmed | Stationary is `PAIR080,4` on a Q29 part and stays refused on an LC76G; furble has no bike platform | gps-text `PAIR080,4*2A`; gps-text-sim LC29H runs nav mode 4 |
+| S7 settings docs drift | the code | confirmed | `docs/settings-and-controls.md` now carries the wiki's GPS Signals, Platform, Power Save and Sleep between fixes rows; both say a text part is sent nothing for 0 and keeps what its flash holds | doc review |
+| S8 citations | the code | confirmed | `docs/components/ublox-max-m10s.md` rows 1 to 9 and its other stale lines, and the save-path citations on both protocol pages | `check_doc_citations.py` |
+| nit CFGNAV log said 50 ms | `GpsUnicore.h` | confirmed | log and doc say 100 to 1000 ms | none |
+| nit "never stops the GNSS first" | `src/FurbleGPSText.cpp` | confirmed | comment rewritten | none |
+| nit `!hasGpsBackupSupply()` always true | `textSave()` | confirmed | the test is gone, the comment says why | none |
+| nit "2.3.30 has no note" | Q76 2.3.30 | partly false: 2.3.30 has notes 1 to 3 on page 57, note 2 is the LC86G rule. The page was wrong (56) | cited as 2.3.3 note 1 page 34 and 2.3.30 note 2 page 57 | none |
+| nit cold start `h85` | UC 3.2 Table 3-5 page 30: "Use H85 or HFF (recommended)" | confirmed | `CLEAR_COLD` is `0xff` | gps-text `RESET,0,hff` |
+| nit PQTM error 2 reported as a parameter error | Q29 Table 5 page 33 | confirmed | error 2 is `NACKED` | gps-text |
+| nit dead builders | `src/` callers | confirmed | `Quectel::baud`, `Quectel::messageRate`, `Unicore::port` and `Unicore::clear` are removed with their tests; deviation 2 of section 10 no longer applies | build |
+| nit the Quectel model never sends a pending ack | Q76 2.3.44 example page 68 prints `,1` then `,0`; the `PAIR513` example page 69 prints only `,0` | partly: not every example has it | `PAIR511` answers `,1` then `,0` in the model | gps-text-sim |
+| nit unreachable allocation failure | `CONFIG_HEAP_ABORT_WHEN_ALLOCATION_FAILS` on every board | confirmed | `ensureTextState()` is an admission gate: the state's size plus `TEXT_STATE_HEADROOM` in one internal block, else the backends stay off | none |
+| nit `psm_refused` mixed two settings | `configureQuectel()`, `textStandby()` | confirmed | `psm_refused` is the GPS Power Save setting on both text backends, as on Unicore; `PAIR650` keeps its own `standby` state | `gps-quectel-refusals` unchanged |
+| nit u-blox `TXT` for the text probes | none | not changed: harmless and UNVERIFIED for M10 | none | none |
+
+### Why UPD-SOS still runs every cycle
+
+The UBX save on shutdown is a different object. UPD-SOS stores the receiver's
+battery-backed navigation state for the next start (IFD 3.19.1), which changes
+on every cycle, and on the flashless M10 modules furble ships it is refused once
+and latched (`m_UbxSosBackup` 2). The Quectel and Unicore saves store
+configuration, which a duty cycle does not change, and both documents tie them
+to a change. `PAIR511` is "navigation data", but Q76 2.3.44 note 1 gives it the
+same cadence as `PAIR513`, so it follows the configuration save; the flash copy
+of the navigation data then ages between configuration changes, and what that
+costs a warm start after a cut is UNVERIFIED.
+
+### Design notes
+
+- The fingerprint is FNV-1a over the frame bodies of the plan (`GpsText::
+  fingerprint()`), plus the requested L1 mask on Unicore, because the read that
+  ends that plan is the same frame for every mask. It is never zero, so zero
+  means unknown.
+- `held` and `saved` live in the heap text state, so they cost no `.bss`, and
+  `resetText()` clears them. Every GPS session therefore applies its plan and
+  saves it once; a resync, which may mean another receiver, does the same.
+- A command that ends without a definite answer (`GpsText::settled()` false:
+  timeout, stall, busy cap, malformed reply) clears `held`, so nothing is saved
+  or skipped on the strength of a receiver state furble does not know.
+- A refused rail cut leaves `held` alone, because the receiver kept its RAM.
+
+### UNVERIFIED, added
+
+14. Which settings `PAIR513` stores is not enumerated (Q76 2.3.45 page 68, "the
+    current configurations"). Skipping the plan on a wake assumes every PAIR
+    command furble sends is among them.
+15. Whether an LC29H(AA) ships in its dual-band mode. If it does not, the
+    dual-band set needs `PAIR104` first (Q29 2.4.15 note 5 page 65), which
+    furble does not send, and the write will be refused.
+16. UC Table 3-24 page 47 also says a configuration that is not saved "will not
+    be effective after the reset". If that includes the reset `CFGSYS` itself
+    triggers, the commands queued before `CFGSYS` would be lost to it until the
+    save. The simulator model keeps them; a device has to say.
+17. The 200 ms busy back-off is furble's own value; Q76 says only "soon".
+
+Gates, run on this branch: `gps-text` 284 checks, `gps-text-sim` 84,
+`gps-ubx` 331 and `gps-ubx-m10` 113, all passing; the host suite (238 tests) and
+the sanitized host suite (234) pass, `control-tsan-wrapper-contract` only after a
+rerun because its 10 s bound timed out under parallel build load; the 70
+certified `gps` e2e scenarios pass on the StickS3 simulator, and reverting each
+of the B1, B2 and S5 driver fixes in turn fails `gps-quectel-save` and
+`gps-unicore-save`; `m5stick-s3` and `lilygo-tbeam-supreme` build and pass the
+size and stack budgets (StickS3 flash 1,899,904 of 3,145,728, DRAM 46,792 of
+48,128; T-Beam Supreme flash 1,846,944, DRAM 46,556 of 48,128).

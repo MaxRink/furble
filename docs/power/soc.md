@@ -857,7 +857,7 @@ This is a documentation and build consistency item, not a separate power lever.
 - **Change:** Review INFO logs that can fire on a recurring path and demote the
   ones that are not support-relevant.
 - **Current behavior:** The obvious recurring sites are the power lock lines
-  above, GPS configuration commands (`src/FurbleGPS.cpp:995`, `1062`), and
+  above, GPS configuration commands (`src/FurbleGPS.cpp:994`, `1062`), and
   vendor connection progress. Shutter and focus logs are event-driven and
   useful (`src/FurbleControl.cpp:137-160`). Library logs from NimBLE and WiFi are
   at the sdkconfig default.
@@ -869,7 +869,7 @@ This is a documentation and build consistency item, not a separate power lever.
 - **Required test:** Capture the log for boot, scan, connect, shutter, GPS
   configuration, and a 10 minute idle run on the StickS3. Count lines per state
   and confirm the retained lines still tell the support story.
-- **Citation:** `src/FurbleGPS.cpp:995`, `1062`, `src/FurbleControl.cpp:137-160`,
+- **Citation:** `src/FurbleGPS.cpp:994`, `1062`, `src/FurbleControl.cpp:137-160`,
   `sdkconfig.m5stick-s3:1975-1985`.
 
 ### LOG-03 Change the release default log level, keeping INFO available

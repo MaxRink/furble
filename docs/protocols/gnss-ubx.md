@@ -203,9 +203,9 @@ receiver reports one NAK after every GPS start. The console says which exchange
 it was: `bands: L1 (asked the receiver)` next to `naks: 1`.
 
 The probe is the only way furble learns the band, and it runs before the first
-configuration is built (`GPS::applyConfiguration` at `src/FurbleGPS.cpp:1795`, which
+configuration is built (`GPS::applyConfiguration` at `src/FurbleGPS.cpp:1799`, which
 calls `GPS::serviceCaps` and returns, and `GPS::serviceConfig` at
-`src/FurbleGPS.cpp:1755` resumes it). Two polls 1000 ms apart, then
+`src/FurbleGPS.cpp:1759` resumes it). Two polls 1000 ms apart, then
 L1: a receiver that stops answering is never sent a key it has not advertised,
 because one unknown key costs the whole VALSET that carries it, the rate and the
 dynamic model included. When a signal batch carrying an L5 key is refused anyway,

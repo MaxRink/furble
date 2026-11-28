@@ -245,7 +245,8 @@ rate fields fails here. `gps-text` covers the vendor text seam
 print, prefix routing with `$PCAS` and `$GPGGA` negatives, reply parsing, every
 Quectel result code, `$OK` and `$FAIL`, the session's ack, nack, timeout, retry
 and "processing" behaviour, both planners and the demultiplexer's vendor
-pieces. `gps-text-sim` drives the same seam end to end against
+pieces, the busy resend, the fingerprint, the Q29 search and navigation tables
+and the Unicore L5 keep. `gps-text-sim` drives the same seam end to end against
 `sim/vendor_gnss.cpp`, so a model that stops answering like the documented part
 fails there rather than only in a scenario. Both take their facts from
 plans/388, which cites the Quectel and Unicore documents by section and page.

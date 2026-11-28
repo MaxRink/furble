@@ -605,8 +605,12 @@ class GPS {
   // UBX: CFG input is acknowledged "at least within one second" (IFD 3.9.1, 3.9.2).
   static constexpr uint32_t UBX_ACK_TIMEOUT_MS = 1000;
   // The whole vendor save sequence, in one budget on the shutdown path. A rail
-  // cut waits this long at most, whether or not the receiver answered.
+  // cut waits this long whether or not the receiver answered, and longer only
+  // for a save frame's own hold (Unicore CFGSAVE, one second after each send).
   static constexpr uint32_t TEXT_SAVE_BUDGET_MS = 1500;
+  // Admission gate for the text state: its size plus this, in one internal
+  // block, or the backend stays off (CONFIG_HEAP_ABORT_WHEN_ALLOCATION_FAILS).
+  static constexpr size_t TEXT_STATE_HEADROOM = 1024;
   static constexpr uint8_t BINARY_ATTEMPTS = 3;
   static constexpr size_t MAX_CONFIG_COMMANDS = 16;
   static constexpr size_t NAVX_PAYLOAD_SIZE = 44;
@@ -834,6 +838,20 @@ class GPS {
   void textSaveBlocking(void);
   /** Advance the save sequence. True once it finished, saved or refused. */
   bool textSaveService(uint32_t now);
+  /** Send the save frame in flight and start its rail hold. */
+  bool sendSaveFrame(uint32_t now);
+  /** True while a save frame's rail hold has not run out. */
+  bool textSaveHeld(uint32_t now) const;
+  /** Record a finished save sequence in the status and the fingerprints. */
+  void textSaveFinished(void);
+  /**
+   * Note how a text configuration command ended. A command without a definite
+   * answer leaves the receiver's state unknown, so nothing may be skipped or
+   * saved on the strength of it.
+   */
+  void textConfigFinished(const GpsText::Command &command, GpsText::Verdict verdict);
+  /** Start a configuration plan, or skip it when the receiver already runs it. */
+  bool textBeginPlan(uint32_t fingerprint);
   /** Queue the save commands the backend documents. */
   void textSaveQueueBuild(void);
   /** Restart the receiver with the backend's own command. */
@@ -1225,6 +1243,22 @@ class GPS {
     bool save_refused = false;
     /** PAIR003 powered the GNSS off and no rail cut followed. */
     bool stopped = false;
+    /**
+     * Rail stays on until this tick: a save frame's settle_ms after it was
+     * sent (UC 3.3 Table 3-24 page 47). Valid while save_hold is set.
+     */
+    uint32_t save_hold_until = 0;
+    bool save_hold = false;
+    /**
+     * GpsText::fingerprint() of the configuration the receiver runs, and of the
+     * one in its flash, 0 when unknown. A rail wake boots the receiver from
+     * flash, so held becomes saved at a cut; a plan equal to held is not sent
+     * again, and only a held plan the flash does not have is saved.
+     */
+    uint32_t held = 0;
+    uint32_t saved = 0;
+    /** The constellation mask the Unicore CFGSYS write is built for. */
+    uint8_t sys_gnss = 0;
   };
 #endif
 #if !defined(FURBLE_GPS_TEXT) || FURBLE_GPS_TEXT

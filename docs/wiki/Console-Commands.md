@@ -415,7 +415,10 @@ station. `wifi connect` and `wifi disconnect` act immediately, and
   standby availability the plan sent, which of those the part refused and which
   the setting never asked for, the save state, the acknowledgement, refusal and
   timeout counts, and the last command
-  with its verdict. It reads no UART, so it never wakes a receiver.
+  with its verdict. Its `standby:` line is the GPS Power Save setting, which
+  neither vendor has a command for, and `standby_state:` is the `PAIR650`
+  standby the duty cycle sent or refused. It reads no UART, so it never wakes a
+  receiver.
 - `gps power on | off` drives the external 5V rail, for rail-cut experiments.
 
 ## time

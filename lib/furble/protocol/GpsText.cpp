@@ -133,6 +133,30 @@ bool refused(Verdict verdict) {
          || (verdict == Verdict::BAD_REPLY);
 }
 
+bool settled(Verdict verdict) {
+  return (verdict == Verdict::ACKED) || (verdict == Verdict::NACKED)
+         || (verdict == Verdict::UNSUPPORTED) || (verdict == Verdict::PARAM);
+}
+
+uint32_t fingerprint(const std::vector<Command> &commands, uint32_t seed) {
+  uint32_t hash = 2166136261U;
+  const auto mix = [&hash](uint8_t byte) {
+    hash ^= byte;
+    hash *= 16777619U;
+  };
+  for (const Command &command : commands) {
+    for (const char c : command.body) {
+      mix(static_cast<uint8_t>(c));
+    }
+    // a separator, so "AB","C" and "A","BC" differ
+    mix('\n');
+  }
+  for (int shift = 0; shift < 32; shift += 8) {
+    mix(static_cast<uint8_t>(seed >> shift));
+  }
+  return (hash == 0) ? 1 : hash;
+}
+
 uint8_t checksum(const char *body, size_t length) {
   uint8_t sum = 0;
   for (size_t i = 0; i < length; i++) {
@@ -267,6 +291,10 @@ Verdict match(const Line &line, const Command &command) {
   if (!bare && (line.name != command.ack)) {
     return Verdict::NONE;
   }
+  if (command.query && (line.name == "OK")) {
+    // a read is answered by its value, never by a bare $OK
+    return Verdict::NONE;
+  }
 
   /*
    * Compare the acknowledged packet id before the checksum. A PAIR001 for
@@ -334,6 +362,10 @@ Verdict match(const Line &line, const Command &command) {
       // 0 is a rejected parameter, 1 is a checksum the receiver refused
       return (code == 1) ? Verdict::BAD_REPLY : Verdict::PARAM;
     }
+    if (command.query && line.fields.empty()) {
+      // a read whose reply carries no value has not answered it
+      return Verdict::BAD_REPLY;
+    }
     return Verdict::ACKED;
   }
 
@@ -346,6 +378,11 @@ Verdict match(const Line &line, const Command &command) {
     return Verdict::BAD_REPLY;
   }
   if (line.fields[0] == "ERROR") {
+    // 1 is "Invalid parameters", 2 "Execution failed" (Q29 Table 5 page 33)
+    uint32_t code = 0;
+    if ((line.fields.size() >= 2) && parseUint(line.fields[1], code) && (code == 2)) {
+      return Verdict::NACKED;
+    }
     return Verdict::PARAM;
   }
   return Verdict::ACKED;
@@ -359,6 +396,7 @@ void Session::begin(const Command &command, uint32_t now) {
   m_Busy = 0;
   m_Deadline = now + ACK_TIMEOUT_MS;
   m_Verdict = Verdict::NONE;
+  m_Resend = false;
 }
 
 void Session::clear(void) {
@@ -369,6 +407,7 @@ void Session::clear(void) {
   m_Busy = 0;
   m_Deadline = 0;
   m_Verdict = Verdict::NONE;
+  m_Resend = false;
 }
 
 Session::Step Session::service(uint32_t now) {
@@ -395,9 +434,10 @@ Session::Step Session::service(uint32_t now) {
     return Step::WAIT;
   }
   if (m_Verdict == Verdict::BUSY) {
-    // "MNL service is busy, you can try again soon" (Q76 2.3.1 result 5). That
-    // is a retry, not a refusal, so the deadline is re-armed without spending
-    // an attempt until the cap is reached.
+    // "MNL service is busy. You can try again soon" (Q76 2.3.1 result 5). The
+    // receiver has answered this frame and will not answer it again, so the
+    // frame goes out again after a short back-off, without spending an
+    // attempt, until the cap is reached.
     m_Verdict = Verdict::NONE;
     if (m_Busy >= BUSY_MAX) {
       m_Active = false;
@@ -405,7 +445,8 @@ Session::Step Session::service(uint32_t now) {
       return Step::FAILED;
     }
     m_Busy++;
-    m_Deadline = now + ACK_TIMEOUT_MS;
+    m_Deadline = now + BUSY_BACKOFF_MS;
+    m_Resend = true;
     return Step::WAIT;
   }
   if (refused(m_Verdict)) {
@@ -414,6 +455,11 @@ Session::Step Session::service(uint32_t now) {
   }
   if (static_cast<int32_t>(now - m_Deadline) < 0) {
     return Step::WAIT;
+  }
+  if (m_Resend) {
+    m_Resend = false;
+    m_Deadline = now + ACK_TIMEOUT_MS;
+    return Step::SEND;
   }
   if (m_Attempts < ATTEMPTS) {
     m_Attempts++;
