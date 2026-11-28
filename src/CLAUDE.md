@@ -89,10 +89,10 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   live on the StickC, Core2, Tough and CoreS3 and excluded on the Plus2 and the
   Plus, whose alarm flag `consumeTimedWake()` reads. The two columns carry
   different facts: the chip fact says an RTC answers on the bus, and the
-  timed-wake kind says the flag must be left alone. `board-profile` pins the predicate's answer per row as a
-  literal, so dropping either term fails it. M5Unified probes 0x51 on every
-  board, so on the StickS3 no RTC instance exists; gate on the chip,
-  never on the timed-wake kind alone.
+  timed-wake kind says the flag must be left alone. `board-profile` pins the
+  predicate's answer per row as a literal, so dropping either term fails it.
+  M5Unified probes 0x51 on every board, so on the StickS3 no RTC instance
+  exists; gate on the chip, never on the timed-wake kind alone.
 - Every M5PM1 IRQ status clear goes through `Platform::clearPmicIrqLatches()`:
   arm, disarm, `clearMotionWake()` and, for Status 2 only,
   `motionWakeSample()`. The PMIC holds PYG1_IRQ low until both latches are

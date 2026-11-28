@@ -11,7 +11,7 @@ furble runs on these ESP32 boards:
 - M5Stack Core (320x240)
 - M5Stack Core2 (320x240, touch)
 - M5Tough (320x240, touch, untested)
-- M5Stack CoreS3 (320x240, touch, bench port, no device run yet; not the SE)
+- M5Stack CoreS3 (320x240, touch, bench port, no device run yet; the SE untested)
 - LilyGO T-Beam Supreme (128x64 1-bit OLED, bench port, no device run yet)
 
 and on these LilyGO ESP32-S3 handhelds:
@@ -40,8 +40,9 @@ unit and a MAX-M10S unit run the same image. See
 
 The M5Stack CoreS3 has its own `m5stack-cores3` image, which CI builds and the
 web installer does not offer yet. It has no front buttons: the touch panel is
-the whole input, the power key is the PMIC's, and the GPS unit goes on Grove
-Port A (G1/G2).
+the input, a double click on the power key toggles the screen lock as on the
+Core2, and the GPS unit goes on Grove Port A (G1/G2). A CoreS3 SE runs the same
+image with touch but without battery, SD card, speaker or RTC support.
 
 ## Flashing
 
