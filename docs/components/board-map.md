@@ -108,7 +108,7 @@ follow-up.
 | Panel invert | yes (IPS) | no |
 | Panel colour order | RGB (`rgb_order` true, no MADCTL BGR bit) | the CO5300 default |
 | I2C SDA / SCL | 18 / 8 | 3 / 2 |
-| I2C devices | keyboard 0x55, polled every fourth UI cycle | AXP2101 0x34 (three probe attempts), XL9555 0x20 |
+| I2C devices | keyboard 0x55, polled by elapsed time, at most 20 ms apart | AXP2101 0x34 (three probe attempts), XL9555 0x20 |
 | SD card select | 39, on the panel bus | 21, on its own bus |
 | Chip selects held high at power-on | SD 39, LoRa 9 | NFC 4, LoRa 36, SD 21 |
 | Speaker I2S BCLK / WS / DOUT | 7 / 5 / 6 | 9 / 10 / 11 |
