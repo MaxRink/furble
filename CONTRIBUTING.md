@@ -78,6 +78,15 @@ script, debug variants included. After a build,
 `python3 tools/check_m5gfx_pinning.py --env <env> --require-source` checks
 that the pin still names the board in the branch that env compiles.
 
+Panel classes no board selects yet (plans/402: ST7796, RM67162, the 466x466
+CO5300 and the UC8253 e-paper) compile only behind their `FURBLE_HAS_PANEL_`
+macros. After changing one, compile all four on an ESP32-S3 env; the flag is set
+by no environment, so the shipped images are unchanged:
+
+```sh
+PLATFORMIO_BUILD_FLAGS=-DFURBLE_COMPILE_PANEL_DRIVERS FURBLE_VERSION=dev FURBLE_TEST=0 pio run -e lilygo-tdeck
+```
+
 If the 4 MB Core debug image exceeds its dual-OTA slot, the developer-only
 `m5stack-core-usb-debug` environment provides one large factory app partition:
 

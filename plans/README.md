@@ -312,6 +312,7 @@ and 366 and implemented on this branch.
 | [543-review-feedback.md](implemented/543-review-feedback.md) | Review-feedback record for the board verification pass: five blockers and ten smaller findings, each fixed on the branch, with the assertion mutation proof and the corrected simulator boot byte. Archived with its plan, PR #543. See [391](391-plan-closeout-decisions.md). |
 | [387-lilygo-family-port.md](387-lilygo-family-port.md) | The LilyGO family: the per-board fact table for seven products, the finished-article ranking by case and battery, three corrections to the brief (no TCA8418, the T-Watch Ultra has GNSS, CO5300 is 502x410), the shared facts and display seams, and the T-Deck and T-Watch Ultra ports with what stays unverified |
 | [390-tbeam-supreme-port.md](390-tbeam-supreme-port.md) | T-Beam Supreme port: the evidence table with each fact tagged, the board row, the AXP2101 power path and its two deviations from the vendor order, the SH1106 display seam, the runtime receiver choice, the simulator panel class, and every fact that stays UNVERIFIED |
+| [402-panel-classes.md](402-panel-classes.md) | Panel classes for the controllers M5GFX 0.2.27 does not carry: ST7796 (T-LoRa Pager), RM67162 (T-Display S3 AMOLED), a 466x466 CO5300 (Waveshare AMOLED 1.75) and the UC8253 e-paper (T-Deck Pro), with per-panel geometry, rotations, flush alignment and clocks, the cited init lists, the host test, the capability gates no board sets yet, and the UNVERIFIED list |
 
 ## Bug analyses
 
