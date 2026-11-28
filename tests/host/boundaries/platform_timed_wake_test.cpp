@@ -21,6 +21,8 @@
 //   * A shutdown that cannot build a prediction clears the record region, so
 //     the marker it just wrote is never paired with an earlier interval, and so
 //     does a shutdown whose record write fails.
+//   * The prediction is taken at the instant the timer is armed, before the SD
+//     unmount wait, so the adopted clock is not fast by that wait.
 //
 // What this cannot show, because no host process can: that a real M5PM1 keeps
 // its RTC buffer across the shutdown it performs, that a real timer wake sets
@@ -33,6 +35,7 @@
 #include <string>
 
 #include "FurblePlatform.h"
+#include "FurbleSD.h"
 #include "FurbleTimeKeeper.h"
 #include "M5PM1.h"
 
@@ -259,6 +262,25 @@ void failedRecordWriteLeavesNoStaleRecord(void) {
   check(bufferIsClear(), "the buffer is cleared after the boot");
 }
 
+// The clock prediction is taken at the instant the timer is armed. The timer
+// fires `seconds` after timerSet(), so a prediction taken after the SD unmount
+// would add the unmount wait to the adopted clock, outside the uncertainty it
+// reports. The SD double advances a virtual clock by a slow 5 s flush; the
+// prediction must still read the clock from before that wait, with the timer
+// already armed.
+void predictionIsTakenAtTheArmInstant(void) {
+  resetBoot();
+  TimeKeeper::setPredictionEnabled(true);
+  Furble::SD::setPowerOffWaitMs(5000);
+
+  check(platform().powerOffUntil(30), "the timed shutdown is accepted");
+  check(Furble::SD::clockMs() == 5000, "the SD unmount waited 5 s");
+  check(TimeKeeper::lastPrepareTimerSeconds() == 30,
+        "the prediction is taken after the timer is armed");
+  check(TimeKeeper::lastPrepareClockMs() == 0,
+        "the prediction is taken before the SD unmount wait, at the arm instant");
+}
+
 // A shutdown that a handshake refuses writes no record and leaves no marker, so
 // the next boot cannot read a half-written pair. The rail double accepts the SD
 // handshake, so this case is the zero-interval one: powerOffUntil(0) is a plain
@@ -322,6 +344,7 @@ int main() {
   shutdownWithoutPredictionClearsTheRegion();
   failedRecordWriteLeavesNoStaleRecord();
   plainPowerOffTouchesNothing();
+  predictionIsTakenAtTheArmInstant();
   predictionPatternIsDistinct();
 
   if (g_Failures != 0) {

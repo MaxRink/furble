@@ -99,7 +99,7 @@ the companion GATT server, which is off by default.
 | --- | --- | --- |
 | Idle, no link | `Scan` inactive, no client | No BLE radio. The controller is initialized and modem sleeps. |
 | Discovery page | `UI::startScan` to `Scan::start` (`src/FurbleUI.cpp:6741-6778`) | Controller scan at the user preset. Default Full, 100 percent duty. No default timeout. |
-| Connect | `Control::connectAll` to `Camera::connect` (`src/FurbleControl.cpp:236-281`, `lib/furble/Camera.cpp:203-377`) | For Fujifilm Secure and Nikon, a targeted scan first. Then `NimBLEClient::connect`, which uses the initiator scan at 100 percent duty. |
+| Connect | `Control::connectAll` to `Camera::connect` (`src/FurbleControl.cpp:247-292`, `lib/furble/Camera.cpp:203-377`) | For Fujifilm Secure and Nikon, a targeted scan first. Then `NimBLEClient::connect`, which uses the initiator scan at 100 percent duty. |
 | GATT setup | vendor `_connect`, `Camera::gattSubscribe` | Service and characteristic discovery, then CCCD writes at the fast interval. |
 | Connected fast | `Camera.h:469-472` | 30 to 50 ms requested interval, latency 1, 5.12 s supervision timeout. About 20 to 33 connection events per second. |
 | Connected idle | `Camera.h:479-502`, `Camera.cpp:472-596` | 250 to 300 ms requested interval, latency 0, 7 s supervision timeout. About 3.3 to 4 events per second. Only with `CONN_SAVER` on. |
@@ -452,7 +452,7 @@ Console test that `settings get scan_timeout` reports 60 on a fresh NVS.
 each camera in turn, instead of one targeted scan per camera.
 
 **Current behavior.** `Control::connectAll()` loops cameras sequentially and
-calls `camera->connect()` per camera (`src/FurbleControl.cpp:236-281`). Each
+calls `camera->connect()` per camera (`src/FurbleControl.cpp:247-292`). Each
 Fujifilm Secure or Nikon camera runs its own targeted scan. With N such saved
 cameras and the cameras off, that is N times up to 60 s of Full-duty scanning.
 
@@ -475,7 +475,7 @@ found in one scan, followed by two successful connects. Simulator multi-connect
 scenario with the scan start count asserted to be one. On-device with the two
 cameras available.
 
-**Citation.** `src/FurbleControl.cpp:236-281`;
+**Citation.** `src/FurbleControl.cpp:247-292`;
 `lib/furble/FujifilmSecure.cpp:157-174`, `lib/furble/Nikon.cpp:82-100`.
 
 ### BLE-09 Duplicate filtering (no change)
@@ -1003,7 +1003,7 @@ document it.
 **Current behavior.** `RECON_BACKOFF` defaults to false. With it off, each failed
 attempt waits a flat 5 s (`ReconnectBackoff::delayMs`). With it on, the first
 retry is 2.5 s and later retries follow 10, 20, 40, 80, 120, 120 s
-(`include/FurbleReconnectBackoff.h`, `src/FurbleControl.cpp:318-360`).
+(`include/FurbleReconnectBackoff.h`, `src/FurbleControl.cpp:329-371`).
 
 **Evidence.** Inferred, code reading.
 
@@ -1022,7 +1022,7 @@ interactive cancel path is already bounded by the 100 ms slice.
 time after the camera returns. A drain A/B for 60 minutes with the camera off.
 
 **Citation.** `include/FurbleReconnectBackoff.h`;
-`src/FurbleControl.cpp:318-360`; `plans/implemented/09-reconnect-backoff.md`.
+`src/FurbleControl.cpp:329-371`; `plans/implemented/09-reconnect-backoff.md`.
 
 ### BLE-25 TX power below 3 dBm (no change for power)
 
@@ -1133,7 +1133,7 @@ One documentation conflict to resolve before designing a fix: plan 10's 2026-08-
 hardware note says active geotagging keeps the link permanently fast because
 "every geotag write counts as activity". The current code does not call
 `noteConnActivity` on the GPS path; `CMD_GPS_UPDATE` only calls
-`updateGeoData` (`src/FurbleControl.cpp:293-294`). The likely mechanism is a
+`updateGeoData` (`src/FurbleControl.cpp:304-305`). The likely mechanism is a
 peer parameter override or the target task staying busy, not an activity
 timestamp. Re-verify before changing the geotag path for power.
 

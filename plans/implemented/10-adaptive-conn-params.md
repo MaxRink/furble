@@ -132,7 +132,7 @@ Snap to fast:
 - Do it before the write, not after the button press is queued. The queue path is
   `UI` to `Control::sendCommand()` to `Control::Target::sendCommand()` to
   `Control::Target::task()`. The earliest reliable point is
-  `src/FurbleControl.cpp:165-179`, where the state machine fans a command out to
+  `src/FurbleControl.cpp:165-174`, where the state machine fans a command out to
   every target. Renegotiate there, then dispatch.
 - Renegotiation is not instant. It takes at least one connection interval and the
   peer must accept. Measure the real cost. If it exceeds the interval saved, keep

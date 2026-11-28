@@ -149,7 +149,7 @@ that matter are taken by drivers:
   which the battery-saver profile only forces on the StickS3
   (`src/FurbleSettings.cpp:786-796`).
 - `Control` adds its own `NO_LIGHT_SLEEP` while `STATE_ACTIVE` when sleep while
-  connected is off (`src/FurbleControl.cpp:1101-1130`).
+  connected is off (`src/FurbleControl.cpp:1112-1141`).
 
 So a station does not add a lock of its own. It adds wake events: every DTIM
 receive window re-acquires APB, and every application exchange extends the time
@@ -568,7 +568,7 @@ The coordinator assigns `P-xxx` identifiers when these rows are merged into
 - **Effort:** small (a two-line condition in `sampleAdaptivePower`).
 - **Required test:** 24 h soak with Wi-Fi plus MQTT traffic at the far edge of
   range, counting supervision timeouts with and without the floor.
-- **Citation:** `src/FurbleControl.cpp:1136-1306`;
+- **Citation:** `src/FurbleControl.cpp:1147-1317`;
   `plans/96-wifi-bt-ble-hardening.md:360-364`.
 
 #### W-19 Cap hub-mode camera count

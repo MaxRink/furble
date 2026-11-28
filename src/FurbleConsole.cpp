@@ -1107,11 +1107,15 @@ int cmdCompanion(int argc, char **argv) {
   return fail("usage: companion password set <pw> | clear | status");
 }
 
-void printProvisionDeferred(const char *name) {
-  // These fields are intentionally accepted by the shared parser before their
-  // companion or MQTT backends land. Never print their values: this includes
-  // PSKs and passwords.
+void printProvisionMqttField(const char *name) {
+  // An MQTT image applies the four MQTT fields as settings 57 to 60
+  // (Provision::apply()); an image without the backend parses them and
+  // applies nothing. Never print their values: this includes the password.
+#if defined(FURBLE_MQTT) && FURBLE_MQTT
+  printf("provision: %s applied\n", name);
+#else
   printf("provision: %s parsed (not applied; backend pending #53)\n", name);
+#endif
 }
 
 void reloadProvisionSetting(uint8_t wireId) {
@@ -1231,16 +1235,16 @@ int cmdProvision(int argc, char **argv) {
     printf("provision: companion_password applied\n");
   }
   if (bundle.mqttUri.has_value()) {
-    printProvisionDeferred("mqtt_uri");
+    printProvisionMqttField("mqtt_uri");
   }
   if (bundle.mqttUsername.has_value()) {
-    printProvisionDeferred("mqtt_username");
+    printProvisionMqttField("mqtt_username");
   }
   if (bundle.mqttPassword.has_value()) {
-    printProvisionDeferred("mqtt_password");
+    printProvisionMqttField("mqtt_password");
   }
   if (bundle.mqttBaseTopic.has_value()) {
-    printProvisionDeferred("mqtt_base_topic");
+    printProvisionMqttField("mqtt_base_topic");
   }
   for (const auto &field : bundle.settings) {
     const auto *setting = Settings::getByWireId(field.wireId);

@@ -51,7 +51,7 @@ The core dump says it directly. Main thread:
 #13 __GI_exit (status=<optimized out>) at ./stdlib/exit.c:146
 ```
 
-Faulting thread, at `src/FurbleControl.cpp:674`, which is
+Faulting thread, at `src/FurbleControl.cpp:685`, which is
 `if (!target->m_Stopped)` in the reaper predicate:
 
 ```
@@ -70,15 +70,15 @@ ThreadSanitizer names the writer with no inference required:
 ```
 WARNING: ThreadSanitizer: heap-use-after-free
   Read of size 8 by thread T2 (mutexes: write M0):
-    #9  Furble::Control::reapZombieTargets() src/FurbleControl.cpp:672:25
-    #10 Furble::Control::task() src/FurbleControl.cpp:307:5
-    #11 control_task src/FurbleControl.cpp:1170:12
+    #9  Furble::Control::reapZombieTargets() src/FurbleControl.cpp:683:25
+    #10 Furble::Control::task() src/FurbleControl.cpp:318:5
+    #11 control_task src/FurbleControl.cpp:1181:12
 
   Previous write of size 8 by main thread:
     #0  operator delete(void*)
     #6  Furble::Control::~Control() include/FurbleControl.h:16:7
     #7  cxa_at_exit_callback_installed_at(void*)
-    #8  Furble::Control::getInstance() src/FurbleControl.cpp:178:3
+    #8  Furble::Control::getInstance() src/FurbleControl.cpp:174:3
 
   Thread T2 (running) created by main thread at:
     #2  testDebugWithLiveCamera() tests/host/console_commands_test.cpp:1191:5

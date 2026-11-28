@@ -68,7 +68,7 @@ Verified, no change needed:
 | No GPS enable pin, GPIO7 never driven | Holds. The row has no enable column and nothing in the image configures GPIO7. | `grep -rn "GPIO_NUM_7\b\|gpio_set_level.*7" src/` finds nothing; `src/FurbleBoard.cpp:187-196`. |
 | Rail order and values | Hold, except the two documented deviations. | `LoRaBoards.cpp:172-243` against `src/FurblePlatform.cpp:249-300`. |
 | DCDC1 protection and no write to it | Holds; this is the anti-brick guard and it is in place. | `src/FurblePlatform.cpp:217`; `lib/hal/AXP2101.cpp:142-144`. |
-| `Rail::EXT_5V` mapped to ALDO4 with a readback and one retry | Holds, and a refused cut restarts a stopped receiver instead of leaving it stopped. | `src/FurblePlatform.cpp:1525-1538`; `src/FurbleGPS.cpp:1078-1120`. |
+| `Rail::EXT_5V` mapped to ALDO4 with a readback and one retry | Holds, and a refused cut restarts a stopped receiver instead of leaving it stopped. | `src/FurblePlatform.cpp:1530-1543`; `src/FurbleGPS.cpp:1078-1120`. |
 | Neither receiver detected | Holds. The ladder fails, `onProbeFailed` cuts the rail and reports absent, and the retry re-enables it through the rail account. | `src/FurbleGPS.cpp:596-610`, `:555-568`. |
 | Backend reselection after a reboot | Holds. `m_Backend` starts UNKNOWN each boot and a new autobaud lock resets it, so nothing persists a stale choice. | `src/FurbleGPS.cpp:575`, `:585-590`. |
 | The wrong receiver answering | Holds for the two trims in scope: the MON-VER poll only sets UBX when a u-blox answers, and everything else keeps the NMEA plus `$PCAS` path. | `src/FurbleGPS.cpp:1739-1749`. |

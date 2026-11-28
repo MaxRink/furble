@@ -64,6 +64,10 @@ class TimeKeeper {
   static const uint8_t *lastAdoptBytes(void);
   /** The interval the last prepareTimedWake() was asked to predict. */
   static uint32_t lastProgrammedSeconds(void);
+  /** SD::clockMs() when the last prepareTimedWake() ran. */
+  static uint64_t lastPrepareClockMs(void);
+  /** The interval the M5PM1 timer held when the last prepareTimedWake() ran. */
+  static uint32_t lastPrepareTimerSeconds(void);
   static void resetForTest(void);
 };
 

@@ -23,7 +23,7 @@ Source: review of the branch before 8ff406ea.
 The passages that state the rule at 8ff406ea, all per panel:
 
 - root `CLAUDE.md:367-387`, the display sleep trap in `## Hardware traps`.
-- `src/CLAUDE.md:402-408`, the display off state machine.
+- `src/CLAUDE.md:403-409`, the display off state machine.
 - `include/FurbleUI.h:1135`, the comment on `DISPLAY_SLEEP_DWELL_MS`.
 - `src/FurbleUI.cpp:1960`, the Sleep Out to next Sleep In gate, and
   `src/FurbleUI.cpp:2006-2012`, the Sleep In to next Sleep Out wait.
