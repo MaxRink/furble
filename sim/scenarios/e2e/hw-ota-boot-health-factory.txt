@@ -1,0 +1,11 @@
+# OTA boot health (plan 125): a factory image (m5stack-core-usb-debug) is never
+# pending, so the check writes nothing, even after an unsafe reset and past the
+# window. The model refuses and counts every mark call on a factory slot.
+seed hw_profile sticks3
+seed ota_boot factory
+seed reset_reason panic
+wait 35000
+assert ota.marks_refused 0
+assert ota.commits 0
+assert ota.rollbacks 0
+exit

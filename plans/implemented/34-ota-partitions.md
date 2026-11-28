@@ -421,23 +421,23 @@ the appearance of rollback safety with none of the substance.
 Define the health check as all of the following, evaluated within 30 seconds of
 boot:
 
-1. **NVS opened.** `Settings::init()` (`src/main.cpp:424-426`) returned and a known
+1. **NVS opened.** `Settings::init()` (`src/main.cpp:426-428`) returned and a known
    key reads back. If NVS is unreadable the device has no cameras and no
    settings, which is a failure even if it does not crash.
-2. **Platform initialised.** `Platform::init()` (`src/main.cpp:442`) returned and
+2. **Platform initialised.** `Platform::init()` (`src/main.cpp:444`) returned and
    `Platform::getInstance().m_Init` is true, meaning `M5.begin()` completed at
    `src/FurblePlatform.cpp:22`. On the StickS3 this also covers the M5PM1 PMIC
    bring-up at `src/FurblePlatform.cpp:34-38`.
-3. **BLE host up.** `Device::init()` (`src/main.cpp:484`) returned and the NimBLE
+3. **BLE host up.** `Device::init()` (`src/main.cpp:486`) returned and the NimBLE
    stack reports initialised. This is the one that catches a broken NimBLE
    component update.
-4. **Control task alive.** The task created at `src/main.cpp:517` is running and
+4. **Control task alive.** The task created at `src/main.cpp:519` is running and
    its queue accepts a no-op. `Control::sendCommand`
-   (`src/FurbleControl.cpp:682-707`) is a zero-timeout `xQueueSend`, so a full
+   (`src/FurbleControl.cpp:683-708`) is a zero-timeout `xQueueSend`, so a full
    queue means the control task is not draining, which means the shutter will
    not work.
 5. **UI loop ticking**, in a GUI build. `UI::task`
-   (`src/FurbleUI.cpp:13759-13828`) has completed at least 100 iterations, which
+   (`src/FurbleUI.cpp:13760-13831`) has completed at least 100 iterations, which
    at the 5 ms `LOOP_ACTIVE_MS` delay is about half a second of a live LVGL handler.
    In a `FURBLE_NO_DISPLAY` build from `plans/33-wifi-hub.md`, substitute the
    headless loop.
@@ -538,7 +538,7 @@ Out of scope for both:
   `esp_http_client`, `app_update` and `esp-tls`.
 - New `src/FurbleHealth.cpp` and `include/FurbleHealth.h` for the boot health
   check, or fold it into `FurbleOTA.cpp` if it stays under 100 lines.
-- `src/main.cpp:21-40`, `app_main`. The health check arms after the control task
+- `src/main.cpp:21-41`, `app_main`. The health check arms after the control task
   is created at line 32.
 - The `plans/implemented/27-usb-console.md` command table. A new `ota` command group.
 - `README.md:89-92`, the Easy Install section, and the linked wiki page. Both

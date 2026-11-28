@@ -89,7 +89,7 @@ void finish(void) {
       "sd.init",       "Storage",        "Power",          "device.init",   "Bluetooth",
       "webui.early",   "companion.init", "Companion",      "mqtt.init",     "ethernet.init",
       "Ethernet",      "wifi.init",      "gps.init",       "webui.init",    "console.init",
-      "boot.finish",
+      "boot.finish",   "otaboot.arm",
   };
   const auto actual = bootWithoutTask();
   check(actual == expected, "the headless boot order changed");
@@ -126,6 +126,8 @@ void finish(void) {
         "the headless vUITask stopped pumping CrashLog::update");
   check(pressureTicks >= static_cast<uint32_t>(REQUIRED_LOOPS),
         "the headless vUITask stopped ticking the memory pressure governor");
+  check(otaBootServices >= static_cast<uint32_t>(REQUIRED_LOOPS),
+        "the headless vUITask stopped servicing the OTA boot health check");
   check(scanProcessed >= static_cast<uint32_t>(REQUIRED_LOOPS),
         "the headless vUITask stopped draining Scan callbacks");
   check(gpsUpdates >= 2, "the headless vUITask did not service GPS at 1 Hz");

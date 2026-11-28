@@ -70,7 +70,7 @@ looked suspicious and are not.
   selected row, not from the run.
 - **The `board` seed is applied before anything reads the row.**
   `Sim::applyScenarioSettings()` runs before `Platform::init()` in
-  `sim/main.cpp:77-83`, which is what the plan claims and what the platform and
+  `sim/main.cpp:78-84`, which is what the plan claims and what the platform and
   the GPS task need.
 - **`m_NoUartLogged` is a plain `bool`.** Two concurrent first calls to
   `getInstance()` on a `NONE` row could both log. It is not reachable in
@@ -117,7 +117,7 @@ Ten further files conflicted with citation-only changes: `docs/power/ble.md`,
 `plans/implemented/26-pm1-watchdog.md`. Each took the master text and was
 re-pointed after the conflict. Three symbols had moved far enough that the
 checker could not place them from its own hint, so they were fixed by hand:
-`CameraList::clear()` at `src/FurbleUI.cpp:9595`, the `STATE_FINISHED` arm and
+`CameraList::clear()` at `src/FurbleUI.cpp:9596`, the `STATE_FINISHED` arm and
 its `clearResume()` at `:7828-7831`, and the 5 ms `vTaskDelay` at `:13518`.
 
 The merged rows say what #497 and #500 say, with the GPS decision added:

@@ -55,17 +55,17 @@ current behaviour as the default.
   state through the same `esp_pm_configure` path.
 - `src/FurblePlatform.cpp:13-14`, note that `setSleep(true)` runs before
   `M5.begin` and before NVS exists. Leave it alone.
-- `src/main.cpp:27-29`, after `Furble::Settings::init()` apply the stored value:
+- `src/main.cpp:28-30`, after `Furble::Settings::init()` apply the stored value:
   `Platform::getInstance().setCPUMaxFreq(Settings::load<Settings::CPU_FREQ>())`.
 - `include/FurbleUI.h:176-182`, add `m_PowerStr = "Power"` to the settings
   string block.
 - `include/FurbleUI.h:337`, declare `void addPowerMenu(const menu_t &parent);`
   next to `addDisplayMenu`.
-- `src/FurbleUI.cpp:53-76`, add `{m_PowerStr, {nullptr, nullptr, nullptr,
+- `src/FurbleUI.cpp:53-77`, add `{m_PowerStr, {nullptr, nullptr, nullptr,
   nullptr, {3, 1}}}` to `UI::m_Menu`.
-- `src/FurbleUI.cpp:1851-1950`, add `addPowerMenu` next to `addDisplayMenu` and
+- `src/FurbleUI.cpp:1852-1951`, add `addPowerMenu` next to `addDisplayMenu` and
   copy its roller pattern.
-- `src/FurbleUI.cpp:2073-2079`, call `addPowerMenu(menu)` from
+- `src/FurbleUI.cpp:2074-2080`, call `addPowerMenu(menu)` from
   `addSettingsMenu`.
 
 ## New settings
@@ -92,16 +92,16 @@ Settings
 ```
 
 The Core and Core2 settings page is a grid. `include/FurbleUI.h:217-220` defines
-4 columns by 2 rows, so 8 slots. Current occupancy from `src/FurbleUI.cpp:53-76`:
+4 columns by 2 rows, so 8 slots. Current occupancy from `src/FurbleUI.cpp:53-77`:
 row 0 is Display {0,0}, Features {1,0}, GPS {2,0}, Timer {3,0}; row 1 is Theme
 {0,1}, TX Power {1,1}, About {2,1}. Slot {3,1} is the only free one, so Power
 takes it. The grid is only applied under `FURBLE_M5COREX`
-(`src/FurbleUI.cpp:2065-2069`); the Stick boards use a scrolling list and need no
+(`src/FurbleUI.cpp:2066-2070`); the Stick boards use a scrolling list and need no
 placement work. PR05 adds Diagnostics and must grow the grid to a third row.
 
 ## Implementation notes
 
-- Init order matters. `src/main.cpp:27-28` calls `Platform::init()` before
+- Init order matters. `src/main.cpp:28-29` calls `Platform::init()` before
   `Settings::init()`, and `Settings::init()` is what calls `nvs_flash_init()`
   (`src/FurbleSettings.cpp:171`). So `Platform` cannot read the setting during
   its own construction. Apply the value from `app_main` after `Settings::init()`
@@ -120,9 +120,9 @@ placement work. PR05 adds Diagnostics and must grow the grid to a third row.
   that returns an error from the roller. Prefer offering fewer options to
   shipping a setting that aborts.
 - Changing the frequency takes effect immediately. There is no restart button,
-  unlike the Theme page at `src/FurbleUI.cpp:1980-1992`.
+  unlike the Theme page at `src/FurbleUI.cpp:1981-1993`.
 - Use the roller pattern from the inactivity control at
-  `src/FurbleUI.cpp:1917-1933`: `lv_roller_set_options`,
+  `src/FurbleUI.cpp:1918-1934`: `lv_roller_set_options`,
   `lv_roller_set_selected`, save on `LV_EVENT_VALUE_CHANGED`. The roller index is
   not the stored value, so map index to MHz explicitly.
 
@@ -160,7 +160,7 @@ On device, M5StickS3 over USB:
 5. Power cycle. Confirm the selection persists.
 6. Connect to the Fujifilm camera at 80 MHz and at 160 MHz. Confirm connect
    works and the shutter fires. Note any latency difference by feel and in the
-   log timestamps around `UI::handleShutter` (`src/FurbleUI.cpp:2320-2353`).
+   log timestamps around `UI::handleShutter` (`src/FurbleUI.cpp:2321-2354`).
 
 One AXP192 device, M5StickC Plus, gets the same steps 1 to 5. The frequency path
 is shared code, not board switched, so a smoke test is enough.
@@ -172,7 +172,7 @@ every 30 s to the console. Compare the voltage slope. Expect a small difference
 at idle, because DFS already drops to the minimum when nothing runs. A null
 result is a valid result and should be stated in the PR body. PR02 lands the
 proper measurement harness; until then a temporary logging timer in
-`src/FurbleUI.cpp:156-201` is acceptable for the measurement and must not be
+`src/FurbleUI.cpp:157-202` is acceptable for the measurement and must not be
 committed.
 
 Camera coverage: Fujifilm only. Other vendors are untouched by this PR. Say so

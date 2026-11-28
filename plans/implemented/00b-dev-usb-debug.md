@@ -152,11 +152,11 @@ On device, M5StickS3 over USB:
 
 1. `pio run -e m5stick-s3-debug -t upload`
 2. `pio device monitor -e m5stick-s3-debug`. Confirm the banner and the
-   `furble version` line from `src/main.cpp:25` appear.
+   `furble version` line from `src/main.cpp:26` appear.
 3. `pio debug -e m5stick-s3-debug`. Confirm the debugger attaches and halts at
    `app_main`.
 4. Step once, continue, confirm the UI still runs.
-5. Set a breakpoint in `UI::handleShutter` (`src/FurbleUI.cpp:2320-2353`), connect to
+5. Set a breakpoint in `UI::handleShutter` (`src/FurbleUI.cpp:2321-2354`), connect to
    the Fujifilm camera, press the shutter, confirm the breakpoint hits. Expect
    the BLE link to drop while halted. Record that behaviour in the PR body.
 

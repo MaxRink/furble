@@ -67,7 +67,7 @@ Out of scope:
 
 ### Selection flow
 
-- `src/FurbleUI.cpp:1430-1459`, `UI::addConnectMenu`. The `LV_EVENT_CLICKED`
+- `src/FurbleUI.cpp:1431-1460`, `UI::addConnectMenu`. The `LV_EVENT_CLICKED`
   callback on `menu.button` rebuilds the page every time it is opened. Line 1438
   reads `Settings::load<Settings::MULTICONNECT>()`. Line 1440 calls
   `lv_obj_clean(menu.page)`. Lines 1442-1446 load the saved list and add one
@@ -75,18 +75,18 @@ Out of scope:
   the plain "Multi-Connect" button, after the camera items, and bind `doConnect`
   to it at line 1453. Reorder so the button is created before the loop, and set
   its label from a running count.
-- `src/FurbleUI.cpp:770-813`, `UI::addCameraItem`. Line 771 decides checkbox
+- `src/FurbleUI.cpp:771-814`, `UI::addCameraItem`. Line 771 decides checkbox
   mode from `MODE_MULTICONNECT`. The `MODE_MULTICONNECT` case at lines 799-810
   binds `LV_EVENT_VALUE_CHANGED` and does nothing but
   `camera->setActive(checked)`. This is where the count update and the pre-tick
   belong.
-- `src/FurbleUI.cpp:647`, `UI::addMenuItem`, which creates the checkbox object.
+- `src/FurbleUI.cpp:648`, `UI::addMenuItem`, which creates the checkbox object.
   Needed to know what to call `lv_obj_add_state(item, LV_STATE_CHECKED)` on.
-- `src/FurbleUI.cpp:901-908`, the existing disable pattern. It uses
+- `src/FurbleUI.cpp:902-909`, the existing disable pattern. It uses
   `lv_obj_add_state(button, LV_STATE_DISABLED)` and `lv_obj_remove_state(...)`
   on the Connect and Delete buttons when there are no saved cameras. Copy it for
   the Multi-Connect button when the count is zero.
-- `src/FurbleUI.cpp:1229-1249`, `UI::doConnect`. Lines 1233-1238 walk
+- `src/FurbleUI.cpp:1230-1250`, `UI::doConnect`. Lines 1233-1238 walk
   `CameraList` and call `control.addActive(camera)` for every camera where
   `isActive()` is true. Line 1243 calls `control.connectAll(...)`. Lines
   1247-1248 jump to the Connected page. This is shared by single and multi
@@ -96,15 +96,15 @@ Out of scope:
 
 ### Cameras status page
 
-- `src/FurbleUI.cpp:1464-1481`, `UI::addConnectedMenu`. The current branch
+- `src/FurbleUI.cpp:1465-1482`, `UI::addConnectedMenu`. The current branch
   already contains the merged PR03 Connected-page layout. Add the Cameras item
   to that existing grid.
-- `src/FurbleUI.cpp:53-76`, `UI::m_Menu`. Add an entry for the new page. The
+- `src/FurbleUI.cpp:53-77`, `UI::m_Menu`. Add an entry for the new page. The
   Connected page grid already holds Remote, Bulb, Interval, GPS Data and
   Disconnect. Add `m_CamerasStr` at `{1,1}`.
 - `include/FurbleUI.h:161-191`, the page name string constants. Add
   `m_CamerasStr`. `m_GPSDataStr` at line 185 is the model.
-- `src/FurbleUI.cpp:1548-1611`, the GPS Data page. This is the pattern to copy
+- `src/FurbleUI.cpp:1549-1612`, the GPS Data page. This is the pattern to copy
   in full:
   - line 1548 creates the page and its button with `addMenu(m_GPSDataStr, NULL,
     true, menu)`
@@ -117,7 +117,7 @@ Out of scope:
     itself
 - `include/FurbleUI.h:355`, `static void gpsDataStop(lv_event_t *e)`. Declare
   the Cameras equivalent next to it.
-- `src/FurbleUI.cpp:871-872`, `addMainMenu` calls `addSettingsMenu()` then
+- `src/FurbleUI.cpp:872-873`, `addMainMenu` calls `addSettingsMenu()` then
   `addConnectedMenu()`. Page creation order matters if any page is shared.
 
 ### Control and camera state
@@ -139,7 +139,7 @@ Out of scope:
 - `lib/furble/Camera.h:119`, `isConnected()`. `lib/furble/Camera.cpp:92-99`
   shows it takes `m_Mutex` and special cases FauxNY.
 - `lib/furble/Camera.h:138`, `getConnectProgress()`, returns 0 to 100 and is
-  already used for the connect progress bar at `src/FurbleUI.cpp:1134`.
+  already used for the connect progress bar at `src/FurbleUI.cpp:1135`.
 - `lib/furble/Camera.h:168`, `NimBLEClient *m_Client`, protected. RSSI has to go
   through a new accessor because `m_Client` is not public.
 - `lib/furble/Camera.cpp`, add `Camera::getRSSI()` next to `isConnected()`.
@@ -205,7 +205,7 @@ existing five-item grid instead of applying the old two-by-two grid instruction.
 ### Multi-Connect button placement and count
 
 Today the button is created after the camera loop
-(`src/FurbleUI.cpp:1448-1454`), so it is the last object on a scrolling page.
+(`src/FurbleUI.cpp:1449-1455`), so it is the last object on a scrolling page.
 Create it first instead, keep the pointer, and update its label from the
 checkbox callback:
 
@@ -215,12 +215,12 @@ lv_label_set_text_fmt(label, "Connect %u", selected);
 
 `selected` is derived by counting `CameraList::get(n)->isActive()` over the
 list, not by keeping a separate counter. `isActive()` is already the single
-source of truth that `doConnect` reads at `src/FurbleUI.cpp:1235`, so there is
+source of truth that `doConnect` reads at `src/FurbleUI.cpp:1236`, so there is
 nothing new to keep in sync.
 
 When `selected` is zero, `lv_obj_add_state(button, LV_STATE_DISABLED)`. When it
 goes above zero, `lv_obj_remove_state(...)`. Same two calls the main page
-already makes at `src/FurbleUI.cpp:901-908`.
+already makes at `src/FurbleUI.cpp:902-909`.
 
 This is one button with one label, same as today. No element is added.
 
@@ -243,9 +243,9 @@ typedef struct {
 } multiselect_t;
 ```
 
-Save it once in `doConnect` (`src/FurbleUI.cpp:8816-8850`) after the activate
+Save it once in `doConnect` (`src/FurbleUI.cpp:8817-8851`) after the activate
 loop. Load and apply it in the `addConnectMenu` refresh callback
-(`src/FurbleUI.cpp:1434-1458`), right where each item is created: if the camera
+(`src/FurbleUI.cpp:1435-1459`), right where each item is created: if the camera
 name matches an entry, call `camera->setActive(true)` and
 `lv_obj_add_state(item, LV_STATE_CHECKED)` on the returned object.
 
@@ -265,7 +265,7 @@ documented, not fixed here.
 
 ### The Cameras page
 
-Copy the GPS Data page exactly (`src/FurbleUI.cpp:1548-1611`). One difference:
+Copy the GPS Data page exactly (`src/FurbleUI.cpp:1549-1612`). One difference:
 GPS Data creates its labels as function local statics inside the timer callback
 (lines 1560-1587) because the label set never changes. The camera list changes
 per connection, so build the rows when the page is opened, not in the timer:
@@ -276,13 +276,13 @@ per connection, so build the rows when the page is opened, not in the timer:
 - in the 1000 ms timer, format each row and call `lv_label_set_text` only when
   the formatted text changed
 - on leaving, pause the timer through a `camerasStop` copy of `gpsDataStop`
-  (`src/FurbleUI.cpp:1606-1611`)
+  (`src/FurbleUI.cpp:1607-1612`)
 
 The timer runs only while the page is visible. That is the whole point of the
 GPS Data pattern and it is why this costs nothing when the page is closed.
 
-Guard the rebuild with `UI::m_Mutex` (`src/FurbleUI.cpp:410`) the same way
-`updateItems` is guarded from the scan callback at `src/FurbleUI.cpp:943-945`.
+Guard the rebuild with `UI::m_Mutex` (`src/FurbleUI.cpp:411`) the same way
+`updateItems` is guarded from the scan callback at `src/FurbleUI.cpp:944-946`.
 `getTargets()` returns a reference to `m_Targets`, which `Control::disconnect`
 clears at `src/FurbleControl.cpp:242` under `m_Mutex`. Do not hold that
 reference across a timer tick. Re-fetch it each tick and re-check the size
@@ -310,7 +310,7 @@ State comes from two facts already available:
 | `STATE_DISCONNECTING` | any | `disconnecting` |
 
 `NN` is `Camera::getConnectProgress()` (`lib/furble/Camera.h:138`), the same
-value the connect progress bar uses at `src/FurbleUI.cpp:1134`.
+value the connect progress bar uses at `src/FurbleUI.cpp:1135`.
 
 This is the drop indication. No new icon, no new banner, no blinking anything. A
 camera that goes away turns into a "reconnecting" row, driven entirely by the
@@ -355,7 +355,7 @@ Print `INT8_MIN` as `--`, not as a number.
   on every page.
 - **Suppressing the reconnect message box when only one of several cameras
   drops.** Tempting, and it is the real annoyance in multi-camera use, but it
-  changes `connectTimerHandler` behaviour (`src/FurbleUI.cpp:1119-1136`) for
+  changes `connectTimerHandler` behaviour (`src/FurbleUI.cpp:1120-1137`) for
   every user including single camera users. Keep it out. Raise it in the issue
   and let upstream decide if it wants a follow-up.
 
@@ -374,7 +374,7 @@ snapshot from that PR instead.
 - `getTargets()` hands out a reference to a vector that `Control::disconnect`
   clears (`src/FurbleControl.cpp:242`). A timer tick that runs during a
   disconnect can walk a stale vector. Re-fetch every tick, and pause the timer
-  in `doDisconnect` (`src/FurbleUI.cpp:8852-8898`) as well as in the page leave
+  in `doDisconnect` (`src/FurbleUI.cpp:8853-8899`) as well as in the page leave
   handler.
 - `NimBLEClient::getRssi()` blocks. Measured cost is unknown until it is tried
   on hardware. Mitigation is above.
@@ -398,7 +398,7 @@ pio run -e m5stick-c -e m5stick-c-plus -e m5stack-core -e m5stack-core2 -e m5sti
 ```
 
 On device, M5StickS3 over USB, with the Fujifilm camera plus FauxNY as a second
-target. Enable FauxNY under Settings, Features (`src/FurbleUI.cpp:1613-1620`).
+target. Enable FauxNY under Settings, Features (`src/FurbleUI.cpp:1614-1621`).
 
 Selection:
 

@@ -439,6 +439,14 @@ class Control {
   static TxPower savedTxPower(void);
 
   /**
+   * Passes the control task has started through its loop.
+   *
+   * The OTA boot health check reads it to prove that the task is still
+   * draining its queue after boot, not only that it was created.
+   */
+  uint32_t heartbeat(void) const { return m_Heartbeat.load(std::memory_order_relaxed); }
+
+  /**
    * Install the WiFi station probe the adaptive power policy reads.
    *
    * The adaptive policy floors its step-down while the station is connected:
@@ -657,6 +665,7 @@ class Control {
   // would be the same unlocked cross-task write the rest of this class avoids.
   std::atomic<bool> m_ConnSaverWanted {false};
   std::atomic<bool> m_ConnSaverPending {false};
+  std::atomic<uint32_t> m_Heartbeat {0};
 
 #if defined(FURBLE_SIM)
   std::atomic<uint32_t> m_SimIdleTicks {0};

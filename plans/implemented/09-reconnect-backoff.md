@@ -47,9 +47,9 @@ Verified current state:
   `STATE_DISCONNECTING`, calls `ble_gap_conn_cancel()`, then blocks on the same
   `m_Mutex`.
 - `src/FurbleControl.cpp:115-118` clears `failcount` on success.
-- `src/FurbleUI.cpp:1256` passes `Settings::load<Settings::RECONNECT>()` into
+- `src/FurbleUI.cpp:1257` passes `Settings::load<Settings::RECONNECT>()` into
   `connectAll()`.
-- `src/FurbleUI.cpp:1735-1738` builds the Features page with `AUTOCONNECT`,
+- `src/FurbleUI.cpp:1736-1739` builds the Features page with `AUTOCONNECT`,
   `FAUXNY`, `RECONNECT`, `MULTICONNECT`.
 
 ## New settings
@@ -64,7 +64,7 @@ flat 5 s delay at `src/FurbleControl.cpp:127`.
 ## Menu placement
 
 `Settings > Features > Reconnect backoff`, directly after Infinite-ReConnect at
-`src/FurbleUI.cpp:1737`. Use `UI::addSettingItem()`.
+`src/FurbleUI.cpp:1738`. Use `UI::addSettingItem()`.
 
 If PR08 has already landed, place it under `Settings > Bluetooth` instead, which
 matches the agreed final settings tree. Features is the fallback so this PR stays
@@ -72,7 +72,7 @@ independent of PR08.
 
 The toggle only has an effect when Infinite-ReConnect is on. Disable or grey the
 item when `RECONNECT` is off, using the same event pattern already used for the
-`RECONNECT` icon at `src/FurbleUI.cpp:763-780`.
+`RECONNECT` icon at `src/FurbleUI.cpp:764-781`.
 
 ## Implementation notes
 
@@ -83,7 +83,7 @@ item when `RECONNECT` is off, using the same event pattern already used for the
   - a successful connect (`src/FurbleControl.cpp:115-118`),
   - `Control::connectAll(bool)` being called by the user
     (`src/FurbleControl.cpp:216-220`),
-  - `Control::disconnect()` (`src/FurbleControl.cpp:1061-1283`).
+  - `Control::disconnect()` (`src/FurbleControl.cpp:1062-1284`).
 - The delay must be interruptible. Today the code blocks the control task for
   5 s while holding `m_Mutex`, and `Control::disconnect()` waits on that mutex.
   A 120 s block would freeze the disconnect button for two minutes. Sleep in

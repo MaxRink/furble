@@ -24,22 +24,22 @@ Out of scope:
 
 ## Files to change
 
-- `src/FurbleUI.cpp:506-538`, `shutterLock` and `shutterUnlock`. Bulb drives the
+- `src/FurbleUI.cpp:507-539`, `shutterLock` and `shutterUnlock`. Bulb drives the
   shutter through these so the `m_ShutterLock` flag and the lock icon stay
   consistent with the Remote page.
-- `src/FurbleUI.cpp:590-616`, `handleShutterLock`. Read only. Confirm the bulb
+- `src/FurbleUI.cpp:591-617`, `handleShutterLock`. Read only. Confirm the bulb
   path cannot fight the long press toggle.
-- `src/FurbleUI.cpp:1169-1227`, `UI::intervalometer`. The state machine that
+- `src/FurbleUI.cpp:1170-1228`, `UI::intervalometer`. The state machine that
   sends `CMD_SHUTTER_PRESS` at line 1200 and `CMD_SHUTTER_RELEASE` at line 1207.
   Bulb is a simpler version of the same idea. Read it before writing the new
   timer.
-- `src/FurbleUI.cpp:1835-1844`, `m_IntervalPageRefresh`. The 333 ms countdown
+- `src/FurbleUI.cpp:1836-1845`, `m_IntervalPageRefresh`. The 333 ms countdown
   timer that formats remaining time with `SpinValue::toHMS`. Copy this for the
   bulb countdown.
-- `src/FurbleUI.cpp:1265-1279`, `addConnectedMenu`. Add the Bulb item. Lines
+- `src/FurbleUI.cpp:1266-1280`, `addConnectedMenu`. Add the Bulb item. Lines
   1268-1275 hold the Core grid descriptor.
-- `src/FurbleUI.cpp:53-76`, `UI::m_Menu`. Add the Bulb entry with its `{col,row}`.
-- `src/FurbleUI.cpp:1624-1649` and `:1651-1770`, `addSpinItem` and
+- `src/FurbleUI.cpp:53-77`, `UI::m_Menu`. Add the Bulb entry with its `{col,row}`.
+- `src/FurbleUI.cpp:1625-1650` and `:1652-1771`, `addSpinItem` and
   `addSpinnerPage`. Reused as is for the duration control.
 - `src/FurbleUIIntervalometer.cpp:20-52`, `Spinner::update`. Line 51 calls
   `m_Intervalometer->save()`. This needs the small refactor described below.
@@ -84,8 +84,8 @@ Connected
 ```
 
 On Core and Core2 the Connected page uses the grid set at
-`src/FurbleUI.cpp:1269-1274`, three columns by one row, with items at
-`{0,0} {1,0} {2,0}` from `src/FurbleUI.cpp:72-74`. Adding Bulb needs a second
+`src/FurbleUI.cpp:1270-1275`, three columns by one row, with items at
+`{0,0} {1,0} {2,0}` from `src/FurbleUI.cpp:73-75`. Adding Bulb needs a second
 row. If PR03 has already landed it will have moved to a two by two layout, and
 this PR extends that to three by two. Coordinate: both PRs edit the same
 descriptor and the same `{col,row}` values. Whichever lands second rebases onto
@@ -109,47 +109,47 @@ not write the intervalometer setting. The smallest correct change is to give
   signature at `include/FurbleUI.h:81-82` changes type but not shape.
 
 Do not copy `addSpinnerPage`. It is 120 lines of per board layout work at
-`src/FurbleUI.cpp:1651-1770` and duplicating it will rot.
+`src/FurbleUI.cpp:1652-1771` and duplicating it will rot.
 
 ### Exposure timer
 
 One `lv_timer` in one shot form. On start:
 
 1. `shutterLock(Control::getInstance())`, which sends `CMD_SHUTTER_PRESS` and
-   sets `m_ShutterLock` (`src/FurbleUI.cpp:2285-2285`).
+   sets `m_ShutterLock` (`src/FurbleUI.cpp:2286-2286`).
 2. Record the end time as `tick() + duration_ms` using
-   `SpinValue::toMilliseconds()` and `UI::tick()` (`src/FurbleUI.cpp:380`).
+   `SpinValue::toMilliseconds()` and `UI::tick()` (`src/FurbleUI.cpp:381`).
 3. Start a 333 ms refresh timer that renders the remaining time with
-   `SpinValue::toHMS`, matching `src/FurbleUI.cpp:1840-1841`.
+   `SpinValue::toHMS`, matching `src/FurbleUI.cpp:1841-1842`.
 4. When the remaining time reaches zero, `shutterUnlock(...)`, which sends
    `CMD_SHUTTER_RELEASE`, and pause both timers.
 
 Using `shutterLock` rather than raw `sendCommand` keeps one source of truth for
 the lock state. Note the side effect: on touch boards `shutterLock` disables
-`m_OK` and `m_Right` (`src/FurbleUI.cpp:512-515`). Those are the Remote page
+`m_OK` and `m_Right` (`src/FurbleUI.cpp:513-516`). Those are the Remote page
 buttons created in `addConnectedMenu`, so disabling them during a bulb exposure
 is correct. Verify they are re-enabled after release.
 
 ### Stop and safety
 
 - A stop button must release the shutter immediately. Copy the intervalometer
-  stop button at `src/FurbleUI.cpp:1815-1833`, which sends
+  stop button at `src/FurbleUI.cpp:1816-1834`, which sends
   `CMD_SHUTTER_RELEASE` and then clicks the back button.
 - Leaving the page while running must not strand a held shutter. The Connected
-  page click handler already calls `shutterUnlock` at `src/FurbleUI.cpp:995`.
+  page click handler already calls `shutterUnlock` at `src/FurbleUI.cpp:996`.
   Confirm that path covers the bulb page too, and add an explicit release on page
   exit if it does not.
 - A disconnect during an exposure must cancel the timer. `doDisconnect` is at
-  `src/FurbleUI.cpp:8852-8898`. Add the timer pause there, next to the existing
+  `src/FurbleUI.cpp:8853-8899`. Add the timer pause there, next to the existing
   `lv_timer_pause(m_ConnectTimer)`.
 - Long exposures interact with the inactivity timer at
-  `src/FurbleUI.cpp:2094-2112`, which only dims the display today. Dimming during
+  `src/FurbleUI.cpp:2095-2113`, which only dims the display today. Dimming during
   a bulb exposure is acceptable. Note it and leave it to PR12.
 
 ### Relationship to the intervalometer
 
 The intervalometer can already hold the shutter for its Shutter duration
-(`src/FurbleUI.cpp:1197-1203`), so a bulb exposure is a single shot with count 1.
+(`src/FurbleUI.cpp:1198-1204`), so a bulb exposure is a single shot with count 1.
 The value of a separate page is a direct control that does not disturb the saved
 interval settings, and a countdown that reads as an exposure rather than a
 sequence. Say this in the PR body so the overlap is not mistaken for
@@ -158,10 +158,10 @@ duplication.
 ### Duration range
 
 `SpinValue` holds a `uint16_t` value plus a unit, so the maximum is 999 minutes
-with the three digit rollers at `src/FurbleUI.cpp:1706-1720`. That is far beyond
+with the three digit rollers at `src/FurbleUI.cpp:1707-1721`. That is far beyond
 any sensor's useful exposure. No range work needed. Do not offer `UNIT_INF` for
 bulb; pass `infinite = false` to the `Spinner` constructor, which hides the
-infinite row at `src/FurbleUI.cpp:1674-1676`.
+infinite row at `src/FurbleUI.cpp:1675-1677`.
 
 ## Dependencies
 

@@ -21,6 +21,7 @@
 #include "FurbleCrashLog.h"
 #include "FurbleFeedback.h"
 #include "FurbleMemoryPressure.h"
+#include "FurbleOTABoot.h"
 #if defined(FURBLE_ETHERNET)
 #include "FurbleEthernet.h"
 #endif
@@ -396,6 +397,7 @@ static void vUITask(void *param) {
       BootTimeline::logSummary();
       reported = true;
     }
+    OTABoot::service();
     // Idle at 50 ms instead of the display task's 5 ms. The request queue is
     // still drained every pass; the sleep only shortens when the 1 Hz GPS
     // service deadline is nearer, so the geotag cadence is unchanged.
@@ -547,6 +549,10 @@ void app_main() {
 
   // Hold "Ready" briefly, then the UI constructor takes the screen with LVGL.
   Furble::BootScreen::finish();
+
+  // Every service is up. The UI or headless loop below proves it keeps running
+  // before a pending OTA image is marked valid.
+  Furble::OTABoot::arm();
 
   // Run the GUI or headless task in the host task (here).
   vUITask(NULL);

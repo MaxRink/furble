@@ -110,6 +110,28 @@ ResetReason resetReasonFromIdf(int reasonValue);
 /** Convert esp_ota_get_state_partition() output; false means the read failed. */
 RollbackState rollbackStateFromIdf(bool readSucceeded, uint32_t stateValue);
 
+/** How esp_ota_get_state_partition() answered for the running app. */
+enum class SlotRead : uint8_t {
+  Ok,
+  /** ESP_ERR_NOT_SUPPORTED: the running app is not in an OTA slot, a factory image. */
+  NotOta,
+  /** ESP_ERR_NOT_FOUND: otadata is missing or holds no record for the running slot. */
+  NoRecord,
+  /** Any other error, or no running partition at all. */
+  Failed,
+};
+
+/**
+ * Rollback state of the running app from a slot read.
+ *
+ * The bootloader writes PENDING_VERIFY only into a CRC-valid otadata record of
+ * an OTA slot, so a factory image and a slot without a record (a USB-flashed
+ * image over blank otadata) can never be pending. Both read as Undefined,
+ * which the evaluator treats as settled, instead of as a read failure that
+ * would request a rollback at the deadline.
+ */
+RollbackState rollbackStateFromSlotRead(SlotRead read, uint32_t stateValue);
+
 /** Side effect requested after evaluating a pending image. */
 enum class BootAction : uint8_t {
   NoAction,
@@ -190,6 +212,35 @@ BootDecision evaluateBootHealth(const BootHealth &health);
 
 /** Stable diagnostic label for logging the decision before any reboot action. */
 const char *bootFailureName(BootFailure failure);
+
+/**
+ * Drives evaluateBootHealth() through one boot: state in, action out.
+ *
+ * The caller reads the running slot once, counts every UI or headless service
+ * loop pass and polls with fresh probes. poll() fills the rollback state, the
+ * pass count and the deadline itself, so a call site cannot pass a stale
+ * value. Every decision other than WaitForHealth settles the monitor, so
+ * MarkValid or MarkInvalidRollbackAndReboot is returned at most once and a
+ * settled monitor only returns NoAction. The caller performs the side effect
+ * it is handed and nothing else.
+ */
+class BootMonitor {
+ public:
+  explicit BootMonitor(RollbackState state = RollbackState::Undefined) : m_State(state) {}
+
+  /** Count one completed service loop pass. */
+  void countServiceTick(void);
+
+  /** Evaluate fresh probes at elapsedMs since boot. */
+  BootDecision poll(BootHealth probes, uint32_t elapsedMs);
+
+  bool settled(void) const { return m_Settled; }
+
+ private:
+  RollbackState m_State;
+  uint32_t m_ServiceTicks = 0;
+  bool m_Settled = false;
+};
 
 /**
  * Transport-independent OTA lifecycle controller.

@@ -117,6 +117,14 @@ digest or an interrupted transfer with `reasonName()`
 (`src/FurbleOTAHTTPS.cpp:62`). A pending or rolled-back image is therefore
 visible on the same retained record as the update result.
 
+The boot health check itself runs on every boot (`src/FurbleOTABoot.cpp`,
+policy `OTA::BootMonitor` in `include/FurbleOTA.h`): it marks a pending image
+valid after every gate passes and rolls back to the previous slot when a gate
+still fails 30 seconds after boot. It logs its verdict under the `ota_boot`
+tag. It does not yet hand that verdict to the MQTT task, so `slot` reads
+`undefined` and `boot` reads `no_action` until the HTTPS client of plan 115
+attaches the handler and publishes it.
+
 Only a final `done`, `error` or `aborted` record is retained, so a dashboard
 that connects later still sees the result. Live progress is not retained. The
 first `checking` record of a new update is retained once, which replaces the
