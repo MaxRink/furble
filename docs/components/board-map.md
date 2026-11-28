@@ -29,7 +29,8 @@ verification table in
 | `timedWake` | NONE | RTC_ALARM | RTC_ALARM | PMIC_TIMER | NONE | NONE | RTC_ALARM | NONE | NONE | NONE |
 | `powerHoldPin` | -1 | -1 | 4 | -1 | -1 | -1 | -1 | -1 | -1 | -1 |
 | `pmicClickStreak` | yes | yes | no | no | no | no | yes | no | no | no |
-| `sdSlot` | no | no | no | no | yes | yes | yes | no | no | no |
+| `sdSlot` | no | no | no | no | yes | yes | yes | no | yes | no |
+| `sd` (CS, bus) | M5Unified, panel bus | M5Unified, panel bus | M5Unified, panel bus | M5Unified, panel bus | M5Unified, panel bus | M5Unified, panel bus | M5Unified, panel bus | M5Unified, panel bus | 47, own bus SCK 36 / MISO 37 / MOSI 35 on SPI2_HOST | M5Unified, panel bus |
 | `canPowerOff` | yes | yes | yes | yes | no | yes | yes | no | yes | yes |
 | `powerOffPath` | yes | yes | yes | yes | yes | yes | yes | no | yes | yes |
 | `modemSleep` | no | no | no | yes | no | no | no | no | no | no |
@@ -49,10 +50,13 @@ board furble cannot identify, and the Waveshare ESP32-S3-ETH is the row for
 `board_M5StampS3`, which is the identity M5GFX reports for that image because
 `platformio.ini` pins it.
 
-The T-Beam Supreme column is the only row chosen at compile time. The board
-support library cannot detect the board, so `Board::compiledProfile()` answers
-with it under `FURBLE_HAS_AXP2101_HAL` and the image pins M5GFX at the
-display-less StampS3 family only to stop that library's probes. Its GPS pins are
+The T-Beam Supreme column, like the two LilyGO rows below, is chosen at compile
+time. The board support library cannot detect the board, so
+`Board::compiledProfile()` answers with it under `FURBLE_PANEL_128X64`, the
+image's panel tier, and the image pins M5GFX at the display-less StampS3 family
+only to stop that library's probes. Its microSD card has a bus of its own, so
+the row names the select and the bus and the SD service brings that bus up
+itself (`Board::SdWiring`). Its GPS pins are
 the board's own, RX 9 and TX 8, which is why `gpsPinSource` is PROFILE and the
 pin columns carry values. The evidence for every cell is in
 [plan 390](../../plans/390-tbeam-supreme-port.md).
@@ -82,38 +86,46 @@ Reading notes from the comment block above the table:
 
 ## LilyGO boards
 
-The two LilyGO images have no `m5::board_t` value and no `profileFor()` arm:
-M5Unified detects neither board, so `Board::compiledProfile()` answers from the
-build macro (`src/FurbleBoard.cpp`, `include/FurbleBoard.h`). Their wiring is a
-separate facts table, `include/FurbleLilyGo.h` and `src/FurbleLilyGo.cpp`, which
-is the only place a LilyGO pin number appears.
+The T-Deck and T-Watch Ultra images have no `m5::board_t` value and no
+`profileFor()` arm: M5Unified detects neither board, so
+`Board::compiledProfile()` answers from the image's panel tier
+(`src/FurbleBoard.cpp`, `include/FurbleBoard.h`). Their wiring is a separate
+facts table, `include/FurbleLilyGo.h` and `src/FurbleLilyGo.cpp`; the microSD
+and GPS pins are board row columns in `src/FurbleBoard.cpp`. The T-Beam
+Supreme's panel and PMIC pins are constants in `src/FurbleDisplay.cpp` and
+`src/FurblePlatform.cpp`; folding them into the facts table is open in plan 387's
+follow-up.
 
 | Fact | T-Deck / T-Deck Plus | T-Watch Ultra |
 | :--- | :--- | :--- |
-| SPI host | `SPI2_HOST` (1) | `SPI2_HOST` (1) |
-| SPI SCLK / MISO / MOSI | 40 / 38 / 41, shared by panel, microSD and LoRa | 35 / 33 / 34, shared by microSD, LoRa and NFC |
+| Panel SPI host | `SPI2_HOST` (1) | `SPI3_HOST` (2), the vendor's choice, which leaves SPI2_HOST to the card |
+| SPI SCLK / MISO / MOSI | 40 / 38 / 41, shared by panel, microSD and LoRa | 35 / 33 / 34 on SPI2_HOST, shared by microSD, LoRa and NFC, not the panel's |
 | Panel controller | `lgfx::Panel_ST7789`, SPI | `lgfx::Panel_CO5300`, quad SPI |
 | Panel CS / DC / RST / backlight | 12 / 11 / none / 42 | 41 / none / 37 / none (brightness is command 0x51) |
 | Panel geometry, native | 240x320 | 410x502 |
-| Panel geometry, driven | 320x240 at rotation 1 | 502x410 at rotation 1 |
-| Panel offset | 0, 0 | `offset_x` 22, `offset_y` 0, swapped to `offset_y` by rotation 1 |
+| Panel geometry, driven | 320x240 at rotation 1 | 410x502 at rotation 0; the CO5300 has no row/column exchange, so no odd rotation |
+| Panel offset | 0, 0 | `offset_x` 22, `offset_y` 0; every window starts and spans in column and row pairs |
 | Panel invert | yes (IPS) | no |
+| Panel colour order | RGB (`rgb_order` true, no MADCTL BGR bit) | the CO5300 default |
 | I2C SDA / SCL | 18 / 8 | 3 / 2 |
-| I2C devices | keyboard 0x55 (INT 46) | AXP2101 0x34, XL9555 0x20 |
-| SD card select | 39 | 21 |
+| I2C devices | keyboard 0x55, polled every fourth UI cycle | AXP2101 0x34 (three probe attempts), XL9555 0x20 |
+| SD card select | 39, on the panel bus | 21, on its own bus |
+| Chip selects held high at power-on | SD 39, LoRa 9 | NFC 4, LoRa 36, SD 21 |
 | Speaker I2S BCLK / WS / DOUT | 7 / 5 / 6 | 9 / 10 / 11 |
-| Input | trackball right 2, up 3, left 1, down 15, click 0 | BOOT on 0 |
-| Peripheral gate | GPIO10, driven high before any peripheral | none; the AXP2101 rails are switched |
+| Input | trackball Hall lines right 2, up 3, left 1, down 15, counted as edges; click switch 0 | BOOT on 0 |
+| Peripheral gate | GPIO10, driven high before any peripheral, then a 120 ms panel reset window | none; the AXP2101 rails are switched |
 | Battery sense | GPIO4, divider, not driven by this port | AXP2101, not read by this port |
 | Panel quad-SPI SCLK / D0-D3 | none | 40 / 38, 39, 42, 45 |
-| Keyboard interrupt | 46, active low, used to gate the I2C read | none |
 
 The display path is `include/FurbleDisplay.h`: on an M5 board `screen()` returns
 `M5.Display` from src/FurbleUI.cpp, and on a LilyGO board it builds an
 `lgfx::LGFX_Device` from the facts row. `src/FurbleDisplay.cpp` is the only file
-that names a panel class for these boards, and `Furble::LilyGo::powerOn()` is the
-only file that programs the AXP2101 rails: ALDO2 display, ALDO1 SD, BLDO2
-speaker, BLDO1 GNSS, then XL9555 pin 7 high for the panel supply.
+that names a panel class for these boards. `Furble::LilyGo::powerOn()` programs
+the Ultra's AXP2101 rails, ALDO2 display, ALDO1 SD, BLDO2 speaker and BLDO1
+GNSS, then sets XL9555 pin 7 high for the panel supply; the T-Beam Supreme's
+AXP2101 is the separate backend in `src/FurblePlatform.cpp`. The T-Deck's
+schematic routes a C3_INT net to GPIO46, but the shipped keyboard firmware never
+drives it, so furble polls the keyboard and treats GPIO46 as unused.
 
 The backlight is a limitation, not a driver: the T-Deck's AW9364 takes a pulse
 train on GPIO42, so `LightDigital` drives the pin on or off and the brightness
@@ -184,12 +196,16 @@ image: it has no M5GFX probe, so no probe can drive GPIO 9 to 14
 
 ## microSD bus and writer task
 
-The slot shares the display SPI bus and is driven by the SDSPI host at 10 MHz
-(`src/FurbleSD.cpp:46,959-969`). It is mounted at
+The row's `sd` wiring says where the card is (`Board::SdWiring`). On the M5
+boards and the T-Deck the slot shares the display SPI bus and the mount borrows
+the panel's host; on the T-Watch Ultra and the T-Beam Supreme the card has a bus
+of its own, which the writer brings up with `spi_bus_initialize()` on the row's
+host and pins. Either way the SDSPI host runs at 10 MHz
+(`src/FurbleSD.cpp:88`, `src/FurbleSD.cpp:1020-1080`). It is mounted at
 `FURBLE_SD_MOUNT_POINT` with settings under `/furble`
-(`src/FurbleSD.cpp:76-79`). The writer task is 6144 bytes, priority 1, with an
+(`src/FurbleSD.cpp:77-83`). The writer task is 6144 bytes, priority 1, with an
 8 entry queue, a 100 ms enqueue timeout, a 3000 ms power-off drain and a
-three-failure limit (`src/FurbleSD.cpp:47-56`).
+three-failure limit (`src/FurbleSD.cpp:93-107`).
 
 ## Display
 
@@ -267,14 +283,15 @@ behind it is documented on its own page.
 
 | Item | Value | Citation |
 | :--- | :--- | :--- | :--- |
-| Boards with a slot | Core, Core2 and Tough. The StickC family has none, and the stack is compiled out there | `include/FurbleBoardCaps.h`, `src/FurbleBoard.cpp` |
-| Bus | SDSPI on the display SPI bus, 10 MHz | `src/FurbleSD.cpp:959-969` |
-| Mount point | `/sd` by default | `src/FurbleSD.cpp:39-43` |
-| Settings file | `/sd/furble/settings.txt` | `src/FurbleSD.cpp:44-45` |
-| Writer task | 6144-byte stack, priority 1, queue depth 8 | `src/FurbleSD.cpp:47-51` |
-| Enqueue timeout | 100 ms | `src/FurbleSD.cpp:54` |
-| Power-off drain | 3000 ms | `src/FurbleSD.cpp:55` |
-| Failure limit | 3 | `src/FurbleSD.cpp:56` |
+| Boards with a slot | Core, Core2 and Tough, and the three LilyGO boards. The StickC family has none, and the stack is compiled out there | `include/FurbleBoardCaps.h`, `src/FurbleBoard.cpp` |
+| Bus | SDSPI at 10 MHz, on the display SPI bus (M5 boards, T-Deck) or on the row's own host and pins (T-Watch Ultra 35/33/34 CS 21, T-Beam Supreme 36/37/35 CS 47, both SPI2_HOST) | `src/FurbleSD.cpp:1020-1080` |
+| Card select | `Board::sdChipSelect()`: the row's pin, else M5Unified's SD table; the support gate and the mount both use it | `src/FurbleBoard.cpp`, `src/FurbleSD.cpp` |
+| Mount point | `/sd` by default | `src/FurbleSD.cpp:77-79` |
+| Settings file | `/sd/furble/settings.txt` | `src/FurbleSD.cpp:83` |
+| Writer task | 6144-byte stack, priority 1, queue depth 8 | `src/FurbleSD.cpp:93-99` |
+| Enqueue timeout | 100 ms | `src/FurbleSD.cpp:102` |
+| Power-off drain | 3000 ms | `src/FurbleSD.cpp:103` |
+| Failure limit | 3 | `src/FurbleSD.cpp:107` |
 
 | Card detect | none of the three boards wires one. M5Unified's SD pin table carries `255` in the detect columns for the Core, Core2 and Tough | vendor pinmap, `SD` row: CS, SCK, MISO, MOSI only |
 | Waveshare slot | the board has a TF slot but no card-select pin that the SDSPI stack could use, so the profile reports no slot while the image is built with `FURBLE_HAS_SD` | [board-verification.md](board-verification.md), Waveshare row |
@@ -309,7 +326,7 @@ The protocol timings are in [the IR remote page](../protocols/ir-remote.md).
 
 Which outputs a board has is the `feedbackSound`, `feedbackLight` and
 `feedbackVibration` fields of the board profile
-(`include/FurbleBoard.h:79-81`, `src/FurbleBoard.cpp:139-177`). A request for an
+(`include/FurbleBoard.h:102-104`, `src/FurbleBoard.cpp:139-180`). A request for an
 output the board lacks is skipped rather than logged as a failure
 (`src/FurbleFeedback.cpp:85-87`).
 

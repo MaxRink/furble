@@ -56,6 +56,18 @@ Normal CI builds both Core debug profiles: the USB-only
 `m5stack-core-usb-debug` and the dual-OTA `m5stack-core-debug`. Both fail
 strictly, so a Core debug image that outgrows its OTA slot fails CI.
 
+The three LilyGO environments are single-board images outside the release,
+Pages and web-installer matrices, and none has run on a device.
+`lilygo-tdeck` (octal PSRAM) and `lilygo-twatch-ultra` (quad PSRAM) are in the
+`main.yml` firmware matrix with their `-debug` profiles, so CI builds all four
+and checks them against `tools/size_budget.json` and `tools/stack_budget.json`.
+`lilygo-tbeam-supreme` and its `-debug` profile are built only by
+`reproducible.yml`, against the same two budgets. Each LilyGO `-debug` env
+merges `sdkconfig.debug`, the stack protector, the PSRAM memtest and the flash
+coredump. A LilyGO sdkconfig's PSRAM mode is a board fact: `lilygo-family` and
+`board-profile-lilygo-*` read it and fail a facts or row pin on the memory SPI
+lines that mode takes.
+
 Firmware prereleases use a `v*` tag followed by a published GitHub prerelease.
 The tag starts the Pages installer build; publishing the release starts the
 firmware artifact workflow. The artifact publishing job alone requires scoped
