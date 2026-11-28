@@ -171,7 +171,7 @@ void dropSessionImages(void) {
 
 namespace Furble {
 
-#if !FURBLE_LILYGO_BOARD && !FURBLE_PANEL_128X64
+#if !FURBLE_HAS_OWN_PANEL
 namespace Display {
 /*
  * The M5 arm of the display seam.
@@ -555,7 +555,7 @@ UI::UI(const interval_t &interval)
   imageHandlers->buf_free_cb = imageBufferFree;
 #endif
 
-#if FURBLE_LILYGO_BOARD
+#if FURBLE_HAS_OWN_PANEL
   // The panel is a board device on a LilyGO image, not M5Unified's, so the UI
   // is the last place that can guarantee it is up: the firmware brings it up in
   // Platform::init() and the simulator's platform does not, and a UI sized from
@@ -609,8 +609,7 @@ UI::UI(const interval_t &interval)
   // configure display
   m_Display = lv_display_create(m_Width, m_Height);
   lv_display_set_default(m_Display);
-  // The flush callback is static because LVGL calls it through a function
-  // pointer. Carry the instance so it can read the panel state.
+  // LVGL calls the static flush callback; carry the instance for the panel state.
   lv_display_set_user_data(m_Display, this);
   lv_display_set_flush_cb(m_Display, displayFlush);
 
@@ -647,6 +646,7 @@ UI::UI(const interval_t &interval)
   }
   lv_display_set_buffers(m_Display, m_Buffer1, m_Buffer2, drawBufferSize,
                          LV_DISPLAY_RENDER_MODE_PARTIAL);
+  Display::attach(m_Display);
 
   // Motion counts as user activity, the same way the spirit level page keeps the
   // panel awake while it is open. processInactivity() already wakes a sleeping
@@ -2892,7 +2892,7 @@ lv_obj_t *UI::addMenuItem(const menu_t &menu,
   [[maybe_unused]] const bool connectedPage = menu.page == m_Menu.at(m_ConnectedStr).page;
   // Whether this row is on the home page. Declared once rather than per panel
   // branch: every branch below and the grid cell computation after them use it,
-  // and a panel class with no branch of its own (the T-Watch Ultra's 502x410)
+  // and a panel class with no branch of its own (the T-Watch Ultra's 410x502)
   // used to reach the grid code with no declaration at all.
   [[maybe_unused]] const bool mainPage = menu.page == m_MainMenu.page;
 #if FURBLE_PANEL_320X240

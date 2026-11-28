@@ -34,6 +34,7 @@
 #include "boundary_host.h"
 #include "driver/gpio.h"
 #include "driver/sdspi_host.h"
+#include "driver/spi_master.h"
 #include "esp_vfs_fat.h"
 #include "nvs.h"
 
@@ -499,6 +500,13 @@ void runExportFull(void) {
 }  // namespace
 
 extern "C" {
+
+// The M5 rows share the panel's bus, so the production mount never brings a
+// bus up here. A call is the own-bus branch running on a shared-bus row.
+esp_err_t spi_bus_initialize(spi_host_device_t, const spi_bus_config_t *, int) {
+  check(false, "a shared-bus row brought an SPI bus up of its own");
+  return ESP_FAIL;
+}
 
 esp_err_t esp_vfs_fat_sdspi_mount(const char *base_path,
                                   const sdmmc_host_t *host_config,

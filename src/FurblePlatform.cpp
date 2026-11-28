@@ -14,7 +14,7 @@
 #include "FurbleBoardCaps.h"
 #include "FurbleBootTimeline.h"
 #include "FurbleControl.h"
-#if FURBLE_LILYGO_BOARD || FURBLE_PANEL_128X64
+#if FURBLE_HAS_OWN_PANEL
 #include "FurbleDisplay.h"
 #endif
 #include "FurbleFeedback.h"
@@ -114,10 +114,10 @@ bool g_AxpKeyHeld = false;
 
 // BOOT is the board's only GPIO key: GPIO0, button to ground, external pull-up
 // (LilyGO T-Beam Supreme pin map, "BOOT Button 0", and the vendor utilities.h
-// BUTTON_PIN 0 with GPIO_SEL_0). M5Unified drives no button of its own on a
-// board it cannot identify, so Platform::update() samples the pin and hands the
-// level to M5.BtnA, the same way the StickS3 path hands the PMIC key to
-// M5.BtnPWR.
+// BUTTON_PIN 0 with GPIO_SEL_0). M5Unified's StampS3 arm reads GPIO0 into BtnA
+// in M5.update() too (M5Unified.cpp _update()), and Platform::update() then
+// writes the same pin's level, so the two writers always agree; the pin is
+// configured here so the level is defined before either runs.
 constexpr gpio_num_t BOOT_BUTTON_GPIO = GPIO_NUM_0;
 bool g_BootButtonReady = false;
 
@@ -1285,7 +1285,7 @@ bool Platform::powerOffUntil(uint32_t seconds) {
       }
     }
 
-#if FURBLE_LILYGO_BOARD || FURBLE_PANEL_128X64
+#if FURBLE_HAS_OWN_PANEL
     // The panel is not M5Unified's, so it is reached through the seam.
     Display::screen().sleep();
 #else
