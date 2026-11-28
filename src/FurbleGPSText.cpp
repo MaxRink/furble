@@ -20,9 +20,9 @@
 #include <algorithm>
 #include <array>
 #include <memory>
-#include <new>
 #include <string>
 
+#include <esp_heap_caps.h>
 #include <esp_log.h>
 
 #include "FurbleGPS.h"
@@ -45,6 +45,11 @@ uint8_t verdictByte(GpsText::Verdict verdict) {
   return static_cast<uint8_t>(verdict);
 }
 
+/** Has the tick passed target? Wrap safe, as the cycle's own tickReached(). */
+bool reached(uint32_t now, uint32_t target) {
+  return static_cast<int32_t>(now - target) >= 0;
+}
+
 }  // namespace
 
 GpsText::Dialect GPS::textIdentity(void) const {
@@ -54,16 +59,21 @@ GpsText::Dialect GPS::textIdentity(void) const {
 bool GPS::ensureTextState(void) {
   const std::lock_guard<std::mutex> lock(m_TextMutex);
   if (m_TextState == nullptr) {
-    // Before any gate measures free bytes: enable() calls this first, and the
-    // UART task cannot reach a text path until enable() has published it. The
-    // allocation goes straight into an owner, so the only raw pointer is the
-    // singleton member that freeTextState() hands back to one.
-    std::unique_ptr<text_state_t> state(new (std::nothrow) text_state_t());
-    if (!state) {
-      ESP_LOGE(LOG_TAG, "GPS text backend state allocation failed, the text backends stay off");
+    // enable() calls this before the UART task can reach a text path. Every
+    // board aborts on a failed allocation (CONFIG_HEAP_ABORT_WHEN_ALLOCATION_
+    // FAILS), so the gate is the only refusal there is: the state's size plus
+    // headroom in one internal block, or the backends stay off. The allocation
+    // goes straight into an owner, so the only raw pointer is the singleton
+    // member that freeTextState() hands back to one.
+    const size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (largest < (sizeof(text_state_t) + TEXT_STATE_HEADROOM)) {
+      ESP_LOGE(LOG_TAG,
+               "GPS text backend needs %u internal bytes, %u free; the text backends stay off",
+               static_cast<unsigned>(sizeof(text_state_t) + TEXT_STATE_HEADROOM),
+               static_cast<unsigned>(largest));
       return false;
     }
-    m_TextState = state.release();
+    m_TextState = std::make_unique<text_state_t>().release();
   }
   return true;
 }
@@ -91,6 +101,10 @@ void GPS::resetText(void) {
   text().save_queue.clear();
   text().save_next = 0;
   text().save_refused = false;
+  text().save_hold = false;
+  // a new identification may be a new receiver: what it runs and holds is unknown
+  text().held = 0;
+  text().saved = 0;
   const std::lock_guard<std::mutex> lock(m_TextMutex);
   text().status = {};
 }
@@ -218,6 +232,16 @@ void GPS::serviceText(const uint8_t *data, size_t length) {
   }
 
   const GpsText::Verdict verdict = text().session.accept(line);
+  if ((verdict == GpsText::Verdict::ACKED) && text().session.command().query) {
+    uint32_t current = 0;
+    if (Unicore::parseSystem(line, current)) {
+      // The receiver's own CFGSYS mask is in, so the write can keep its L5
+      // bits. It is queued now, behind the read, and goes out next.
+      enqueueTextConfig(Unicore::system(text().sys_gnss, current));
+    } else {
+      textConfigFinished(text().session.command(), GpsText::Verdict::BAD_REPLY);
+    }
+  }
   if (verdict != GpsText::Verdict::NONE) {
     const std::lock_guard<std::mutex> lock(m_TextMutex);
     text().status.last_op = opByte(text().session.command().op);
@@ -260,6 +284,10 @@ GpsText::Request GPS::textRequest(bool sentences) const {
   request.psm = Settings::load<Settings::GPS_PSM>();
   request.duty_s = m_DutySeconds;
   request.platform = Settings::load<Settings::GPS_PLATFORM>();
+  if (getBackend() == backend_t::QUECTEL) {
+    // the PQTMVERNO answer names the module, and with it the document
+    request.q29 = Quectel::q29Model(getTextStatus().model);
+  }
   if (sentences && Settings::load<Settings::GPS_NMEA>()) {
     // The setting is "cut the receiver down", so off means leave the sentence
     // set alone, exactly as the CASIC path sends no $PCAS03 then. A receiver
@@ -323,18 +351,45 @@ void GPS::enqueueTextConfig(const GpsText::Command &command) {
   m_ConfigQueue.push_back(std::move(entry));
 }
 
-void GPS::configureQuectel(void) {
-  if (m_TextState == nullptr) {
-    return;
-  }
+bool GPS::textBeginPlan(uint32_t fingerprint) {
   m_ConfigQueue.clear();
   m_ConfigInFlight.reset();
   text().session.clear();
+  if (text().held == fingerprint) {
+    // A rail wake boots the receiver from the flash this plan was saved to, so
+    // it already runs it. Resending would only cost a PAIR066 or CFGSYS reboot
+    // (Q76 2.3.15 page 43, UC 3.3 page 44) on every duty wake. The status list
+    // keeps the records of the run that applied it.
+    ESP_LOGD(LOG_TAG, "GPS receiver already runs this configuration, nothing sent");
+    return false;
+  }
   {
     const std::lock_guard<std::mutex> lock(m_ConfigMutex);
     m_ConfigStatusCount = 0;
   }
+  // What the receiver will run once every command is answered.
+  // textConfigFinished() drops it if one is not.
+  text().held = fingerprint;
+  return true;
+}
 
+void GPS::textConfigFinished(const GpsText::Command &command, GpsText::Verdict verdict) {
+  // A CFGSYS read that was not answered with a mask leaves the constellation
+  // write unsent, so the receiver does not run the plan either.
+  const bool gnssLost = command.query && (verdict != GpsText::Verdict::ACKED);
+  if (!GpsText::settled(verdict) || gnssLost) {
+    text().held = 0;
+  }
+  if (gnssLost) {
+    const std::lock_guard<std::mutex> lock(m_TextMutex);
+    text().status.gnss_refused = true;
+  }
+}
+
+void GPS::configureQuectel(void) {
+  if (m_TextState == nullptr) {
+    return;
+  }
   const GpsText::Request request = textRequest(true);
   const Quectel::Plan plan = Quectel::plan(request);
   if (plan.gnss_refused) {
@@ -351,24 +406,22 @@ void GPS::configureQuectel(void) {
   if (plan.rate_refused) {
     ESP_LOGW(LOG_TAG, "GPS rate is outside PAIR050's 100 to 1000 ms, left alone");
   }
+  // GPS_PSM names the u-blox power save modes. furble drives no Quectel mode
+  // for it (GLP and periodic mode, Q76 2.3.47 and 2.3.49, are not used), so a
+  // non-zero value is refused. PAIR650 standby follows the power policy and the
+  // duty interval instead, and textStandby() reports its own refusal.
+  const bool psm_refused = request.psm != GpsText::PSM_OFF;
+  if (psm_refused) {
+    ESP_LOGW(LOG_TAG, "GPS power save mode has no Quectel command furble drives, left alone");
+  }
 
-  bool psm_refused = false;
-  if (request.psm != GpsText::PSM_OFF) {
-    GpsText::Command standby;
-    psm_refused = !Quectel::standby(request.duty_s, standby);
-    if (psm_refused) {
-      ESP_LOGW(LOG_TAG,
-               "GPS standby needs %u s or more on Quectel, %u s is not supported; the receiver "
-               "stays awake",
-               static_cast<unsigned>(Quectel::BACKUP_MIN_S), static_cast<unsigned>(request.duty_s));
+  if (textBeginPlan(plan.fingerprint)) {
+    for (const auto &command : plan.commands) {
+      enqueueTextConfig(command);
     }
   }
-
-  for (const auto &command : plan.commands) {
-    enqueueTextConfig(command);
-  }
-  // Only Portable and Pedestrian have a PAIR080 mode, so those are the settings
-  // that reach the receiver.
+  // Only Portable and Pedestrian, and Stationary on a Q29 part, have a PAIR080
+  // mode, so those are the settings that reach the receiver.
   const uint8_t platform = plan.platform_refused ? 0 : request.platform;
   publishTextPlan(request, plan.rate_ms, plan.gnss, plan.gnss_refused, plan.sbas, plan.sbas_refused,
                   platform, plan.platform_refused, plan.rate_refused, psm_refused);
@@ -384,14 +437,6 @@ void GPS::configureUnicore(void) {
   if (m_TextState == nullptr) {
     return;
   }
-  m_ConfigQueue.clear();
-  m_ConfigInFlight.reset();
-  text().session.clear();
-  {
-    const std::lock_guard<std::mutex> lock(m_ConfigMutex);
-    m_ConfigStatusCount = 0;
-  }
-
   const GpsText::Request request = textRequest(true);
   const Unicore::Plan plan = Unicore::plan(request);
   if (plan.gnss_refused) {
@@ -406,11 +451,14 @@ void GPS::configureUnicore(void) {
     ESP_LOGW(LOG_TAG, "GPS standby has no documented Unicore command, the receiver stays awake");
   }
   if (plan.rate_refused) {
-    ESP_LOGW(LOG_TAG, "GPS rate is outside CFGNAV's 50 to 1000 ms, left alone");
+    ESP_LOGW(LOG_TAG, "GPS rate is outside CFGNAV's 100 to 1000 ms, left alone");
   }
 
-  for (const auto &command : plan.commands) {
-    enqueueTextConfig(command);
+  text().sys_gnss = plan.gnss;
+  if (textBeginPlan(plan.fingerprint)) {
+    for (const auto &command : plan.commands) {
+      enqueueTextConfig(command);
+    }
   }
   publishTextPlan(request, plan.rate_ms, plan.gnss, plan.gnss_refused, false, false, plan.platform,
                   plan.platform_refused, plan.rate_refused, plan.psm_refused);
@@ -462,11 +510,13 @@ void GPS::textSaveQueueBuild(void) {
   text().save_queue.clear();
   text().save_next = 0;
   text().save_refused = false;
+  text().save_hold = false;
   if (getBackend() == backend_t::QUECTEL) {
     // A fix rate above 1 Hz needs the GNSS engine off before it saves, and the
     // lock is what keeps the port answering a command after PAIR003 (Q76
-    // 2.3.30 page 56, 2.3.45 note 2 page 69). Sent in that order whatever the
-    // rate, because the cost is three short frames and the rail is going away.
+    // 2.3.3 note 1 page 34, 2.3.30 note 2 page 57, 2.3.45 note 2 page 69). Sent
+    // in that order whatever the rate, because the cost is three short frames
+    // and the rail is going away.
     text().save_queue.push_back(Quectel::lockSleep());
     text().save_queue.push_back(Quectel::powerOff());
     // PAIR003 powers the GNSS engine off (Q76 2.3.3 page 34). If the rail cut
@@ -475,12 +525,10 @@ void GPS::textSaveQueueBuild(void) {
     text().stopped = true;
     text().save_queue.push_back(Quectel::saveSettings());
     text().save_queue.push_back(Quectel::saveParameters());
-    if (!Platform::hasGpsBackupSupply()) {
-      // "If the backup domain cannot be powered ... this command needs to be
-      // sent every time the parameters are modified" (Q76 2.3.44 note 1 page
-      // 68).
-      text().save_queue.push_back(Quectel::saveNavigation());
-    }
+    // textSave() only gets here without a backup supply: "If RTC cannot be
+    // powered after module power supply is cut off, this command must be sent
+    // every time the parameters are modified" (Q76 2.3.44 note 1 page 68).
+    text().save_queue.push_back(Quectel::saveNavigation());
     return;
   }
   text().save_queue.push_back(Unicore::save());
@@ -496,6 +544,17 @@ bool GPS::textSave(uint32_t now) {
   if (((backend != backend_t::QUECTEL) && (backend != backend_t::UNICORE))
       || Platform::hasGpsBackupSupply() || !Platform::canCutGpsRail()
       || (m_CycleState == cycle_state_t::RAIL_OFF)) {
+    return false;
+  }
+  // Both documents tie the save to a change: "this command must be sent every
+  // time the parameters are modified" (Q76 2.3.44 and 2.3.45 note 1, pages 68
+  // and 69), and CFGSAVE is what makes a configuration survive a reset (UC 3.3
+  // Table 3-24 page 47). So only a configuration the receiver runs in full and
+  // its flash does not have yet is saved; a duty wake that changed nothing
+  // writes no flash. A plan still going out is not one the receiver runs.
+  const bool configIdle =
+      !m_ConfigPending && !m_ConfigInFlight.has_value() && m_ConfigQueue.empty();
+  if (!configIdle || (text().held == 0) || (text().held == text().saved)) {
     return false;
   }
   {
@@ -516,29 +575,55 @@ bool GPS::textSave(uint32_t now) {
   return true;
 }
 
+bool GPS::sendSaveFrame(uint32_t now) {
+  const GpsText::Command &command = text().save_session.command();
+  const bool sent = sendText(command);
+  if (command.settle_ms != 0) {
+    // "Do NOT power off the product within one second after entering the
+    // $CFGSAVE command" (UC 3.3 Table 3-24 page 47): counted from every send,
+    // answered or not, because an unanswered save may still be writing. The
+    // budget stretches to cover it, so the deadline cannot cut the rail first.
+    text().save_hold_until = now + command.settle_ms;
+    text().save_hold = true;
+    if (reached(text().save_hold_until, m_RailOffDeadline)) {
+      m_RailOffDeadline = text().save_hold_until;
+    }
+  }
+  return sent;
+}
+
+bool GPS::textSaveHeld(uint32_t now) const {
+  return (m_TextState != nullptr) && m_TextState->save_hold
+         && !reached(now, m_TextState->save_hold_until);
+}
+
 bool GPS::textSaveService(uint32_t now) {
   if ((m_TextState == nullptr) || text().save_queue.empty()) {
     return true;
   }
+  if (text().save_refused) {
+    // finished, and waiting out a save frame's hold before the cut
+    return !textSaveHeld(now);
+  }
 
   if (!text().save_session.active()) {
     if (text().save_next >= text().save_queue.size()) {
-      return true;
+      return !textSaveHeld(now);
     }
     text().save_session.begin(text().save_queue[text().save_next], now);
     text().save_next++;
-    if (!sendText(text().save_session.command())) {
+    if (!sendSaveFrame(now)) {
       text().save_refused = true;
-      return true;
+      return !textSaveHeld(now);
     }
     return false;
   }
 
   switch (text().save_session.service(now)) {
     case GpsText::Session::Step::SEND:
-      if (!sendText(text().save_session.command())) {
+      if (!sendSaveFrame(now)) {
         text().save_refused = true;
-        return true;
+        return !textSaveHeld(now);
       }
       return false;
     case GpsText::Session::Step::WAIT:
@@ -547,15 +632,25 @@ bool GPS::textSaveService(uint32_t now) {
       text().save_session.clear();
       // the next command starts on the next pass, which gives the receiver a
       // moment between a save and the frame that follows it
-      return text().save_next >= text().save_queue.size();
+      return (text().save_next >= text().save_queue.size()) && !textSaveHeld(now);
     case GpsText::Session::Step::FAILED:
     case GpsText::Session::Step::TIMEOUT:
       text().save_refused = true;
-      return true;
+      return !textSaveHeld(now);
     case GpsText::Session::Step::IDLE:
-      return true;
+      return !textSaveHeld(now);
   }
   return true;
+}
+
+void GPS::textSaveFinished(void) {
+  if (!text().save_refused) {
+    // the flash now holds what the receiver runs, so the next duty wake can
+    // skip both the plan and the save
+    text().saved = text().held;
+  }
+  const std::lock_guard<std::mutex> lock(m_TextMutex);
+  text().status.save = text().save_refused ? 2 : 1;
 }
 
 void GPS::textSaveBlocking(void) {
@@ -590,19 +685,19 @@ void GPS::textSaveBlocking(void) {
       pending.clear();
     }
 
-    switch (text().save_session.service(Platform::getInstance().tick())) {
+    const uint32_t now = Platform::getInstance().tick();
+    switch (text().save_session.service(now)) {
       case GpsText::Session::Step::SEND:
-        (void)sendText(text().save_session.command());
+        (void)sendSaveFrame(now);
         break;
       case GpsText::Session::Step::ACKED:
         text().save_session.clear();
         if (text().save_next >= text().save_queue.size()) {
           done = true;
         } else {
-          text().save_session.begin(text().save_queue[text().save_next],
-                                    Platform::getInstance().tick());
+          text().save_session.begin(text().save_queue[text().save_next], now);
           text().save_next++;
-          (void)sendText(text().save_session.command());
+          (void)sendSaveFrame(now);
         }
         break;
       case GpsText::Session::Step::FAILED:
@@ -622,15 +717,22 @@ void GPS::textSaveBlocking(void) {
   if (!done) {
     text().save_refused = true;
   }
+  // The caller cuts the rail next, so a save frame's hold is waited out here
+  // (UC 3.3 Table 3-24 page 47). disable() blocks for it with the GPS task
+  // parked, as it does for the save itself.
+  while (textSaveHeld(Platform::getInstance().tick())) {
+    vTaskDelay(pdMS_TO_TICKS(20));
+  }
   // the verdict before the session is cleared, so a refusal the receiver stated
   // is reported as that refusal rather than as an unanswered frame
   const GpsText::Verdict result = text().save_session.verdict();
   text().save_session.clear();
   text().save_queue.clear();
+  text().save_hold = false;
   m_RailOffPending = false;
+  textSaveFinished();
   {
     const std::lock_guard<std::mutex> lock(m_TextMutex);
-    text().status.save = text().save_refused ? 2 : 1;
     text().status.last_op = opByte(GpsText::Op::SAVE);
     text().status.last_verdict =
         verdictByte(text().save_refused

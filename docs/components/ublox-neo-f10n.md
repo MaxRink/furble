@@ -37,10 +37,10 @@ three.
 | :--- | :--- | :--- | :--- | :--- |
 | 1 | The firmware implements four L5 signal keys beside the L1 ones: GPS L5 0x10310004, Galileo E5a 0x10310009, BeiDou B2a 0x10310028 and QZSS L5 0x10310017 | F10-IFD 4.9.20 pages 158 and 159, Table 46 | `lib/furble/protocol/GpsUbx.h:93`, `:98`, `:102`, `:106` | VERIFIED |
 | 2 | Both bands of one constellation are enabled and disabled together, and an unsupported combination is refused with UBX-ACK-NAK plus the "inv sig cfg" warning. Single-band operation is not supported | IM-F10N 2.1.3 page 10; DS-F10N 1.3 page 5 | the L5 rows of the plan in `lib/furble/protocol/GpsUbx.cpp` | VERIFIED |
-| 3 | The module receives GPS and QZSS L1C/A and L5, Galileo E1-B/C and E5a, BeiDou B1C and B2a, NavIC SPS-L5 and SBAS L1. BeiDou B1I is not among its signals, though the firmware does have the key (F10-IFD 4.9.20 page 158 lists 0x1031000d) | DS-F10N 1.3 page 5, Table 4 page 6, and Table 6 page 6 for the augmentation systems | the B1I row of the dual-band plan at `lib/furble/protocol/GpsUbx.cpp`, which writes the key off in the combined RAM and BBR signal batch | VERIFIED |
-| 4 | The firmware has no GLONASS signal key and no CFG-PM key at all, so a GLONASS or power-save write is refused. Software standby is a different mechanism and is supported | F10-IFD 4.9.20 pages 158 and 159, Table 46, and 4.9 for the absent CFG-PM group; IM-F10N appendix migration table page 64 states that power save is not supported and that hardware backup and software standby are | `gnssValid(mask, caps)` at `lib/furble/protocol/GpsUbx.h:592`, the `psm_unsupported` path at `:524`; the GPS power page still offers standby | VERIFIED |
-| 5 | A firmware that does not know a key refuses a CFG-VALGET, VALSET or VALDEL that names it, which is how the capability probe measures the band without writing anything | F10-IFD 3.10.4 page 55 for VALGET and 3.10.3 page 52 for VALDEL | `Ubx::CapsProbe` at `lib/furble/protocol/GpsUbx.h:657` | VERIFIED |
-| 6 | The maximum navigation update rate is 10 Hz for every multi-GNSS set and 20 Hz for a single constellation | DS-F10N Table 2 and Table 3 page 5; IM-F10N appendix page 64 repeats both figures | `maxRateHz(mask, caps)` at `lib/furble/protocol/GpsUbx.h:605` | VERIFIED |
+| 3 | The module receives GPS and QZSS L1C/A and L5, Galileo E1-B/C and E5a, BeiDou B1C and B2a, NavIC SPS-L5 and SBAS L1. BeiDou B1I is not among its signals, though the firmware does have the key (F10-IFD 4.9.20 page 158 lists 0x1031000d) | DS-F10N 1.3 page 5, Table 4 page 6, and Table 6 page 6 for the augmentation systems | the B1I row of the plan at `lib/furble/protocol/GpsUbx.cpp`, which writes the key off in the combined RAM and BBR signal batch. It keys on the F10 family, not on the bands furble writes, so an F10 that lost its L5 rows (an unanswered probe or an L5 refusal) still runs BeiDou as B1C beside its preset B2a rather than B1I, which would split the constellation's bands | VERIFIED |
+| 4 | The firmware has no GLONASS signal key and no CFG-PM key at all, so a GLONASS or power-save write is refused. Software standby is a different mechanism and is supported | F10-IFD 4.9.20 pages 158 and 159, Table 46, and 4.9 for the absent CFG-PM group; IM-F10N appendix migration table page 64 states that power save is not supported and that hardware backup and software standby are | `gnssValid(mask, caps)` at `lib/furble/protocol/GpsUbx.h:612`, the `psm_unsupported` path at `:542`; the GPS power page still offers standby | VERIFIED |
+| 5 | A firmware that does not know a key refuses a CFG-VALGET, VALSET or VALDEL that names it, which is how the capability probe measures the band without writing anything | F10-IFD 3.10.4 page 55 for VALGET and 3.10.3 page 52 for VALDEL | `Ubx::CapsProbe` at `lib/furble/protocol/GpsUbx.h:678` | VERIFIED |
+| 6 | The maximum navigation update rate is 10 Hz for every multi-GNSS set and 20 Hz for GPS alone or BDS alone, the only two single sets Table 3 lists; Galileo or QZSS alone keep the 10 Hz figure | DS-F10N Table 2 pages 4 and 5, Table 3 page 5; IM-F10N appendix page 64 repeats both figures | `maxRateHz(mask, caps)` at `lib/furble/protocol/GpsUbx.h:625` | VERIFIED |
 | 7 | Tracking current at 3.0 V is 21 mA for the default set, 18 mA for one constellation, and acquisition is 26 mA. Software standby is 49 uA and hardware backup 31 uA | DS-F10N Table 15 page 12 and Table 16 page 13 | the virtual receiver's current model in `sim/ubx_m10.cpp` | VERIFIED |
 | 8 | A cold start is 28 s and a hot start 2 s in the multi-GNSS default set | DS-F10N Table 2 page 5 | the virtual receiver's TTFF for the dual-band variant in `sim/ubx_m10.cpp` | VERIFIED |
 | 9 | GPS L5 is pre-operational and set unhealthy, so it is not used in the navigation solution by default. Overriding the health status is a separate configuration the customer applies at their own risk | DS-F10N 1.1 page 4; IM-F10N 2.1.4 page 11 with Table 4 | not implemented; enabling the band is not the same as forcing unhealthy satellites into the fix | VERIFIED, and see below |
@@ -59,21 +59,22 @@ the GPS L5 health status and reuse the L1 C/A status instead (IM-F10N 2.1.4 page
   A camera remote's geotag is not the place to force unhealthy signals into a
   fix.
 
-What that means in practice: on a NEO-F10N the L5 keys can be on and L5 still
-contributes nothing to the first fix, because the satellites are flagged
-unhealthy. **UNVERIFIED:** whether L5 reaches the navigation solution without
+What that means in practice: on a NEO-F10N the GPS L5 key can be on and GPS L5
+still contributes nothing to the fix, because those satellites are flagged
+unhealthy. The data sheet says that of GPS L5 only (DS-F10N 1.1 page 4, footnote
+3); Galileo E5a, BeiDou B2a and QZSS L5 carry no such flag there. **UNVERIFIED:** whether L5 reaches the navigation solution without
 the override, and how much it improves the fix when it does. No document read
 here quantifies the benefit, and no such hardware has been tested.
 
 ## Where the code implements it
 
-- `lib/furble/protocol/GpsUbx.h:483`: `CAPS_F10`, the band, power-save and
+- `lib/furble/protocol/GpsUbx.h:499`: `CAPS_F10`, the band, power-save and
   GLONASS capability of this family.
-- `lib/furble/protocol/GpsUbx.h:486`: `capsFromVersion()`, which reads
+- `lib/furble/protocol/GpsUbx.h:502`: `capsFromVersion()`, which reads
   `PROTVER=40.00` or `MOD=NEO-F10N` out of a MON-VER answer.
 - `lib/furble/protocol/GpsUbx.cpp`: the L5 rows of the signal table and the
   dual-band branch of `plan()`.
-- `src/FurbleGPSUbx.cpp:137`: `GPS::serviceCaps`, the probe that turns a MON-VER
+- `src/FurbleGPSUbx.cpp:178`: `GPS::serviceCaps`, the probe that turns a MON-VER
   hint into a confirmed band.
 - `src/FurbleConsole.cpp`: `gps ubx` reports the family and the bands.
 - `sim/ubx_m10.cpp`: the virtual receiver, `seed gps_model f10`.

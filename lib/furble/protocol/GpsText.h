@@ -125,6 +125,12 @@ struct Request {
   bool sentences_set = false; /**< false leaves the receiver's sentence set alone */
   uint8_t platform = 0;       /**< GPS_PLATFORM 1 to 4, 0 leaves it alone */
   uint32_t baud = 0;          /**< 0 leaves the port rate alone */
+  /**
+   * The receiver is a part the Q29 document covers (LC29H, LC79H). Its
+   * PAIR066 and PAIR080 tables differ from the LC76G ones (Q29 2.4.15 note 3
+   * page 65, 2.4.23 page 72).
+   */
+  bool q29 = false;
 };
 
 /** XOR of every character between the '$' and the '*'. */
@@ -190,6 +196,14 @@ const char *verdictName(Verdict verdict);
 /** True when the verdict is a refusal the receiver stated. */
 bool refused(Verdict verdict);
 
+/**
+ * True when the receiver gave a definite answer: accepted, or refused for a
+ * reason that will not change on a resend. A timeout, a stall, a busy cap or a
+ * malformed reply leaves the receiver's state unknown, so a configuration that
+ * ended on one is not a state furble may save or skip.
+ */
+bool settled(Verdict verdict);
+
 /** One queued command. */
 struct Command {
   Dialect dialect = Dialect::NONE;
@@ -205,9 +219,26 @@ struct Command {
    * (UC 3.2 page 30), so the session relies on one command in flight.
    */
   uint16_t ack_id = 0;
-  /** Pause the receiver is owed after the acknowledgement, in ms. */
+  /**
+   * Pause the receiver is owed after the command, in ms. A configuration
+   * command waits it out after the acknowledgement; a save holds the rail on
+   * for this long after the last frame was sent, acknowledged or not.
+   */
   uint16_t settle_ms = 0;
+  /**
+   * A read: only a reply that names the command and carries its value answers
+   * it. A bare Unicore $OK does not, and a $FAIL still refuses it.
+   */
+  bool query = false;
 };
+
+/**
+ * A fingerprint of a command queue: FNV-1a over every body, in order, then over
+ * seed. Two plans that would put the same frames on the wire have the same
+ * value, so the driver can tell whether the receiver already holds a plan. Never
+ * zero, so zero can mean "unknown".
+ */
+uint32_t fingerprint(const std::vector<Command> &commands, uint32_t seed);
 
 /**
  * Decide whether a reply answers a command.
@@ -307,11 +338,19 @@ class Session {
    * How many "busy, try again" answers one command may collect.
    *
    * Result 5 means the MNL service is busy and the host may try again soon
-   * (Q76 2.3.1 page 33). It is a retry, not a refusal, so it re-arms the
-   * deadline without spending an attempt, up to this many times; then the
-   * command ends as FAILED with Verdict::BUSY.
+   * (Q76 2.3.1 page 33). It is a retry, not a refusal: the receiver answers
+   * each frame once and will not answer this one again, so the session resends
+   * the frame after BUSY_BACKOFF_MS without spending an attempt, up to this
+   * many times; then the command ends as FAILED with Verdict::BUSY.
    */
   static constexpr uint8_t BUSY_MAX = 3;
+
+  /**
+   * Pause before a frame the receiver answered busy goes out again. "Soon" is
+   * all the document says (Q76 2.3.1 page 33), so this is furble's own value,
+   * short against the one second acknowledgement bound.
+   */
+  static constexpr uint32_t BUSY_BACKOFF_MS = 200;
 
   enum class Step : uint8_t {
     IDLE,    /**< nothing in flight */
@@ -352,6 +391,7 @@ class Session {
   uint8_t m_Busy = 0;
   uint32_t m_Deadline = 0;
   Verdict m_Verdict = Verdict::NONE;
+  bool m_Resend = false; /**< the deadline is a busy back-off, not a lost reply */
 };
 
 }  // namespace GpsText

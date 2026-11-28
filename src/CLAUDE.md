@@ -245,10 +245,21 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   `PAIR650` and reports a refusal for a 5 s interval or for any Unicore part, and
   `textSave()`/`textSaveBlocking()` run the vendor's save sequence under
   `TEXT_SAVE_BUDGET_MS`. A setting a part has no command for must be reported
-  refused, never silently skipped. The backend's fixed state is one heap
+  refused, never silently skipped. The text state keeps two fingerprints,
+  `held` (the plan the receiver runs) and `saved` (its flash): `textSave()` runs
+  only when they differ, because both vendors tie a save to a change (Q76
+  2.3.44 and 2.3.45 note 1), a cut sets `held = saved`, and `textBeginPlan()`
+  skips a plan equal to `held`, so a duty wake neither writes flash nor resends
+  a rebooting `PAIR066` or `CFGSYS`. A command without a definite answer clears
+  `held`. A save frame with `settle_ms` (Unicore `$CFGSAVE`) holds the rail for
+  that long after every send through `sendSaveFrame()`, and the blocking path
+  waits it out before `disable()` cuts. UPD-SOS on UBX stays per cycle: it is
+  navigation state, not configuration (plans/388 follow-up). The backend's fixed state is one heap
   allocation (`GPS::text_state_t`): `enable()` creates it before the UART task
   is woken and `disable()` frees it, because about 230 bytes of sessions and
-  status in `.bss` put the classic ESP32 boards over their DRAM budget.
+  status in `.bss` put the classic ESP32 boards over their DRAM budget. The
+  allocation is behind an admission gate (`TEXT_STATE_HEADROOM`), because every
+  board aborts on a failed allocation.
   `FURBLE_GPS_TEXT=0` compiles the whole text backend out of a build with no
   flash for it, which is the Core debug profile: `sendIdentifyProbes()` sends
   only the MON-VER poll there, the stubs keep every entry point linkable and the

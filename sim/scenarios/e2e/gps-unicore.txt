@@ -27,10 +27,12 @@ assert_min text.acks 9
 assert text.dyn 1
 assert gps.text.platform 2
 
-# What the receiver kept: 500 ms, GGA and RMC only, GPS L1CA, BDS B1I and SBAS.
+# What the receiver kept: 500 ms, GGA and RMC only, and GPS, BDS and SBAS.
+# The driver read the dual-frequency mask first, so GPS L5 and BDS B2a stay on
+# beside L1CA and B1I (UC 3.3 Table 3-21 pages 44 to 46).
 assert text.rate_ms 500
 assert text.sentence 100010000
-assert text.sys h100011
+assert text.sys h100055
 
 # CFGSYS resets the receiver (UC 3.3 page 44), and it keeps fixing afterwards.
 assert_min text.resets 1

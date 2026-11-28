@@ -25,7 +25,7 @@ the PR author, so GitHub refuses a formal request-changes.
   13. Held by `testPlan()`, `testB1cConfigOrder()` and
   `sim/scenarios/e2e/gps-ubx-power-save-b1c.txt`.
 - Detection cannot misread an L1-only part: the plan is only built after the
-  probe (`src/FurbleGPS.cpp:1795-1806`), the probe answer overwrites the MON-VER
+  probe (`src/FurbleGPS.cpp:1799-1810`), the probe answer overwrites the MON-VER
   hint (`src/FurbleGPSUbx.cpp:163-167`), a later MON-VER cannot reopen it
   (`:547-549`), and all four keys must answer (`:499-508`). One NAK, held by
   `gps-ubx-l1-only-refuses-l5.txt:23`.
@@ -51,7 +51,7 @@ to gate is not on this page.
 Consequences on the very part this PR adds:
 
 - "Standby" is `RXM-PMREQ` software standby on a UBX receiver
-  (`src/FurbleGPS.cpp:807-829`), and IM-F10N appendix page 64 says the NEO-F10N
+  (`src/FurbleGPS.cpp:806-828`), and IM-F10N appendix page 64 says the NEO-F10N
   supports hardware backup and software standby. The gate removes a working mode.
 - Rail cycling and the duty interval are furble's own levers, and plan section 7
   says they keep working on this part because it has no PSM. The gate removes
@@ -66,7 +66,7 @@ setting that maps to CFG-PM.
 ## 2. `bands` claims a signal write that never happened (GpsUbx.cpp:609)
 
 `lib/furble/protocol/GpsUbx.h:512` documents `PlanSummary::bands` as "actually
-written, 0 when no signal write happened"; `lib/furble/protocol/GpsUbx.cpp:609`
+written, 0 when no signal write happened"; `lib/furble/protocol/GpsUbx.cpp:610`
 sets it from `caps.bands` with no check on `request.gnss_set`. With the settings
 leaving every constellation bit alone, the codec, built and run standalone:
 
@@ -75,7 +75,7 @@ gnss_set=0 dual:  bands=3 signals=0 unset=18 power=0 l5_written=1
 ```
 
 So `src/FurbleGPSUbx.cpp:232-236` logs "GPS signals: L1 and L5, both bands of
-each enabled constellation" with nothing queued, `src/FurbleGPSUbx.cpp:702` sets
+each enabled constellation" with nothing queued, `src/FurbleGPSUbx.cpp:704` sets
 `status.l5_written`, and `src/FurbleConsole.cpp:1715` prints `l5_signals:
 written`. Gate `out.bands` on `(request.gnss_set != 0) && !out.gnss_refused` and
 add the negative case to `testDualBand()`.
@@ -107,7 +107,7 @@ the RAM value standing, and the pre-PR plan wrote B1I = 1 to RAM and BBR wheneve
 BeiDou was on and GLONASS off (`GpsUbx.cpp:692`). A NEO-F10N that ran an earlier
 furble therefore enters the session with B1I = 1 in RAM while this plan writes
 B1C = 1 beside it (`:735-743`) -- the combination DS-MAX footnote 13 page 6
-forbids. If that batch is refused, `src/FurbleGPSUbx.cpp:461-481` sees an L5 key
+forbids. If that batch is refused, `src/FurbleGPSUbx.cpp:463-483` sees an L5 key
 in it, demotes to L1 and logs "refused the L5 signal keys" for a BeiDou problem.
 Writing `B1I = 0` costs one known key, is accepted by the model
 (`sim/ubx_m10.cpp:217-219` rejects only B1I *on*), and removes the ambiguity.
@@ -214,7 +214,7 @@ receiver and asserts `ui.disabled_rollers 0`. Restoring the old gate fails it.
 
 ### 2. `bands` claimed a write that did not happen
 
-`out.bands` starts at 0 (`lib/furble/protocol/GpsUbx.cpp:611`) and is set only
+`out.bands` starts at 0 (`lib/furble/protocol/GpsUbx.cpp:612`) and is set only
 where a key is queued: in `writeSignal` (`:725`) and in the B1I row (`:745`).
 `testDualBand()` (`tests/host/gps_ubx_test.cpp:661`) covers all three outcomes: an
 undecided constellation queues no key and leaves `bands` at 0, a decided one

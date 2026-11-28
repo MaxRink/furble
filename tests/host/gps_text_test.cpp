@@ -215,17 +215,36 @@ bool testMatch() {
   check(save.body == "PQTMSAVEPAR" && save.ack == "PQTMSAVEPAR", "the save waits for its own name");
   check(GpsText::match(lineOf("$PQTMSAVEPAR,OK*72", "save ok"), save) == GpsText::Verdict::ACKED,
         "PQTMSAVEPAR,OK is an acknowledgement (Q76 2.4.3 page 98)");
-  check(GpsText::match(lineOf("$PQTMSAVEPAR,ERROR,2*30", "save error"), save)
+  check(GpsText::match(lineOf("$PQTMSAVEPAR,ERROR,1*33", "save error"), save)
             == GpsText::Verdict::PARAM,
-        "PQTMSAVEPAR,ERROR is a refusal");
+        "PQTM error 1 is invalid parameters (Q29 Table 5 page 33)");
+  check(GpsText::match(lineOf("$PQTMSAVEPAR,ERROR,2*30", "save failed"), save)
+            == GpsText::Verdict::NACKED,
+        "PQTM error 2 is execution failed, a refusal and not a parameter error");
 
   const GpsText::Command info = Unicore::productInfo();
   check(GpsText::match(lineOf("$PDTINFO,UC6580,G1B1.,V1.0,R6,PN,SN*00", "pdt"), info)
             == GpsText::Verdict::BAD_REPLY,
         "a product reply with a wrong checksum is malformed");
-  const GpsText::Command sys = Unicore::system(GpsText::GNSS_GPS | GpsText::GNSS_GAL);
+  const GpsText::Command sys = Unicore::system(GpsText::GNSS_GPS | GpsText::GNSS_GAL, 0);
   check(GpsText::match(lineOf("$CFGSYS,h1001*00", "sys"), sys) == GpsText::Verdict::BAD_REPLY,
         "a CFGSYS reply with a wrong checksum is malformed");
+
+  // a read is answered by its value, never by a bare $OK (UC 3.3 Table 3-20)
+  const GpsText::Command read = Unicore::systemQuery();
+  check(read.query && (read.body == "CFGSYS"), "the read is a bare CFGSYS");
+  check(GpsText::match(lineOf("$OK*04", "ok"), read) == GpsText::Verdict::NONE,
+        "a bare $OK does not answer a read");
+  check(GpsText::match(lineOf("$CFGSYS,h55155*6E", "sys value"), read) == GpsText::Verdict::ACKED,
+        "the CFGSYS value answers the read");
+  check(GpsText::match(lineOf("$CFGSYS*1B", "sys empty"), read) == GpsText::Verdict::BAD_REPLY,
+        "a CFGSYS line with no value has not answered the read");
+  check(GpsText::match(lineOf("$FAIL,0*1E", "fail"), read) == GpsText::Verdict::PARAM,
+        "a $FAIL still refuses the read");
+  uint32_t mask = 0;
+  check(Unicore::parseSystem(lineOf("$CFGSYS,h55155*6E", "sys value"), mask) && (mask == 0x55155),
+        "the read's value is the hexadecimal sysMask (UC 1.3 page 4)");
+  check(!Unicore::parseSystem(lineOf("$CFGSYS*1B", "sys empty"), mask), "no value, no mask");
 
   GpsText::Command any = Unicore::save();
   check(GpsText::match(lineOf("$OK*04", "ok"), any) == GpsText::Verdict::ACKED,
@@ -238,6 +257,13 @@ bool testMatch() {
   check(refused(GpsText::Verdict::UNSUPPORTED) && !refused(GpsText::Verdict::ACKED)
             && !refused(GpsText::Verdict::PENDING),
         "a stated refusal is told apart from an acceptance");
+  check(GpsText::settled(GpsText::Verdict::ACKED) && GpsText::settled(GpsText::Verdict::PARAM)
+            && GpsText::settled(GpsText::Verdict::UNSUPPORTED)
+            && !GpsText::settled(GpsText::Verdict::TIMEOUT)
+            && !GpsText::settled(GpsText::Verdict::STALLED)
+            && !GpsText::settled(GpsText::Verdict::BUSY)
+            && !GpsText::settled(GpsText::Verdict::BAD_REPLY),
+        "only a definite answer leaves the receiver's state known");
   check(std::strcmp(GpsText::verdictName(GpsText::Verdict::UNSUPPORTED), "unsupported") == 0,
         "a verdict has a printable name");
 
@@ -300,19 +326,44 @@ bool testSession() {
   session.clear();
   check(!session.active(), "clear drops the command");
 
-  // result 5 is "busy, try again soon" (Q76 2.3.1 page 33), not a refusal
+  // Result 5 is "busy, try again soon" (Q76 2.3.1 page 33), not a refusal. A
+  // receiver answers each frame once, so the session has to send the frame
+  // again itself: one busy answer per send, as the part would.
   session.begin(fix, 0);
   check(feed("$PAIR001,050,5*3B") == GpsText::Verdict::BUSY, "result 5 is busy");
-  check(session.service(0) == GpsText::Session::Step::WAIT, "busy re-arms instead of failing");
+  check(session.service(10) == GpsText::Session::Step::WAIT, "busy waits out the back-off");
   check(session.attempts() == 1, "busy does not spend an attempt");
+  const uint32_t resend = 10 + GpsText::Session::BUSY_BACKOFF_MS;
+  check(GpsText::Session::BUSY_BACKOFF_MS < GpsText::Session::ACK_TIMEOUT_MS,
+        "the back-off is shorter than a lost reply's timeout");
+  check(session.service(resend) == GpsText::Session::Step::SEND,
+        "a busy answer is followed by a resend after the back-off");
+  check(session.attempts() == 1, "the resend still spends no attempt");
+  check(feed("$PAIR001,050,0*3E") == GpsText::Verdict::ACKED, "the resend is accepted");
+  check(session.service(resend + 10) == GpsText::Session::Step::ACKED,
+        "a receiver that was busy once ends acknowledged");
+
+  session.begin(fix, 0);
+  uint32_t now = 0;
   GpsText::Session::Step step = GpsText::Session::Step::WAIT;
-  for (uint8_t i = 0; i < GpsText::Session::BUSY_MAX; i++) {
+  uint8_t sends = 1;
+  while (session.active() && (now < 20000)) {
     (void)feed("$PAIR001,050,5*3B");
-    step = session.service(0);
+    step = session.service(now);
+    while (step == GpsText::Session::Step::WAIT) {
+      now += 10;
+      step = session.service(now);
+    }
+    if (step == GpsText::Session::Step::SEND) {
+      sends++;
+    }
   }
   check(step == GpsText::Session::Step::FAILED,
-        "after the busy cap the command fails with its reason");
-  check(session.verdict() == GpsText::Verdict::BUSY, "the verdict keeps the reason");
+        "a receiver busy on every send fails with its reason");
+  check(session.verdict() == GpsText::Verdict::BUSY,
+        "the verdict is busy, not an unanswered command");
+  check(sends == GpsText::Session::BUSY_MAX + 1, "one send, then one resend per busy answer");
+  check(session.attempts() == 1, "no busy answer spent an attempt");
   check(!session.active(), "the session is closed after the busy cap");
 
   // result 1 is bounded: a receiver that never finishes must not hold the queue
@@ -452,14 +503,72 @@ bool testQuectelPlan() {
   check(plan.commands[0].body == "PAIR080,1", "the fitness mode goes first");
   check(plan.commands[1].body == "PAIR066,1,0,0,0,0,0", "the search mode goes last");
 
-  // stationary and vehicle have no documented Quectel mode
+  // stationary has no LC76G mode, and vehicle has none on either document
   request = GpsText::Request();
   request.platform = 2;
   plan = Quectel::plan(request);
-  check(plan.platform_refused && plan.commands.empty(), "stationary is refused, not faked");
+  check(plan.platform_refused && plan.commands.empty(), "stationary is refused on an LC76G");
   request.platform = 4;
   plan = Quectel::plan(request);
   check(plan.platform_refused, "vehicle is refused, not faked");
+
+  // a Q29 part has a stationary mode, 4 (Q29 2.4.23 page 72)
+  check(Quectel::q29Model("LC29HAANR01A04S") && Quectel::q29Model("LC79HALNR01A01S")
+            && !Quectel::q29Model("LC76GABNR02A01S") && !Quectel::q29Model(""),
+        "the Q29 parts are named by their version string");
+  request = GpsText::Request();
+  request.q29 = true;
+  request.platform = 2;
+  plan = Quectel::plan(request);
+  check(!plan.platform_refused && (plan.nav_mode == 4) && (plan.commands.size() == 1)
+            && (plan.commands[0].body == "PAIR080,4"),
+        "stationary is PAIR080,4 on a Q29 part");
+  check(!plan.commands.empty() && (GpsText::frame(plan.commands[0].body) == "$PAIR080,4*2A\r\n"),
+        "and frames as such");
+  request.platform = 4;
+  plan = Quectel::plan(request);
+  check(plan.platform_refused, "vehicle stays refused on a Q29 part");
+
+  // A Q29 part's dual-band search modes are GPS, Galileo and BDS, with GLONASS
+  // and QZSS optional (Q29 2.4.15 note 3 page 65); its L1 modes need PAIR104.
+  const uint8_t dual = GpsText::GNSS_GPS | GpsText::GNSS_GAL | GpsText::GNSS_BDS;
+  check(Quectel::gnssSupported(dual, true), "GPS, Galileo and BDS is the Q29 dual-band set");
+  check(Quectel::gnssSupported(dual | GpsText::GNSS_GLO | GpsText::GNSS_QZSS, true),
+        "with GLONASS and QZSS too");
+  check(!Quectel::gnssSupported(dual, false),
+        "the same set is the two-of-three gap on an LC76G (Q76 2.3.15 note 2 page 44)");
+  check(!Quectel::gnssSupported(GpsText::GNSS_GPS, true)
+            && !Quectel::gnssSupported(GpsText::GNSS_GPS | GpsText::GNSS_GAL, true),
+        "an L1 set is refused on a Q29 part");
+  request = GpsText::Request();
+  request.q29 = true;
+  request.gnss = dual;
+  request.gnss_set = GpsText::GNSS_ALL & ~GpsText::GNSS_SBAS;
+  plan = Quectel::plan(request);
+  check(!plan.gnss_refused && (plan.commands.size() == 1)
+            && (GpsText::frame(plan.commands[0].body) == "$PAIR066,1,0,1,1,0,0*3B\r\n"),
+        "the Q29 dual-band example frame, byte for byte (Q29 2.4.15 page 64)");
+
+  // A fingerprint names the frames a plan puts on the wire, so the driver can
+  // tell a plan the receiver already runs from a changed one.
+  request = GpsText::Request();
+  request.rate_ms = 500;
+  request.gnss = GpsText::GNSS_GPS;
+  request.gnss_set = GpsText::GNSS_ALL;
+  const uint32_t first = Quectel::plan(request).fingerprint;
+  check(first != 0, "a fingerprint is never zero");
+  check(Quectel::plan(request).fingerprint == first, "the same settings give the same value");
+  request.rate_ms = 1000;
+  check(Quectel::plan(request).fingerprint != first, "a changed rate changes it");
+  check(GpsText::fingerprint({}, 0) != 0, "an empty plan has one too");
+  std::vector<GpsText::Command> split(2);
+  split[0].body = "AB";
+  split[1].body = "C";
+  std::vector<GpsText::Command> joined(2);
+  joined[0].body = "A";
+  joined[1].body = "BC";
+  check(GpsText::fingerprint(split, 0) != GpsText::fingerprint(joined, 0),
+        "the command boundaries count");
 
   // a rate outside PAIR050's documented range is refused
   request = GpsText::Request();
@@ -486,15 +595,11 @@ bool testQuectelPlan() {
   check(Quectel::restart(0).body == "PAIR004", "hot start is PAIR004");
   check(Quectel::restart(1).body == "PAIR005", "warm start is PAIR005");
   check(Quectel::restart(2).body == "PAIR006", "cold start is PAIR006");
-  check(Quectel::baud(115200).body == "PAIR864,0,0,115200", "115200 is documented");
-  check(Quectel::baud(4800).body.empty(), "4800 is only in the LC29H list, so it is not written");
   check(Quectel::lockSleep().body == "PAIR382,1", "the sleep lock precedes a GNSS stop");
   check(Quectel::saveSettings().body == "PAIR513", "the settings save is PAIR513");
   check(Quectel::saveNavigation().body == "PAIR511", "the navigation save is PAIR511");
   check(Quectel::verNo().body == "PQTMVERNO" && Quectel::verNo().ack == "PQTMVERNO",
         "identification is a bare PQTMVERNO");
-  check(Quectel::messageRate(1).body == "PQTMCFGMSGRATE,W,PQTMEPE,1,2",
-        "a PQTM message rate carries its version");
 
   return g_Failures == before;
 }
@@ -513,16 +618,27 @@ bool testUnicorePlan() {
   Unicore::Plan plan = Unicore::plan(request);
 
   check(plan.rate_ms == 100 && !plan.rate_refused, "100 ms is inside CFGNAV's range");
-  check(plan.commands.size() == 8, "six sentence commands, the rate and the system mask");
+  check(plan.commands.size() == 8, "six sentence commands, the rate and the system read");
   check(plan.commands[0].body == "CFGMSG,0,0,1", "SATELLITE keeps GGA");
   check(plan.commands[2].body == "CFGMSG,0,2,1", "SATELLITE adds GSA");
   check(plan.commands[3].body == "CFGMSG,0,3,1", "SATELLITE adds GSV");
   check(plan.commands[1].body == "CFGMSG,0,1,0", "SATELLITE drops GLL");
   check(plan.commands[6].body == "CFGNAV,100,100,", "the two rates must match (UC 3.3 page 43)");
-  check(plan.commands[7].body == "CFGSYS,h1011",
-        "GPS L1CA, BDS B1I and Galileo E1 are bits 0, 4 and 12 (UC 3.3 page 45)");
+  check(plan.commands[7].body == "CFGSYS" && plan.commands[7].query,
+        "the plan ends with a CFGSYS read, because the write replaces the L5 bits too");
   check(plan.sys_mask == (Unicore::SYS_GPS_L1CA | Unicore::SYS_BDS_B1I | Unicore::SYS_GAL_E1),
-        "the plan keeps the mask it sent");
+        "GPS L1CA, BDS B1I and Galileo E1 are bits 0, 4 and 12 (UC 3.3 page 45)");
+  const uint8_t three = GpsText::GNSS_GPS | GpsText::GNSS_GAL | GpsText::GNSS_BDS;
+  check(Unicore::system(three, 0).body == "CFGSYS,h1011", "an L1 receiver gets the L1 bits only");
+  check(Unicore::system(three, 0x55155).body == "CFGSYS,h5055",
+        "a dual-frequency receiver keeps GPS L5, B2a and E5a (UC 3.3 Table 3-21 page 45)");
+  check(Unicore::system(GpsText::GNSS_GPS | GpsText::GNSS_BDS, 0x55155).body == "CFGSYS,h55",
+        "the L5 bit of a constellation turned off goes with it");
+  check(Unicore::keptL5(GpsText::GNSS_GPS | GpsText::GNSS_QZSS, Unicore::SYS_GPS_L5)
+            == Unicore::SYS_GPS_L5,
+        "an L5 bit the receiver did not report is never added");
+  check(Unicore::save().settle_ms >= 1000,
+        "the rail stays on a second after CFGSAVE (UC 3.3 Table 3-24 page 47)");
   check(!plan.gnss_refused, "the mask is expressible");
 
   request = GpsText::Request();
@@ -536,7 +652,8 @@ bool testUnicorePlan() {
   request.gnss_set = GpsText::GNSS_ALL;
   plan = Unicore::plan(request);
   check(!plan.gnss_refused, "QZSS with GPS is accepted");
-  check(plan.commands.size() == 1 && plan.commands[0].body == "CFGSYS,h10001",
+  check(plan.commands.size() == 1 && plan.commands[0].query
+            && plan.sys_mask == (Unicore::SYS_GPS_L1CA | Unicore::SYS_QZSS_L1CA),
         "QZSS L1CA is bit 16");
 
   request = GpsText::Request();
@@ -549,9 +666,13 @@ bool testUnicorePlan() {
   request.gnss = GpsText::GNSS_SBAS | GpsText::GNSS_BDS;
   request.gnss_set = GpsText::GNSS_ALL;
   plan = Unicore::plan(request);
-  check(
-      !plan.gnss_refused && plan.commands.size() == 1 && plan.commands[0].body == "CFGSYS,h100010",
-      "SBAS is bit 20 and BDS B1I is bit 4");
+  check(!plan.gnss_refused && plan.commands.size() == 1
+            && Unicore::system(request.gnss, 0).body == "CFGSYS,h100010",
+        "SBAS is bit 20 and BDS B1I is bit 4");
+  const uint32_t sbasBds = plan.fingerprint;
+  request.gnss = GpsText::GNSS_SBAS | GpsText::GNSS_GPS;
+  check(Unicore::plan(request).fingerprint != sbasBds,
+        "the read is the same frame, so the mask it is for keys the fingerprint");
 
   // the dynamic platform model is $CFGDYN (UC 3.3.20 Table 3-41 page 58)
   check(Unicore::dynamicModel(Unicore::DYN_PORTABLE).body == "CFGDYN,1,0,0",
@@ -594,14 +715,11 @@ bool testUnicorePlan() {
   plan = Unicore::plan(request);
   check(plan.rate_refused, "50 ms is below the ladder and is refused");
 
-  GpsText::Command port;
-  check(Unicore::port(115200, port) && port.body == "CFGPRT,1,0,115200,1,3",
-        "the port keeps UNICORE input and adds NMEA output (UC 3.3 page 33)");
-  check(!Unicore::port(1200, port), "1200 baud is not in CFGPRT's list");
   check(Unicore::save().body == "CFGSAVE", "the save is CFGSAVE");
   check(Unicore::restart(0).body == "RESET,0,h00", "hot start is RESET with a zero mask");
   check(Unicore::restart(1).body == "RESET,0,h01", "warm start clears bit 0");
-  check(Unicore::restart(2).body == "RESET,0,h85", "cold start is h85 (UC 3.2 page 29)");
+  check(Unicore::restart(2).body == "RESET,0,hff",
+        "cold start is hFF, the one the document recommends (UC 3.2 Table 3-5 page 30)");
   check(Unicore::productInfo().body == "PDTINFO", "identification is a bare PDTINFO");
 
   return g_Failures == before;

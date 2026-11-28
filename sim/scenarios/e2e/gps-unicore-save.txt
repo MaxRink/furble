@@ -1,0 +1,30 @@
+# Rail cycling a Unicore UC6580 with flash and no backup supply. Before the
+# first cut furble sends $CFGSAVE and keeps the rail on for a second after it:
+# "Do NOT power off the product within one second after entering the $CFGSAVE
+# command" (UC 3.3 Table 3-24 page 47). The receiver boots from that flash on
+# every later wake, so the driver neither saves again nor resends the $CFGSYS
+# that resets it (UC 3.3 page 44). Plan 388, follow-up.
+seed gps true
+seed gps_model unicore
+seed gps_power 2
+seed gps_duty 10
+seed gps_gnss 35
+seed gps_rate 2
+wait 8000
+assert gps.backend unicore
+assert text.resets 1
+
+# The first cut follows one CFGSAVE, and not inside its second.
+assert-eventually-virtual 20000 text.saved 1
+assert text.saves 1
+assert gps.text.save saved
+
+# Several duty wakes later: still one save, still one reset, no early cut, and
+# the receiver still runs the saved rate and its dual-frequency mask.
+wait 30000
+assert text.saves 1
+assert text.resets 1
+assert text.early_cuts 0
+assert-eventually-virtual 20000 text.rate_ms 500
+assert text.sys h100055
+exit
