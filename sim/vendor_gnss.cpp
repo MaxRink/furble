@@ -269,10 +269,11 @@ std::vector<uint8_t> VirtualQuectel::handle(const std::string &line, uint32_t no
     case 67:
     {  // PAIR067 get search mode: the ack, then the flags (Q76 2.3.16 page 45)
       std::vector<uint8_t> out = ack(67, 0);
-      const std::string flags =
-          std::string("PAIR067,") + (m_Settings.gps ? "1" : "0") + ","
-          + (m_Settings.glonass ? "1" : "0") + "," + (m_Settings.galileo ? "1" : "0") + ","
-          + (m_Settings.bds ? "1" : "0") + "," + (m_Settings.qzss ? "1" : "0") + ",0";
+      const std::string flags = std::string("PAIR067,") + (m_Settings.gps ? "1" : "0") + ","
+                                + (m_Settings.glonass ? "1" : "0") + ","
+                                + (m_Settings.galileo ? "1" : "0") + ","
+                                + (m_Settings.bds ? "1" : "0") + ","
+                                + ((m_Settings.qzss || m_Options.qzssStuck) ? "1" : "0") + ",0";
       const std::vector<uint8_t> value = bytes(GpsText::frame(flags));
       out.insert(out.end(), value.begin(), value.end());
       return out;
@@ -538,6 +539,9 @@ std::vector<uint8_t> VirtualUnicore::fail(uint8_t code) {
 
 void VirtualUnicore::store(void) {
   m_Flash = m_Settings;
+  if (m_Options.saveDropsSys) {
+    m_Flash.sys = Settings().sys;
+  }
   m_Saved = true;
 }
 

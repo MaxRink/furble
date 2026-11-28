@@ -1,0 +1,33 @@
+# A Unicore part whose CFGSAVE does not keep the system mask: the receiver
+# comes back from every rail cut at its factory mask (a fault model, since UC
+# 3.3 Table 3-24 page 47 does not enumerate what the save covers). Every wake
+# read-back then mismatches and the plan goes out again, and without a bound
+# every wake would also write the flash once more. After two saves in a row
+# that the next wake did not find, no further save is written this session;
+# the plan is still applied on every wake. Plan 388, fourth follow-up.
+seed gps true
+seed gps_model unicore
+seed gps_power 2
+seed gps_duty 10
+seed gps_gnss 35
+seed gps_rate 2
+seed gps_unicore_save_drops_sys true
+wait 8000
+assert gps.backend unicore
+assert-eventually-virtual 20000 text.saved 1
+assert text.saves 1
+assert gps.text.flash allowed
+
+# Two wakes find the factory mask after a save, and the bound stops the flash
+# writes at two.
+assert-eventually-virtual 60000 gps.text.flash stopped
+assert text.saves 2
+assert gps.text.readback on
+
+# Several wakes later the flash was not written again, and the receiver is
+# still given the plan on every wake.
+wait 60000
+assert text.saves 2
+assert_min text.resets 4
+assert-eventually-virtual 30000 text.sys h100055
+exit

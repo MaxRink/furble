@@ -266,7 +266,15 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   silent reboot or a swapped unit never has defaults saved as the plan. A rail
   wake also queues the identification query first (`wake_identify`), and a
   plan whose every command timed out is retried after `TEXT_RETRY_MS`,
-  doubling, at most `TEXT_RETRY_MAX` times. A save frame
+  doubling, at most `TEXT_RETRY_MAX` times. The read-back is bounded per
+  session through `textCheckOutcome()`: `TEXT_CHECK_MISS_MAX` failures in a row
+  or one refusal (of the read, or of the plan's write of the checked value) set
+  `check_distrusted`, after which saves and skips go without the read, and
+  `TEXT_SAVE_MISS_MAX` saves in a row that the next SKIP read did not find set
+  `save_distrusted`, which `textSave()` refuses on. Each logs once and shows in
+  `gps text` (`readback:`, `flash:`). Never drop either bound: without them a
+  part that cannot confirm or keep the plan costs a reboot or a flash write on
+  every wake. A save frame
   with `settle_ms` (Unicore `$CFGSAVE`) holds the rail for that long after
   every send through `sendSaveFrame()`, which also publishes the hold through
   `Platform::holdGpsRail()` before it checks `Platform::gpsSaveAllowed()`, and

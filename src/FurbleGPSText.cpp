@@ -112,8 +112,20 @@ void GPS::resetText(void) {
   text().wake_identify = false;
   text().retry_armed = false;
   text().retries = 0;
+  textResetBounds();
   const std::lock_guard<std::mutex> lock(m_TextMutex);
   text().status = {};
+}
+
+void GPS::textResetBounds(void) {
+  text().check_misses = 0;
+  text().check_distrusted = false;
+  text().save_unverified = false;
+  text().save_misses = 0;
+  text().save_distrusted = false;
+  const std::lock_guard<std::mutex> lock(m_TextMutex);
+  text().status.readback_off = false;
+  text().status.flash_off = false;
 }
 
 GPS::text_status_t GPS::getTextStatus(void) const {
@@ -230,6 +242,8 @@ void GPS::serviceText(const uint8_t *data, size_t length) {
       ESP_LOGW(LOG_TAG, "GPS receiver changed from %s to %s, configuring it again",
                previous.c_str(), model.c_str());
       text().ledger.reset();
+      // the bounds were learned on the other part
+      textResetBounds();
       textReconfigure();
     }
     m_TextIdentity.store(static_cast<uint8_t>(identity));
@@ -258,7 +272,7 @@ void GPS::serviceText(const uint8_t *data, size_t length) {
   const GpsText::Verdict verdict = text().session.accept(line);
   const GpsText::Command &asked = text().session.command();
   if ((verdict == GpsText::Verdict::ACKED) && asked.check) {
-    if (!GpsText::checkMatches(text().check, line)) {
+    if (textCheckOutcome(GpsText::checkMatches(text().check, line), false, true)) {
       textCheckFailed();
     }
   } else if ((verdict == GpsText::Verdict::ACKED) && asked.query && (asked.ack == "CFGSYS")) {
@@ -270,7 +284,7 @@ void GPS::serviceText(const uint8_t *data, size_t length) {
       // plan (UC 3.3 page 44).
       enqueueTextConfig(Unicore::system(text().sys_gnss, current), true);
     } else {
-      textConfigFinished(true, false, GpsText::Verdict::BAD_REPLY);
+      textConfigFinished(true, false, asked.op, GpsText::Verdict::BAD_REPLY);
     }
   }
   if (verdict != GpsText::Verdict::NONE) {
@@ -415,22 +429,25 @@ GpsText::Ledger::Begin GPS::textBeginPlan(uint32_t fingerprint, const GpsText::C
     const std::lock_guard<std::mutex> lock(m_ConfigMutex);
     m_ConfigStatusCount = 0;
   }
-  if (begin == GpsText::Ledger::Begin::SKIP) {
+  if ((begin == GpsText::Ledger::Begin::SKIP) && !text().check_distrusted) {
     // A rail wake boots the receiver from the flash this plan was saved to, so
     // it should run it, and resending would cost a PAIR066 or CFGSYS reboot
     // (Q76 2.3.15 page 43, UC 3.3 page 44) on every wake. A part that
     // rebooted, browned out or was swapped would not, so one read confirms it
-    // first; a mismatch or no answer sends the plan (textCheckFailed()).
+    // first; a mismatch or no answer sends the plan (textCheckFailed()). Once
+    // the read-back is distrusted the skip stands on the save alone.
     ESP_LOGD(LOG_TAG, "GPS receiver should run this configuration, reading it back");
     enqueueTextConfig(check.read);
   }
   return begin;
 }
 
-void GPS::textConfigFinished(bool sysRead, bool check, GpsText::Verdict verdict) {
+void GPS::textConfigFinished(bool sysRead, bool check, GpsText::Op op, GpsText::Verdict verdict) {
   if (check) {
-    // A read-back that is not answered proves nothing: send the plan.
-    if (verdict != GpsText::Verdict::ACKED) {
+    // A read-back that is not answered proves nothing: send the plan, unless
+    // the read-back is no longer trusted.
+    if ((verdict != GpsText::Verdict::ACKED)
+        && textCheckOutcome(false, GpsText::settled(verdict), true)) {
       textCheckFailed();
     }
     return;
@@ -439,6 +456,15 @@ void GPS::textConfigFinished(bool sysRead, bool check, GpsText::Verdict verdict)
   // write unsent, so the receiver does not run the plan either. The plan counts
   // only once the queue has drained, every command answered definitely.
   const bool gnssLost = sysRead && (verdict != GpsText::Verdict::ACKED);
+  const bool refusedHere =
+      (verdict != GpsText::Verdict::ACKED)
+      && (GpsText::settled(verdict) || (verdict == GpsText::Verdict::BAD_REPLY));
+  if (text().check.valid() && (op == text().check.read.op) && refusedHere) {
+    // The receiver refused the very value the read-back compares, or answered
+    // the mask read with no mask, so it runs its own value and no read will
+    // ever match the plan. A command that went unanswered says nothing.
+    textDistrustCheck("the receiver refused the value it checks");
+  }
   const GpsText::Ledger::Drain drain =
       text().ledger.finished(verdict, gnssLost, m_ConfigQueue.empty());
   if (gnssLost) {
@@ -460,6 +486,44 @@ void GPS::textForget(void) {
   if (m_TextState != nullptr) {
     text().ledger.forget();
   }
+}
+
+bool GPS::textCheckOutcome(bool matched, bool refused, bool skip) {
+  if (skip && text().save_unverified) {
+    // The first read after a save: does the flash keep what the read checks?
+    text().save_unverified = false;
+    if (matched) {
+      text().save_misses = 0;
+    } else if ((++text().save_misses >= TEXT_SAVE_MISS_MAX) && !text().save_distrusted) {
+      text().save_distrusted = true;
+      ESP_LOGW(LOG_TAG,
+               "GPS receiver did not keep its saved configuration over a rail cut, no further "
+               "saves this session");
+      const std::lock_guard<std::mutex> lock(m_TextMutex);
+      text().status.flash_off = true;
+    }
+  }
+  if (matched) {
+    text().check_misses = 0;
+    return false;
+  }
+  if (refused) {
+    // the receiver has no such read, or not in this mode
+    textDistrustCheck("the receiver refused the read-back");
+  } else if (++text().check_misses >= TEXT_CHECK_MISS_MAX) {
+    textDistrustCheck("the read-back did not match twice in a row");
+  }
+  return !text().check_distrusted;
+}
+
+void GPS::textDistrustCheck(const char *why) {
+  if (text().check_distrusted) {
+    return;
+  }
+  text().check_distrusted = true;
+  ESP_LOGW(LOG_TAG, "GPS configuration read-back is off for this session: %s", why);
+  const std::lock_guard<std::mutex> lock(m_TextMutex);
+  text().status.readback_off = true;
 }
 
 void GPS::textCheckFailed(void) {
@@ -639,8 +703,11 @@ void GPS::textSaveQueueBuild(void) {
   text().check_ok = false;
   // The read-back goes first: a receiver that rebooted or was swapped since
   // the plan went out runs its defaults, and saving those would make every
-  // later wake skip a plan the flash does not hold.
-  text().save_queue.push_back(text().check.read);
+  // later wake skip a plan the flash does not hold. A distrusted read-back is
+  // left out and the save stands on the drained plan alone.
+  if (!text().check_distrusted) {
+    text().save_queue.push_back(text().check.read);
+  }
   if (getBackend() == backend_t::QUECTEL) {
     // A fix rate above 1 Hz needs the GNSS engine off before it saves, and the
     // lock is what keeps the port answering a command after PAIR003 (Q76
@@ -674,9 +741,10 @@ bool GPS::textSave(uint32_t now) {
   if (((backend != backend_t::QUECTEL) && (backend != backend_t::UNICORE))
       || Platform::hasGpsBackupSupply() || !Platform::canCutGpsRail()
       || (m_CycleState == cycle_state_t::RAIL_OFF) || !text().check.valid()
-      || !Platform::gpsSaveAllowed()) {
-    // nor is a plan with nothing to read back saved, and nothing starts once a
-    // power off has begun its teardown
+      || text().save_distrusted || !Platform::gpsSaveAllowed()) {
+    // nor is a plan with nothing to read back saved, nor one on a receiver
+    // whose saves did not survive, and nothing starts once a power off has
+    // begun its teardown
     return false;
   }
   // Both documents tie the save to a change: "this command must be sent every
@@ -775,9 +843,10 @@ bool GPS::textSaveService(uint32_t now) {
     case GpsText::Session::Step::WAIT:
       return false;
     case GpsText::Session::Step::ACKED:
-      if (command.check && !text().check_ok) {
+      if (command.check && textCheckOutcome(text().check_ok, false, false)) {
         // The receiver does not run the plan: saving it would record its
-        // defaults as the plan. Stop before the GNSS stop and the save.
+        // defaults as the plan. Stop before the GNSS stop and the save. A
+        // mismatch that distrusts the read-back saves on, as the session will.
         text().save_session.clear();
         text().save_aborted = true;
         text().stopped = false;
@@ -797,8 +866,14 @@ bool GPS::textSaveService(uint32_t now) {
     case GpsText::Session::Step::FAILED:
     case GpsText::Session::Step::TIMEOUT:
       if (command.check) {
-        // no read-back, no save; not a refusal of the save itself
+        // no read-back, no save; not a refusal of the save itself, unless the
+        // read-back is distrusted from this answer on
+        const bool act =
+            textCheckOutcome(false, GpsText::settled(text().save_session.verdict()), false);
         text().save_session.clear();
+        if (!act) {
+          return false;
+        }
         text().save_aborted = true;
         text().stopped = false;
         return !textSaveHeld(now);
@@ -829,8 +904,10 @@ void GPS::textSaveFinished(void) {
   }
   if (!text().save_refused) {
     // the flash now holds what the receiver runs, so the next duty wake can
-    // skip the plan after one read-back and skip the save
+    // skip the plan after one read-back and skip the save; that read also
+    // tells whether the save kept what it checks
     text().ledger.saveDone();
+    text().save_unverified = true;
   }
   const std::lock_guard<std::mutex> lock(m_TextMutex);
   text().status.save = text().save_refused ? 2 : 1;

@@ -1957,7 +1957,7 @@ void GPS::serviceConfig(void) {
         case GpsText::Session::Step::ACKED:
         {
           finishConfigCommand(CONFIG_ACKED);
-          textConfigFinished(text_sysread, text_check, GpsText::Verdict::ACKED);
+          textConfigFinished(text_sysread, text_check, text_op, GpsText::Verdict::ACKED);
           if (text_settle != 0) {
             m_ConfigSettle.arm(Platform::getInstance().tick(), text_settle);
           }
@@ -1970,7 +1970,7 @@ void GPS::serviceConfig(void) {
           const GpsText::Dialect dialect = text_dialect;
           ESP_LOGW(LOG_TAG, "GPS %s refused: %s", GpsText::opName(op),
                    GpsText::verdictName(verdict));
-          textConfigFinished(text_sysread, text_check, verdict);
+          textConfigFinished(text_sysread, text_check, text_op, verdict);
           {
             const std::lock_guard<std::mutex> lock(m_TextMutex);
             text().status.last_op = static_cast<uint8_t>(op);
@@ -1996,7 +1996,7 @@ void GPS::serviceConfig(void) {
           } else {
             ESP_LOGW(LOG_TAG, "GPS %s went unanswered", GpsText::opName(op));
           }
-          textConfigFinished(text_sysread, text_check, verdict);
+          textConfigFinished(text_sysread, text_check, text_op, verdict);
           {
             const std::lock_guard<std::mutex> lock(m_TextMutex);
             text().status.last_op = static_cast<uint8_t>(op);

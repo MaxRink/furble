@@ -144,7 +144,11 @@ Public headers for the app layer in src/, one header per module
   command in flight. `backend_t::QUECTEL` and `UNICORE` join the enum, so a new
   `switch` over it must handle all six values. `text_state_t::ledger` is
   GPS-task state like the sessions, never read from another task; it is what
-  keeps a duty wake from saving or resending an unchanged plan.
+  keeps a duty wake from saving or resending an unchanged plan. The read-back
+  bounds beside it (`check_misses`, `check_distrusted`, `save_unverified`,
+  `save_misses`, `save_distrusted`) are GPS-task state too; their two status
+  flags, `text_status_t::readback_off` and `flash_off`, are written under
+  `m_TextMutex` like the rest of the status.
   `text_state_t::restarted` is the one field another task writes (a restart
   from the console or the UI), an atomic the GPS task consumes.
   It is stored only after the restart frame is sent, under `m_TextMutex`.

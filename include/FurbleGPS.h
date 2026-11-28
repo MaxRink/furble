@@ -187,6 +187,11 @@ class GPS {
     uint8_t last_op;
     /** GpsText::Verdict of the last finished command. */
     uint8_t last_verdict;
+    /** The read-back is not trusted this session: plans are skipped and saved
+        without it, as before it existed. */
+    bool readback_off;
+    /** Saves did not survive this session's rail cuts: no more are written. */
+    bool flash_off;
   };
 #endif
 
@@ -616,6 +621,16 @@ class GPS {
   // resends it anyway. furble's own values.
   static constexpr uint32_t TEXT_RETRY_MS = 30 * 1000;
   static constexpr uint8_t TEXT_RETRY_MAX = 3;
+  // Read-back failures in a row, refusals aside, after which the read-back is
+  // not trusted for the session (plan 388, fourth follow-up): one failure is a
+  // reboot or a swap and the resend repairs it, so the next read matches; a
+  // second in a row after a clean resend says the read cannot confirm the
+  // plan, and each further try would cost a PAIR066 or CFGSYS reboot.
+  static constexpr uint8_t TEXT_CHECK_MISS_MAX = 2;
+  // Saves in a row whose next wake read-back did not match, after which no save
+  // is written for the session: the save does not keep what the read checks,
+  // so each one would rewrite the receiver's flash on every wake.
+  static constexpr uint8_t TEXT_SAVE_MISS_MAX = 2;
   static constexpr uint8_t BINARY_ATTEMPTS = 3;
   static constexpr size_t MAX_CONFIG_COMMANDS = 16;
   static constexpr size_t NAVX_PAYLOAD_SIZE = 44;
@@ -864,7 +879,18 @@ class GPS {
    * answer leaves the receiver's state unknown, so nothing may be skipped or
    * saved on the strength of it.
    */
-  void textConfigFinished(bool sysRead, bool check, GpsText::Verdict verdict);
+  void textConfigFinished(bool sysRead, bool check, GpsText::Op op, GpsText::Verdict verdict);
+  /**
+   * Count one read-back answer: matched, refused by the receiver, or neither
+   * (a mismatch or no answer). skip says it was the read a SKIP sent rather
+   * than the save's. True when a failure should be acted on, false for a match
+   * and once the read-back is distrusted for the session.
+   */
+  bool textCheckOutcome(bool matched, bool refused, bool skip);
+  /** Stop trusting the read-back for the session, and say why once. */
+  void textDistrustCheck(const char *why);
+  /** Forget the read-back bounds, for a new session or a different receiver. */
+  void textResetBounds(void);
   /** Forget what the receiver runs; the next configuration pass sends it all. */
   void textForget(void);
   /**
@@ -1299,6 +1325,16 @@ class GPS {
     uint8_t retries = 0;
     /** The constellation mask the Unicore CFGSYS write is built for. */
     uint8_t sys_gnss = 0;
+    /** Read-back failures in a row that no refusal explains. */
+    uint8_t check_misses = 0;
+    /** The read-back is distrusted for the session (TEXT_CHECK_MISS_MAX). */
+    bool check_distrusted = false;
+    /** A save finished and the read on the next SKIP is still to come. */
+    bool save_unverified = false;
+    /** Saves in a row the next SKIP read did not confirm. */
+    uint8_t save_misses = 0;
+    /** No save is written for the session (TEXT_SAVE_MISS_MAX). */
+    bool save_distrusted = false;
   };
 #endif
 #if !defined(FURBLE_GPS_TEXT) || FURBLE_GPS_TEXT

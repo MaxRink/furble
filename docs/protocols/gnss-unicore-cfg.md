@@ -150,6 +150,17 @@ command timed out, which no wake will resend in continuous mode, is retried
 after `GPS::TEXT_RETRY_MS` (30 s), doubling up to `GPS::TEXT_RETRY_MAX` (3)
 times. Those two values are furble's own.
 
+The read-back is bounded per session, because neither document states what a
+save keeps or how every part reports a getter. Two read-back failures in a row
+that no refusal explains, or one refusal (of the read, or of the plan's own
+write of the value it checks), turn the read-back off for the session: the
+plan is then saved once without it and later wakes skip it, and `gps text`
+prints `readback: off`. Two saves in a row that the next wake did not find
+stop further saves for the session (`flash: stopped`), so the plan is applied
+on every wake but the flash is not rewritten each time. Both limits are
+furble's own values (`GPS::TEXT_CHECK_MISS_MAX`, `GPS::TEXT_SAVE_MISS_MAX`);
+plan 388, fourth follow-up.
+
 ## The save path
 
 `$CFGSAVE` writes the current configuration to flash (UC 3.3 Table 3-24 page 47).
@@ -157,7 +168,7 @@ times. Those two values are furble's own.
 command": a cut in that second may restore the factory settings. The save carries
 `Unicore::SAVE_SETTLE_MS` (`lib/furble/protocol/GpsUnicore.h:123`), and the driver
 holds the rail on for that long after every `$CFGSAVE` frame it sends, answered
-or not (`src/FurbleGPSText.cpp:711`), on the duty path and on the blocking
+or not (`src/FurbleGPSText.cpp:779`), on the duty path and on the blocking
 shutdown path alike. The 1.5 s save budget stretches to cover a resent frame. A
 product without flash refuses the command with `$FAIL,0`, and the driver records
 that and does not retry it in the same session.

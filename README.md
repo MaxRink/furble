@@ -694,7 +694,11 @@ mode has no setting below 10 seconds and the 5 second interval is refused. An
 LC29H or LC79H only takes its dual-band constellation set, GPS with Galileo and
 BeiDou, and a Unicore part keeps the L5 band of each constellation it is left.
 With Rail cycling, both save their configuration to flash once after it changes
-rather than on every duty cycle.
+rather than on every duty cycle. furble reads one setting back before it saves
+or skips the configuration, so a receiver that rebooted or was swapped is
+configured again; a part whose read never matches, or whose saves do not
+survive a power cut, stops being read or saved for the session instead of
+rebooting or rewriting its flash on every wake.
 
 Run `gps` to see which backend was detected, and `gps text` to see a
 Quectel or Unicore receiver's identity, the plan it was given, and how each

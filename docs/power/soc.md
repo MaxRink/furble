@@ -40,7 +40,7 @@ Hard rules applied in this note:
   active-current number.
 - A developer console build is not a power measurement build. The ESP32 console
   holds `ESP_PM_APB_FREQ_MAX` for its lifetime
-  (`src/FurbleConsole.cpp:3697`) and the S3 console uses the USB Serial/JTAG
+  (`src/FurbleConsole.cpp:3700`) and the S3 console uses the USB Serial/JTAG
   path.
 
 ## The current power architecture
@@ -625,7 +625,7 @@ This is a documentation and build consistency item, not a separate power lever.
   `gps-standby-wake` and `gps-duty-standby-cycle` scenarios, and a hardware NMEA
   checksum-failure run with GPS duty enabled. Confirm configuration commands
   still complete and fix age stays under 30 s.
-- **Citation:** `src/FurbleGPS.cpp:525-596`, `include/FurbleGPS.h:353-354`.
+- **Citation:** `src/FurbleGPS.cpp:525-596`, `include/FurbleGPS.h:358-359`.
 
 ### OS-06 Companion service 1 s poll
 
@@ -768,14 +768,14 @@ This is a documentation and build consistency item, not a separate power lever.
   interval and cached-fix policy are.
 - **Risk:** Medium. A window that is too narrow drops the start of every NMEA
   burst and geotagging degrades quietly. Fix age must stay under 30 s
-  (`include/FurbleGPS.h:354`).
+  (`include/FurbleGPS.h:359`).
 - **Effort:** Medium.
 - **Required test:** `gps-power-cycle`, `gps-power-profiler`, `gps-casic`,
   `gps-hold`, the standby and duty scenarios, and a hardware NMEA checksum run
   with the Unit GPS v1.1. Confirm `$PCAS12` standby current on the bench before
   trusting the model.
 - **Citation:** `src/FurbleGPS.cpp:485-501`, `525-592`,
-  `include/FurbleGPS.h:353-354`, `plans/15:129-169`, `plans/98:269-288`.
+  `include/FurbleGPS.h:358-359`, `plans/15:129-169`, `plans/98:269-288`.
 
 ### LOCK-03 Scope the display APB lock per board
 
@@ -901,7 +901,7 @@ This is a documentation and build consistency item, not a separate power lever.
   line count in boot, connect, and idle. On a console build, verify
   `log * info` restores the lines. Run the full host and simulator suites.
 - **Citation:** `sdkconfig.m5stick-s3:1975-1985`, `sdkconfig.m5stick-c:1710-1720`,
-  IDF `log/Kconfig.level:1-77`, `src/FurbleConsole.cpp:2433-2463`.
+  IDF `log/Kconfig.level:1-77`, `src/FurbleConsole.cpp:2436-2466`.
 
 ## Console and USB serial
 
@@ -969,8 +969,8 @@ This is a documentation and build consistency item, not a separate power lever.
 
 - **Change:** Raise the 100 ms console read timeout to 1 s when idle.
 - **Current behavior:** `readByte()` waits 100 ms for a byte
-  (`src/FurbleConsole.cpp:2848-2853`), and the task loops on it
-  (`src/FurbleConsole.cpp:2867-2904`). That is 10 wakes per second in console
+  (`src/FurbleConsole.cpp:2851-2856`), and the task loops on it
+  (`src/FurbleConsole.cpp:2870-2907`). That is 10 wakes per second in console
   builds.
 - **Evidence:** inferred (code-read).
 - **Estimated saving:** Negligible. Console builds are developer builds and are
@@ -982,17 +982,17 @@ This is a documentation and build consistency item, not a separate power lever.
   and the `power log` cadence check (the task calls `powerLogTick()` before and
   after the read, so a 1 s timeout still meets a 1 s log interval only
   approximately; keep the timeout at or below the `power log` interval).
-- **Citation:** `src/FurbleConsole.cpp:2848-2853`, `2867-2904`.
+- **Citation:** `src/FurbleConsole.cpp:2851-2856`, `2867-2904`.
 
 ### Console and USB cost summary
 
 - **CON-03, ESP32 console APB lock.** The ESP32 console path holds
   `ESP_PM_APB_FREQ_MAX` for the whole console lifetime
-  (`src/FurbleConsole.cpp:3894`). It defeats light sleep entirely. This is
+  (`src/FurbleConsole.cpp:3897`). It defeats light sleep entirely. This is
   deliberate and developer-only. Do not copy it into release and do not use a
   console build for a power claim.
 - **CON-05, measurement tooling.** The S3 console path uses the USB Serial/JTAG
-  driver (`src/FurbleConsole.cpp:2823-2827`). With a host attached, the USJ lock
+  driver (`src/FurbleConsole.cpp:2826-2830`). With a host attached, the USJ lock
   keeps the chip out of light sleep. With no host attached, the console task
   still polls the driver every 100 ms. `power stats` and `power log` are
   measurement tools (`src/FurbleConsole.cpp:1399-1421`, `1490-1550`). They add
