@@ -34,7 +34,7 @@ SCANNER_UNIT_TEST_MODULES = "test_check_*.py"
 
 # Unit tests for the tools that are not scanners. They belong in the same gate
 # for the same reason: they run without an ESP-IDF build and in a few seconds.
-EXTRA_UNIT_TESTS = ("tests.test_plot_companion_power",)
+EXTRA_UNIT_TESTS = ("tests.test_plot_companion_power", "tests.test_remap_doc_citations")
 
 
 def scanner_unit_tests(root: Path) -> list[str]:
