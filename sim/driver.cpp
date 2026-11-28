@@ -766,6 +766,13 @@ void validateSeed(const std::string &name, const std::string &value) {
       std::exit(2);
     }
     return;
+  } else if (name == "ota_boot") {
+    if (value != "valid" && value != "pending" && value != "pending_no_fallback"
+        && value != "factory" && value != "unrecorded") {
+      std::cerr << "Invalid ota_boot: " << value << '\n';
+      std::exit(2);
+    }
+    return;
   } else if (name == "boot_defaults_marker") {
     if (value != "current" && value != "missing" && value != "stale") {
       std::cerr << "Invalid boot_defaults_marker: " << value << '\n';
@@ -3009,6 +3016,10 @@ void applyScenarioSettings(void) {
   const auto taskStackRegion = scenarioSettings.find("task_stack_region");
   if (taskStackRegion != scenarioSettings.end()) {
     heapSetTaskStackRegion(taskStackRegion->second);
+  }
+  const auto otaBoot = scenarioSettings.find("ota_boot");
+  if (otaBoot != scenarioSettings.end()) {
+    hwSetOtaBoot(otaBoot->second);
   }
   const auto bootMarker = scenarioSettings.find("boot_defaults_marker");
   if (bootMarker != scenarioSettings.end()) {

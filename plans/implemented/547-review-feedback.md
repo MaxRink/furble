@@ -99,7 +99,7 @@ exhaustion. Reword to "a failed per-camera task allocation during a connect".
 ## 5. `heap_caps_malloc_prefer` is missing from the inventory (plans/implemented/370-sim-memory-coverage.md:39-56)
 
 The inventory is the audit artifact and it omits a called API:
-`src/FurbleUI.cpp:123`. It has a coverage row at :73 and an abort case
+`src/FurbleUI.cpp:124`. It has a coverage row at :73 and an abort case
 (`prefer-exhausted`), so only the inventory table is short. Add the row.
 
 ## 6. The heap-trace allocation is unreachable and not listed as a limit (src/FurbleConsole.cpp:2158, 2181)
@@ -112,7 +112,7 @@ tracing on for a build where `heap_trace_init_standalone()` and
 the 5 call sites therefore has no failure injection in either configuration.
 Add it to Known limits next to the `esp_get_free_heap_size` entry.
 
-## 7. Optional: `psram_free` has no ceiling (sim/driver.cpp:2805-2833)
+## 7. Optional: `psram_free` has no ceiling (sim/driver.cpp:2812-2840)
 
 The new block rejects `psram_largest > psram_free` and a missing `psram_mode`.
 It does not reject `psram_free` above the modelled module, and `heapSetPsram()`
@@ -249,7 +249,7 @@ fixture comment already described that way.
 
 ### 5. `heap_caps_malloc_prefer` in the inventory
 
-Row added: 1 site (`src/FurbleUI.cpp:123`), same shim, each set's pool tested
+Row added: 1 site (`src/FurbleUI.cpp:124`), same shim, each set's pool tested
 before the charge, `prefer-exhausted` when no set fits.
 
 ### 6. The heap-trace site

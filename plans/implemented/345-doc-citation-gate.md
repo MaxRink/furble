@@ -32,13 +32,13 @@ That happened. #473 (`370c0a99`) rewrote a three line comment in
 exactly four lines at 1887 to 1893. Every line below 1893 moved by four, and
 nothing noticed. Three citations show what a reader is up against:
 
-- `plans/338-e2e-page-coverage.md` cited `src/FurbleUI.cpp:11340-11357` for
+- `plans/338-e2e-page-coverage.md` cited `src/FurbleUI.cpp:11341-11358` for
   `legendSelectable()`, which had moved to 11344-11361. The plan was written
   after the shift with the number from before it.
-- `docs/power/ble.md` cited `src/FurbleUI.cpp:6741-6752` for the `CameraList`
+- `docs/power/ble.md` cited `src/FurbleUI.cpp:6742-6753` for the `CameraList`
   clear in `UI::startScan()`; the call is at 9582, so that number never named
   the clear.
-- `plans/implemented/303-upstream-sync.md` cited `src/FurbleUI.cpp:10214` for
+- `plans/implemented/303-upstream-sync.md` cited `src/FurbleUI.cpp:10215` for
   the settings roller and `:12771` for the shutter triggers. Neither was ever
   right: the button-mode roller is created at 10392, and the gesture shutter
   runs in `UI::handleGesture` at 12947.
@@ -190,7 +190,7 @@ The one line past the end of its file was a range ending at 279 of
 Of the 74 symbol findings on the first base, 45 named a symbol the file defines,
 so the citation was repointed at the definition span. On the merge base the
 split is 46 defined and 32 not, out of 78. The worst were thousands of lines out:
-`UI::batteryUpdate` was cited at `src/FurbleUI.cpp:2932-2992` and is at
+`UI::batteryUpdate` was cited at `src/FurbleUI.cpp:2933-2993` and is at
 11537-11626, and `Control::sendCommand` was cited at
 `src/FurbleControl.cpp:183-185` in two plans and is at 581-606. Both are
 `plans/implemented/` archives that a reader could not have trusted.
@@ -219,13 +219,13 @@ this PR already touched, next to a citation it did correct:
   paragraph, was corrected to 532 while this one was missed because its clause
   names two symbols (`Camera::connect()` and `Camera::m_Mutex`), so the gate
   checked the path and line only.
-- `plans/implemented/34-ota-partitions.md` kept "the task created at `src/main.cpp:32`",
+- `plans/implemented/34-ota-partitions.md` kept "the task created at `src/main.cpp:33`",
   where the file has an `#if`, while `xTaskCreate` is at 517, in the same
   numbered item whose `Control::sendCommand` citation was corrected. Its
   `Control::sendCommand` citation also pointed at a comment inside the function
   rather than the zero-timeout `xQueueSend` at 605.
 - `plans/25-multiconnect-ui.md` placed the `updateItems` guard from the scan
-  callback at `src/FurbleUI.cpp:943-945`, which is a `BootTimeline` mark; the
+  callback at `src/FurbleUI.cpp:944-946`, which is a `BootTimeline` mark; the
   unlock, callback and relock are at 9638-9645.
 
 That is the honest limit in practice: the gate removed 86 mechanical findings,
@@ -243,7 +243,7 @@ not a footnote.
 Fourteen more citation tokens changed on lines the gate did not flag: siblings
 on a line whose other citation was flagged, the two plan 303 numbers above, and
 a few the gate is blind to. The clearest is `docs/power/soc.md`, which cited
-`src/FurbleControl.cpp:22` and the bare continuation `:1149` for the
+`src/FurbleControl.cpp:22` and the bare continuation `:1150` for the
 adaptive-power interval, now `:27` and `:1515`. The bare continuation form
 (`:1149` with no path) is not parsed, which is documented above.
 

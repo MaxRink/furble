@@ -5,7 +5,7 @@ device layer (`via_device`) and the `cmd/location` topic shipped in `src/FurbleM
 The Core debug size deficit below was resolved by #435; the 8 MB and 16 MB boards use larger
 slots. Open: moving the intervalometer off the UI task. The headless LVGL
 exclusion has landed (`FURBLE_NO_DISPLAY` drops the UI sources at
-`src/CMakeLists.txt:49`, and `src/CMakeLists.txt:78-84` registers the component
+`src/CMakeLists.txt:50`, and `src/CMakeLists.txt:79-85` registers the component
 without `REQUIRES icons`; `esp32-s3-headless` also passes
 `-DEXCLUDE_COMPONENTS=icons` in `platformio.ini:74`).
 
@@ -169,7 +169,7 @@ Out of scope:
 - `src/main.cpp:13-19`, `vUITask`. It constructs `UI(interval)` and calls
   `ui.task()`, which never returns. The headless path replaces this whole
   function.
-- `src/main.cpp:21-40`, `app_main`. `Platform::init()` at line 27,
+- `src/main.cpp:21-41`, `app_main`. `Platform::init()` at line 27,
   `Settings::init()` at 28, `Device::init(...)` at 29, the control task at 32
   and `vUITask(NULL)` at 39. Lines 27 to 32 are display independent and stay.
   Line 39 branches.
@@ -178,16 +178,16 @@ Out of scope:
   returns `board_unknown` and `M5.Display` has no panel. Confirm M5Unified
   tolerates this rather than assuming it. The `m_PMICHack` switch at lines
   24-32 falls through to `default:` for an unknown board, which is correct.
-- `src/FurbleUI.cpp:85-95`, the `UI` constructor. It reads
+- `src/FurbleUI.cpp:86-96`, the `UI` constructor. It reads
   `M5.Display.width()`, `M5.Display.height()` and calls `lv_init()` and
   `M5.Display.setBrightness()`. This is the hard dependency that forces the
   whole file out of a headless build rather than a stub.
-- `src/FurbleUI.cpp:2263-2274`, `UI::task`. The headless loop must reproduce
+- `src/FurbleUI.cpp:2264-2275`, `UI::task`. The headless loop must reproduce
   the `Platform::getInstance().update()` call at line 2125 and the 5 ms delay
   at line 2133. `update()` is what services the M5 button and PMIC state.
   Dropping it breaks power button handling on boards that have one.
-- `src/FurbleUI.cpp:2234-2251`, `UI::processInactivity`, and
-  `src/FurbleUI.cpp:2254-2261`, `UI::handleLockScreen`. Both are display only
+- `src/FurbleUI.cpp:2235-2252`, `UI::processInactivity`, and
+  `src/FurbleUI.cpp:2255-2262`, `UI::handleLockScreen`. Both are display only
   and have no headless equivalent.
 - `include/FurbleSettings.h:16-29`, `type_t`. Add `DISPLAY_MODE`.
 - `src/FurbleSettings.cpp:11-24`, `m_Setting`. Add the name, key and namespace.
@@ -226,7 +226,7 @@ because the headless main loop is the thing every later PR here depends on.
 
 ### The headless main loop
 
-`UI::task` at `src/FurbleUI.cpp:2263-2274` is three things in a loop:
+`UI::task` at `src/FurbleUI.cpp:2264-2275` is three things in a loop:
 `Platform::getInstance().update()`, the LVGL handler under `m_Mutex`, and a
 5 ms delay. Only the first and the third survive without a display.
 
@@ -255,7 +255,7 @@ Note it in the PR body as known missing, and make PR33c depend on it.
 ### Runtime toggle mechanics
 
 `CONSOLE` mode should do the same thing `plans/implemented/12-display-off.md` calls true
-display off, not merely set brightness to zero. `src/FurbleUI.cpp:2240`, inside
+display off, not merely set brightness to zero. `src/FurbleUI.cpp:2241`, inside
 `UI::processInactivity`, only calls `M5.Display.setBrightness(m_MinimumBrightness)`,
 which leaves the panel powered.
 
@@ -581,7 +581,7 @@ Out of scope:
 
 - `src/CMakeLists.txt:12-14`. `PRIV_REQUIRES` gains `esp_wifi esp_netif
   esp_event nvs_flash lwip`.
-- `src/main.cpp:27-29`. `esp_netif_init()` and
+- `src/main.cpp:28-30`. `esp_netif_init()` and
   `esp_event_loop_create_default()` have to run once, after
   `Settings::init()` and before anything touches the network.
   `nvs_flash_init()` is already done inside `Preferences`
@@ -838,9 +838,9 @@ Out of scope:
   silently when no camera is connected.
 - `include/FurbleControl.h:99` `getTargets()` and `:124` `getState()`. These
   back the status topics.
-- The UI request queue PR27 adds at `src/FurbleUI.cpp:2263-2274`. Anything that
+- The UI request queue PR27 adds at `src/FurbleUI.cpp:2264-2275`. Anything that
   touches LVGL, which includes connect and disconnect via
-  `UI::doConnect` at `src/FurbleUI.cpp:1242-1262` and `UI::doDisconnect` at
+  `UI::doConnect` at `src/FurbleUI.cpp:1243-1263` and `UI::doDisconnect` at
   `1251-1263`, goes through it. In a headless build it goes through the PR33a
   loop instead.
 - `lib/furble/Device.h:37`, `Device::getStringID()`, which returns the
@@ -1264,7 +1264,7 @@ for dashboards that want one blob. The per-camera topics are additive.
 
 Per-camera shutter buttons are deliberately absent from version 1.
 `Control::sendCommand` fans out to all active targets
-(`src/FurbleControl.cpp:682`); there is no per-target trigger in the
+(`src/FurbleControl.cpp:683`); there is no per-target trigger in the
 control layer yet. Plan 51 reserves per-camera addressing on its wire, and
 when `Control` grows it, the camera device gains a shutter button in the same
 release. Declaring the button before the firmware can honor it would fire
@@ -1389,7 +1389,7 @@ roughly 100 consecutive connection events can be missed before the link drops.
 WiFi does not hold the radio for five seconds. The link survives.
 
 What does not survive unharmed is latency. A shutter command travels through
-`Control::sendCommand` (`src/FurbleControl.cpp:682-707`) to a per camera task,
+`Control::sendCommand` (`src/FurbleControl.cpp:683-708`) to a per camera task,
 then waits for the next connection event. With a 30 to 50 ms interval and a
 contended radio, that wait can stretch by several intervals. A photographer
 pressing a button on a phone dashboard will not notice 100 ms. A photographer
@@ -1585,7 +1585,7 @@ publish.
 the existing control task are enough. Another task is another stack and another
 priority interaction with the per camera tasks at priority 3
 (`src/FurbleControl.cpp:257`) and the control task at priority 4
-(`src/main.cpp:32`).
+(`src/main.cpp:33`).
 
 ---
 

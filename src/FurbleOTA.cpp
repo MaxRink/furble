@@ -100,6 +100,37 @@ RollbackState rollbackStateFromIdf(bool readSucceeded, uint32_t stateValue) {
   }
 }
 
+RollbackState rollbackStateFromSlotRead(SlotRead read, uint32_t stateValue) {
+  switch (read) {
+    case SlotRead::Ok:
+      return rollbackStateFromIdf(true, stateValue);
+    case SlotRead::NotOta:
+    case SlotRead::NoRecord:
+      return RollbackState::Undefined;
+    case SlotRead::Failed:
+      break;
+  }
+  return RollbackState::ReadError;
+}
+
+void BootMonitor::countServiceTick(void) {
+  if (!m_Settled && (m_ServiceTicks < UINT32_MAX)) {
+    m_ServiceTicks++;
+  }
+}
+
+BootDecision BootMonitor::poll(BootHealth probes, uint32_t elapsedMs) {
+  if (m_Settled) {
+    return {BootAction::NoAction, BootFailure::None};
+  }
+  probes.rollbackState = m_State;
+  probes.serviceTicks = m_ServiceTicks;
+  probes.validationDeadlineReached = BootHealth::deadlineReached(elapsedMs);
+  const BootDecision decision = evaluateBootHealth(probes);
+  m_Settled = (decision.action != BootAction::WaitForHealth);
+  return decision;
+}
+
 BootDecision evaluateBootHealth(const BootHealth &health) {
   switch (health.rollbackState) {
     case RollbackState::ReadError:

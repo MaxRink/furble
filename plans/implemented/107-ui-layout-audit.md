@@ -34,15 +34,15 @@ Mechanism:
 
 - The Remote page has two entirely separate layouts, chosen at build time by
   `M5.Touch.isEnabled()` in `addConnectedMenu`:
-  - Touch branch, `src/FurbleUI.cpp:3172-3225`: a three-column grid
+  - Touch branch, `src/FurbleUI.cpp:3173-3226`: a three-column grid
     (`remote_col_dsc` = `FR(1) FR(1) FR(1)`, line 3176) of three 64x64 buttons
     (`lv_obj_set_size(button, 64, 64)`, line 3211) with a label under each
     (`Shutter`, `Focus`, `Shutter\nLock`). Three 64px buttons plus grid gaps
     need roughly 192px of width. This layout targets the touch boards, the
     M5Stack Core2 at 320px, where it fits.
-  - Non-touch branch, `src/FurbleUI.cpp:3226-3283`: no on-page buttons at all.
+  - Non-touch branch, `src/FurbleUI.cpp:3227-3284`: no on-page buttons at all.
     The physical buttons drive the small floating `m_Left` / `m_OK` / `m_Right`
-    indicators created at `src/FurbleUI.cpp:532-546` and sized to
+    indicators created at `src/FurbleUI.cpp:533-547` and sized to
     `ICON_HEADER_SIZE` (24px, `include/FurbleUI.h`), plus a small floating
     shutter-lock icon and a grey connector line. This is the layout a real
     M5StickS3 uses, because the StickS3 has no touch panel.
@@ -74,7 +74,7 @@ builds it is the long string `RIG BUILD, NO BLE, NO ENCRYPTION`
 (`include/FurbleUI.h:361-367`). On real hardware `m_Title` is `FURBLE_STR`
 (the short product name) or `FURBLE_VERSION`. The header is a single short strip
 whose height is pinned to `1.2f * lv_font_get_line_height(LV_FONT_DEFAULT)`
-(`src/FurbleUI.cpp:483`), so any title too wide for the strip wraps to a second
+(`src/FurbleUI.cpp:484`), so any title too wide for the strip wraps to a second
 line that spills below the strip and reads as an overlap. The real short title
 fits on one line, so the overlap does not occur on device.
 
@@ -100,7 +100,7 @@ Needs per-board validation: yes, worse at 80x160, check 320x240 is unaffected.
 ### A2. Timer row label truncates ("Shutter count" to "Shutter c") (low-medium)
 
 Evidence: `docs/img/settings-timer.png`, row reads `Shutter  c   30`. In
-`addSpinItem` (`src/FurbleUI.cpp:10771-10827`) the row is `LV_FLEX_FLOW_ROW_WRAP`
+`addSpinItem` (`src/FurbleUI.cpp:10772-10828`) the row is `LV_FLEX_FLOW_ROW_WRAP`
 with `spinner.m_Label` carrying no long-mode and, on non-CoreX boards, no
 `flex_grow`, while `spinner.m_Value` has `flex_grow` 1 and circular scroll
 (lines 3928-3938). The value expands and squeezes the plain label, which then
@@ -114,7 +114,7 @@ Needs per-board validation: yes, tightest at 80x160.
 Evidence: `docs/img/settings-gps.png` (`Baud 115200`),
 `docs/img/settings-power.png` (`Sleep when...`),
 `docs/img/settings-bluetooth.png` (`Active Connection`). These toggle rows are
-built by `addSettingItem` (`src/FurbleUI.cpp:3017-3250`) with the label in
+built by `addSettingItem` (`src/FurbleUI.cpp:3018-3251`) with the label in
 `LV_LABEL_LONG_SCROLL_CIRCULAR` (line 1486) and a switch beside it. At 135px the
 labels are wider than their column, so they marquee-scroll continuously. This is
 by-design and readable, but constant scrolling on several rows is distracting on
@@ -159,11 +159,11 @@ layout defects. Layout on these pages is clean. No action.
 
 ## C. Latent robustness notes (optional, not device bugs today)
 
-- The touch Remote grid at `src/FurbleUI.cpp:3172-3225` assumes a wide panel.
+- The touch Remote grid at `src/FurbleUI.cpp:3173-3226` assumes a wide panel.
   If a narrow touch board is ever added, the three 64px buttons will overflow.
   A guard (smaller buttons or a 3x1 to 2x2 reflow below a width threshold) would
   future-proof it. Not needed for current hardware.
-- The window header height is pinned to one line (`src/FurbleUI.cpp:483`) and
+- The window header height is pinned to one line (`src/FurbleUI.cpp:484`) and
   the title has no `LV_LABEL_LONG_DOT` ellipsis, so an over-long title wraps and
   spills. Setting the title label to ellipsis long-mode would degrade gracefully
   instead of overlapping. Cosmetic only, since the real title is short.

@@ -128,6 +128,8 @@ void hwSetMqttStackModel(bool enabled,
 void hwSetMqttHa(bool enabled);
 void hwSetMqttBuffer(size_t bytes);
 void hwSetMqttMainStack(size_t bytes, size_t highWater);
+/** Seed what the running slot reads back to the OTA boot health check. */
+void hwSetOtaBoot(const std::string &boot);
 void hwSetBootDefaultsMarker(const std::string &marker);
 void hwSetBootProfile(const std::string &profile);
 void hwSetPsramMemtest(bool enabled);

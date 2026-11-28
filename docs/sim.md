@@ -742,6 +742,9 @@ FURBLE_SIM_MQTT_URI=mqtt://127.0.0.1:1 FURBLE_SIM_MQTT_FAST_RECONNECT=1 \
 `debug` or `release`; `boot.splash_shown` reports whether `BootScreen` actually
 reached the panel and recorded `BOOT_SPLASH_SHOWN`; `psram_memtest` forces the
 full PSRAM test on or off.
+`ota_boot` is `valid`, `pending`, `pending_no_fallback`, `factory` or
+`unrecorded` and selects what the running slot reads back to the OTA boot
+health check; the `ota.*` query keys below describe the model.
 `wifi_fast_connect` is `usable` or `unusable`, `wifi_auth` is `known` or
 `unknown`, and `mqtt_discovery_payload` seeds the retained discovery payload
 size in bytes.
@@ -1439,7 +1442,17 @@ The other namespaces are:
   modeled emitter: a frame opens a 190 ms window, and a light pulse inside it on
   a board that shares the pin (Plus2, G19) counts as a conflict.
   `ota.slot`, `ota.rollback`, `ota.updates` and `ota.commits` report the OTA
-  slot model.
+  slot model. The production OTA boot health check (`src/FurbleOTABoot.cpp`,
+  plan 125) reads and marks that model through `sim/shim/esp_ota_ops.h`:
+  `ota.rollbacks` counts accepted invalid marks and `ota.marks_refused` counts
+  every mark call the model refused. `seed ota_boot` is `valid` (the default),
+  `pending`, `pending_no_fallback`, `factory` or `unrecorded`; the two pending
+  values put a PENDING_VERIFY image in `ota_1`, and `pending_no_fallback`
+  refuses the rollback with `ESP_ERR_OTA_ROLLBACK_FAILED`. The model lives in
+  RAM, so an accepted rollback, which restarts through `Platform::restart()`,
+  does not survive into the resumed boot. `hw-ota-boot-health-valid.txt`,
+  `hw-ota-boot-health-unsafe-reset.txt` and `hw-ota-boot-health-factory.txt`
+  are the scenarios.
 - `mem.*` is the memory profiler: `mem.profile`, `mem.internal_total`,
   `mem.psram_total`, `mem.flash_kb`, `mem.component.<name>`, `mem.leaks`,
   `mem.leak_report`, `mem.owners`, `mem.timeline_samples`,

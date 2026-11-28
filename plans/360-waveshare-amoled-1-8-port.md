@@ -215,7 +215,7 @@ Three facts the port must respect and one it must measure.
 2. Sleep. M5GFX writes `0x10` with no delay on sleep in and `0x11` plus 150 ms
    on sleep out [library: G1 `Panel_AMOLED::setSleep`]. furble already owns a
    120 ms dwell in both directions (`include/FurbleUI.h:1136`,
-   `src/FurbleUI.cpp:1895-1896`), and Arduino's CO5300 header states 120 ms for
+   `src/FurbleUI.cpp:1896-1897`), and Arduino's CO5300 header states 120 ms for
    both transitions [vendor code: W2
    `examples/arduino-v2/libraries/GFX_Library_for_Arduino/src/display/Arduino_CO5300.h`,
    `CO5300_SLPIN_DELAY` and `CO5300_SLPOUT_DELAY`]. The existing single rule
