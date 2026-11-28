@@ -40,9 +40,11 @@
  * drain keeps INT asserted and the handler runs again.
  *
  * No retries: a false return means a transfer failed, and the caller owns any
- * retry. A read() that fails part way returns false and delivers no events,
- * and any event it had already popped is gone, so the caller treats it like
- * an overflow.
+ * retry. A read() that fails while draining returns false and delivers no
+ * events, and any event it had already popped is gone, so the caller treats it
+ * like an overflow. A read() that drains but cannot clear INT_STAT still
+ * delivers the events and returns true with Batch::clearFailed set: the bits
+ * stay latched and INT stays asserted, so the next read() clears them.
  */
 
 namespace Furble {
@@ -76,7 +78,8 @@ class TCA8418 {
   struct Batch {
     uint8_t count;
     Event events[FIFO_DEPTH];
-    bool overflow;  // OVR_FLOW_INT was set: events were lost
+    bool overflow;     // OVR_FLOW_INT was set: events were lost
+    bool clearFailed;  // the INT_STAT clear write failed; INT stays asserted
   };
 
   explicit TCA8418(RegisterBus &bus) : m_Bus(bus) {}
@@ -101,7 +104,8 @@ class TCA8418 {
    * The FIFO read procedure of section 8.3.1.3: INT_STAT, the KEY_LCK_EC event
    * count, then KEY_EVENT_A once per event until the count is spent or a 0
    * reads back, then write 1 to the INT_STAT bits it decoded. An undecodable
-   * code is dropped from the batch but still popped.
+   * code is dropped from the batch but still popped. False only when the drain
+   * failed; a failed clear is reported in Batch::clearFailed.
    */
   bool read(Batch &batch);
 

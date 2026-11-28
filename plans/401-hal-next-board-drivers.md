@@ -86,11 +86,12 @@ Citation gaps rows of `docs/components/cst9217.md`.
 The driver has its own `Port` because registers are 16 bits. `reset()`,
 `identify()`, `read()`, `sleep()` and the pure `decodeFrame()`. Every packet
 waits Tbuf first. Departures from the vendor code, each recorded on the page:
-the reset wait is TRON (100 ms) rather than 30 ms; `identify()` ends with a
-reset so the part returns to dynamic mode rather than staying in command mode;
-the checkcode is checked before the firmware word and retried; a mode command
-is never sent after a failed handshake. `identify()` is bounded at 434.3 ms and
-the test pins the 333.3 ms failure spend exactly.
+the reset wait is TRON (100 ms) rather than 30 ms; every `identify()` exit
+ends with a reset so the part returns to dynamic mode rather than staying in
+command mode; a bad checkcode is retried with a fresh reset; a mode command is
+never sent after a failed handshake. The checks keep the vendor order, firmware
+word first. `identify()` is bounded at 434.3 ms and the test pins that spend
+exactly for a failing part.
 
 ### AXP2101 additions (`lib/hal/AXP2101.{h,cpp}`)
 
@@ -131,7 +132,7 @@ appended to the end of both files so every existing line citation stays valid.
 | TCA9554 driver and new page | done | `lib/hal/TCA9554.cpp`, `docs/components/tca9554.md`, indexed in `docs/components/README.md` |
 | CST9217 driver and page | done | `lib/hal/CST9217.cpp`, `docs/components/cst9217.md` |
 | AXP2101 additions | done | `lib/hal/AXP2101.cpp`, rows 18 to 24 on `docs/components/axp2101.md` |
-| Host tests | done | `tests/host/hal_drivers_test.cpp`, 421 checks |
+| Host tests | done | `tests/host/hal_drivers_test.cpp`, 436 checks |
 | Citation gate pin | done | `tests/test_check_datasheet_citations.py`: (81, 65, 16) from (35, 32, 3) |
 | Board wiring | not in scope | the board PRs |
 | Hardware validation | not done | no board on the bench |
@@ -140,6 +141,25 @@ The host test was mutation checked by hand: removing the TRON wait, the Tbuf
 wait, the REG 84 range limit, OVR_FLOW_M, the FORCE_DPDM mask or the
 OVR_FLOW_INT clear, or moving the watchdog mask or the polarity register, each
 fails at least one case.
+
+## Review follow-up
+
+An independent pre-push review of `fb700c4b` matched the constants and found no
+blocker. Its findings, each verified against the document and fixed in the
+follow-up commit:
+
+| Finding | Verified | Fix |
+| :--- | :--- | :--- |
+| `stopConversion()` left CONV_START out of the write mask; during a continuous conversion REG02 reads 0xD1 and the write-back 0x91 starts a one-shot | yes, Table 8: CONV_START stays high during a conversion | CONV_START masked and written 0; the case starts from 0xD1 and fails without the fix |
+| The watchdog order was documented, not enforced | yes, section 9.3.1 | the three charge setters read REG07 and refuse unless WATCHDOG is 00; `watchdogDisabled()` added; header and page say a charger POR re-enters default mode, WATCHDOG_FAULT reads 1 only there, and a backend re-checks and re-applies. IINLIM survives an expiry but is gated too, as decided |
+| REG09 PUMPX_UP and PUMPX_DN were written back in `shipMode()` | yes, Table 15: both return to 0 after the sequence | both masked and written 0 |
+| A failed TCA8418 INT_STAT clear dropped events already popped | yes | the events are delivered with `Batch::clearFailed`; the next read clears the latch |
+| CST9217 checked the checkcode before the firmware word | yes, SensorLib `.cpp` lines 371 to 383 | the vendor order is restored, so a blank part fails at once |
+| CST9217 left command mode only on success | yes | every `identify()` exit ends with a reset; the bound is 434.3 ms either way |
+| AXP2101 rev 1.0 is self-inconsistent at 3.40 V | yes, section 6.13.2.72: 19 steps from code 88 end at 106, the table labels 107 | noted in `AXP2101.h` and row 22 of `axp2101.md` |
+
+The host test grew from 421 to 436 checks, and each fix was mutation checked:
+reverting it fails at least one case.
 
 ## Gates
 

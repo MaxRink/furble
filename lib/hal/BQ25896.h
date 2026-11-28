@@ -30,6 +30,17 @@
  * trying to leave. Call disableWatchdog() first: the write that starts host
  * mode starts the timer, so the next write must be the one that stops it.
  *
+ * The order is enforced. setInputCurrentLimit(), setChargeCurrent() and
+ * setChargeVoltage() read REG07 first and refuse, writing nothing, unless
+ * WATCHDOG reads 00. ICHG and VREG are what an expiry reverts; IINLIM survives
+ * one (section 9.3.1) but is gated too, so one rule covers every charge
+ * setter. A charger power-on reset, for example a battery swap with no input,
+ * reloads every default and re-enters default mode with the watchdog at 40 s.
+ * WATCHDOG_FAULT (REG0C bit 7) reads 1 only in default mode (section 9.3.1).
+ * A board backend therefore re-checks periodically, with watchdogDisabled()
+ * or readFaults(), and when the part is back in default mode calls
+ * disableWatchdog() and re-applies its settings.
+ *
  * TS pin. Charging is qualified by the battery thermistor on TS (section
  * 9.2.7.5, JEITA). REG00 to REG14 hold no bit that disconnects TS from the
  * charger, so a board must bias TS with its thermistor network; an open or
@@ -132,13 +143,17 @@ class BQ25896 {
   /** REG07 bits 5:4 = 00, section 9.4.8. Keeps the other REG07 bits. */
   bool disableWatchdog(void);
 
+  /** True in `disabled` when REG07 bits 5:4 read 00 (section 9.4.8). */
+  bool watchdogDisabled(bool &disabled);
+
   /**
    * REG00 bits 5:0 IINLIM, 100 to 3250 mA in 50 mA steps (section 9.4.1).
    * Values between steps round down. EN_HIZ and EN_ILIM are kept.
    *
    * The effective limit is the lower of this value and the ILIM pin, and the
    * part rewrites IINLIM itself after input source detection, so a later
-   * plug-in can replace the value set here.
+   * plug-in can replace the value set here. Refused unless the watchdog is
+   * disabled.
    */
   bool setInputCurrentLimit(uint16_t milliamps);
 
@@ -147,13 +162,14 @@ class BQ25896 {
    *
    * 0 is the datasheet's charge disable. Values from 1 to 63 mA are refused
    * rather than rounded down to that disable; other values between steps round
-   * down. EN_PUMPX (bit 7) is kept.
+   * down. EN_PUMPX (bit 7) is kept. Refused unless the watchdog is disabled.
    */
   bool setChargeCurrent(uint16_t milliamps);
 
   /**
    * REG06 bits 7:2 VREG, 3840 to 4608 mV in 16 mV steps (section 9.4.7).
-   * Values between steps round down. BATLOWV and VRECHG are kept.
+   * Values between steps round down. BATLOWV and VRECHG are kept. Refused
+   * unless the watchdog is disabled.
    */
   bool setChargeVoltage(uint16_t millivolts);
 
@@ -169,7 +185,7 @@ class BQ25896 {
    */
   bool startConversion(bool continuous);
 
-  /** Clear CONV_RATE, leaving one-shot mode (REG02 bit 6). */
+  /** Clear CONV_RATE and CONV_START (REG02 bits 6 and 7): one-shot mode, nothing started. */
   bool stopConversion(void);
 
   /**
@@ -201,11 +217,15 @@ class BQ25896 {
    * first. Refused while REG0B reports an input (PG_STAT or a non-zero
    * VBUS_STAT): adapter plug-in is one of the exits section 9.2.10.2 lists, and
    * with an input present the system stays supplied through the converter, so
-   * the call cannot power the device off. FORCE_ICO (bit 7) is written 0.
+   * the call cannot power the device off. FORCE_ICO (bit 7), PUMPX_UP (bit 1)
+   * and PUMPX_DN (bit 0) are written 0.
    */
   bool shipMode(bool delayed);
 
  private:
+  /** watchdogDisabled() that folds a failed read into a refusal. */
+  bool hostModeHeld(void);
+
   RegisterBus &m_Bus;
 };
 

@@ -119,10 +119,9 @@ bool TCA8418::read(Batch &batch) {
   if (!drain(result, status)) {
     return false;
   }
+  // The events are already popped, so a failed clear must not lose them.
   const uint8_t clear = status & INT_DECODED;
-  if ((clear != 0) && !m_Bus.write8(REG_INT_STAT, clear)) {
-    return false;
-  }
+  result.clearFailed = (clear != 0) && !m_Bus.write8(REG_INT_STAT, clear);
   batch = result;
   return true;
 }

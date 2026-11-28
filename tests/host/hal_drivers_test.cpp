@@ -903,6 +903,40 @@ void testBq25896(void) {
   check(charger.disableWatchdog() && bus.regs[0x07] == 0x8D,
         "bq25896 watchdog off is WATCHDOG 00, other REG07 bits kept");
   check(bus.writes == WriteLog {{0x07, 0x8D}}, "bq25896 watchdog disable is one REG07 write");
+  bool disabled = false;
+  check(charger.watchdogDisabled(disabled) && disabled, "bq25896 WATCHDOG 00 reads as disabled");
+
+  // Section 9.3.1: an expiry reverts ICHG and VREG, so the charge setters
+  // refuse, writing nothing, until REG07 WATCHDOG reads 00. A NACKed disable
+  // leaves the 40 s default (Figure 32, 1001 1101) and the setters refuse.
+  {
+    FakeBus fresh;
+    BQ25896 cold(fresh);
+    fresh.regs[0x07] = 0x9D;
+    fresh.regs[0x04] = 0x20;
+    fresh.failAt = 1;  // read 07 passes, the write 07 NACKs
+    check(!cold.disableWatchdog() && fresh.regs[0x07] == 0x9D, "bq25896 NACKed watchdog disable");
+    fresh.writes.clear();
+    check(!cold.setChargeCurrent(704) && fresh.regs[0x04] == 0x20 && fresh.writes.empty(),
+          "bq25896 charge current refused while the watchdog runs");
+    check(!cold.setChargeVoltage(4288) && !cold.setInputCurrentLimit(1500) && fresh.writes.empty(),
+          "bq25896 charge voltage and input limit refused while the watchdog runs");
+    check(cold.watchdogDisabled(disabled) && !disabled, "bq25896 WATCHDOG 01 reads as running");
+    check(cold.disableWatchdog() && cold.setChargeCurrent(704) && fresh.regs[0x04] == 11,
+          "bq25896 charge current accepted once the watchdog is off");
+    // A charger power-on reset puts WATCHDOG back to 01; 10 and 11 are timers
+    // too. Every one of them makes the setters refuse again.
+    for (uint8_t timer : {0x9D, 0xAD, 0xBD}) {
+      fresh.regs[0x07] = timer;
+      fresh.writes.clear();
+      check(!cold.setChargeCurrent(1024) && !cold.setChargeVoltage(4208)
+                && !cold.setInputCurrentLimit(500) && fresh.writes.empty(),
+            "bq25896 setters refuse with WATCHDOG bits " + hex(timer & 0x30));
+    }
+    fresh.regs[0x07] = 0x8D;
+    fresh.failAt = fresh.transfers();  // the REG07 read itself fails
+    check(!cold.setChargeCurrent(704), "bq25896 setter refuses when REG07 cannot be read");
+  }
 
   // REG00 IINLIM bits 5:0, 100 mA offset, 50 mA per code; EN_HIZ and EN_ILIM
   // in bits 7:6 kept.
@@ -956,6 +990,12 @@ void testBq25896(void) {
   check(charger.startConversion(true) && bus.regs[0x02] == 0x51,
         "bq25896 continuous sets CONV_RATE");
   check(charger.stopConversion() && bus.regs[0x02] == 0x11, "bq25896 stop clears CONV_RATE");
+  // A continuous conversion in progress reads CONV_START high (Table 8):
+  // 1101 0001. Writing that bit back with CONV_RATE cleared would start a
+  // one-shot conversion, so stop must write it 0.
+  bus.regs[0x02] = 0xD1;
+  check(charger.stopConversion() && bus.regs[0x02] == 0x11,
+        "bq25896 stop during a conversion writes CONV_START 0");
   bus.regs[0x02] = 0x13;
   check(charger.startConversion(false) && bus.regs[0x02] == 0x91,
         "bq25896 start never writes FORCE_DPDM back");
@@ -1058,6 +1098,10 @@ void testBq25896(void) {
   check(charger.shipMode(false) && bus.regs[0x09] == 0x64, "bq25896 ship mode now");
   bus.regs[0x09] = 0xC4;
   check(charger.shipMode(true) && bus.regs[0x09] == 0x6C, "bq25896 ship mode after tSM_DLY");
+  // PUMPX_UP (bit 1) and PUMPX_DN (bit 0) read 1 while a pulse sequence runs.
+  bus.regs[0x09] = 0xC7;
+  check(charger.shipMode(false) && bus.regs[0x09] == 0x64,
+        "bq25896 ship mode writes FORCE_ICO and PUMPX 0");
   bus.regs[0x09] = 0x44;
   bus.writes.clear();
   bus.regs[0x0B] = 0x06;  // PG_STAT
@@ -1340,7 +1384,12 @@ void testTca8418(void) {
   pad.fifo.clear();
   pad.press(0x81);
   pad.failAt = pad.transfers() + 3;  // the INT_STAT clear fails
-  check(!keypad.read(kept) && kept.count == 7, "tca8418 failed clear is reported");
+  check(keypad.read(kept) && kept.count == 1 && kept.events[0].code == 1 && kept.clearFailed
+            && (pad.intStat & 0x01) != 0,
+        "tca8418 failed clear still delivers the drained events and reports it");
+  pad.failAt = -1;
+  check(keypad.read(kept) && kept.count == 0 && !kept.clearFailed && pad.intStat == 0,
+        "tca8418 the next read clears the latched K_INT");
   check(pad.misuses.empty(), "tca8418 every access is one byte");
 }
 
@@ -1563,18 +1612,27 @@ void testCst9217(void) {
   FakeTouch garbled;
   loadIdentity(garbled, 0x9217, 0x00010203);
   garbled.attributes[0xD1FC] = {0x00, 0x00, 0xCA, 0xCB};
-  check(!CST9217(garbled).identify(id) && garbled.resets == 3,
-        "cst9217 bad checkcode fails after three attempts");
-  check(garbled.delayed == 333'300, "cst9217 failing identify spends the stated 333.3 ms");
+  check(!CST9217(garbled).identify(id) && garbled.resets == 4,
+        "cst9217 bad checkcode fails after three attempts and a final reset");
+  check(garbled.delayed == 434'300, "cst9217 failing identify spends the stated 434.3 ms");
+  check(garbled.events.back() == "delay 100000", "cst9217 a failed identify ends reset");
 
   FakeTouch empty;
   loadIdentity(empty, 0x9217, 0xA5A5A5A5);
-  check(!CST9217(empty).identify(id) && empty.resets == 1,
-        "cst9217 no firmware fails at once, no retry");
+  check(!CST9217(empty).identify(id) && empty.resets == 2,
+        "cst9217 no firmware fails at once and leaves command mode by reset");
+  // The vendor order: the firmware word is checked before the checkcode, so a
+  // blank part with no valid checkcode either still fails at once.
+  FakeTouch blank;
+  loadIdentity(blank, 0x9217, 0xA5A5A5A5);
+  blank.attributes[0xD1FC] = {0xFF, 0xFF, 0xFF, 0xFF};
+  check(!CST9217(blank).identify(id) && blank.resets == 2,
+        "cst9217 blank part fails at once even with a bad checkcode");
   FakeTouch stranger;
   loadIdentity(stranger, 0x1234, 0x00010203);
-  check(!CST9217(stranger).identify(id) && stranger.resets == 1,
-        "cst9217 unknown chip type fails at once");
+  check(!CST9217(stranger).identify(id) && stranger.resets == 2
+            && stranger.events.back() == "delay 100000",
+        "cst9217 unknown chip type fails at once and leaves command mode by reset");
 
   // Touch read: D0 00 then 15 bytes, then the D0 00 AB acknowledge.
   touch.events.clear();

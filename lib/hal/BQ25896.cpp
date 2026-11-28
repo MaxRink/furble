@@ -32,10 +32,13 @@ constexpr uint8_t ICHG_MASK = 0x7F;
 constexpr uint8_t VREG_MASK = 0xFC;
 // REG07 Table 13: WATCHDOG bits 5:4.
 constexpr uint8_t WATCHDOG_MASK = 0x30;
-// REG09 Table 15: FORCE_ICO bit 7, BATFET_DIS bit 5, BATFET_DLY bit 3.
+// REG09 Table 15: FORCE_ICO bit 7, BATFET_DIS bit 5, BATFET_DLY bit 3,
+// PUMPX_UP bit 1, PUMPX_DN bit 0.
 constexpr uint8_t FORCE_ICO = 1U << 7;
 constexpr uint8_t BATFET_DIS = 1U << 5;
 constexpr uint8_t BATFET_DLY = 1U << 3;
+constexpr uint8_t PUMPX_UP = 1U << 1;
+constexpr uint8_t PUMPX_DN = 1U << 0;
 // REG0B Table 17: VBUS_STAT bits 7:5, CHRG_STAT bits 4:3, PG_STAT bit 2,
 // VSYS_STAT bit 0.
 constexpr uint8_t PG_STAT = 1U << 2;
@@ -100,8 +103,24 @@ bool BQ25896::disableWatchdog(void) {
   return m_Bus.update8(REG_TIMER_CONTROL, WATCHDOG_MASK, 0);
 }
 
+bool BQ25896::watchdogDisabled(bool &disabled) {
+  uint8_t timer = 0;
+  if (!m_Bus.read8(REG_TIMER_CONTROL, timer)) {
+    return false;
+  }
+  disabled = (timer & WATCHDOG_MASK) == 0;
+  return true;
+}
+
+bool BQ25896::hostModeHeld(void) {
+  // Section 9.3.1: an expiry would revert the value about to be written, so a
+  // setter only writes while WATCHDOG reads 00.
+  bool disabled = false;
+  return watchdogDisabled(disabled) && disabled;
+}
+
 bool BQ25896::setInputCurrentLimit(uint16_t milliamps) {
-  if ((milliamps < 100) || (milliamps > 3250)) {
+  if ((milliamps < 100) || (milliamps > 3250) || !hostModeHeld()) {
     return false;
   }
   const uint8_t code = static_cast<uint8_t>((milliamps - 100) / 50);
@@ -109,7 +128,7 @@ bool BQ25896::setInputCurrentLimit(uint16_t milliamps) {
 }
 
 bool BQ25896::setChargeCurrent(uint16_t milliamps) {
-  if (((milliamps > 0) && (milliamps < 64)) || (milliamps > 3008)) {
+  if (((milliamps > 0) && (milliamps < 64)) || (milliamps > 3008) || !hostModeHeld()) {
     return false;
   }
   const uint8_t code = static_cast<uint8_t>(milliamps / 64);
@@ -117,7 +136,7 @@ bool BQ25896::setChargeCurrent(uint16_t milliamps) {
 }
 
 bool BQ25896::setChargeVoltage(uint16_t millivolts) {
-  if ((millivolts < 3840) || (millivolts > 4608)) {
+  if ((millivolts < 3840) || (millivolts > 4608) || !hostModeHeld()) {
     return false;
   }
   const uint8_t code = static_cast<uint8_t>((millivolts - 3840) / 16);
@@ -132,7 +151,10 @@ bool BQ25896::startConversion(bool continuous) {
 }
 
 bool BQ25896::stopConversion(void) {
-  return m_Bus.update8(REG_ADC_CONTROL, CONV_RATE | FORCE_DPDM, 0);
+  // CONV_START reads 1 while a conversion runs (Table 8), so it is in the mask
+  // and written 0: a write-back of 1 with CONV_RATE cleared would start a
+  // one-shot conversion.
+  return m_Bus.update8(REG_ADC_CONTROL, CONV_START | CONV_RATE | FORCE_DPDM, 0);
 }
 
 bool BQ25896::conversionBusy(bool &busy) {
@@ -192,7 +214,10 @@ bool BQ25896::shipMode(bool delayed) {
   if (((status & PG_STAT) != 0) || (vbusStatus(status) != VbusStatus::NO_INPUT)) {
     return false;
   }
-  return m_Bus.update8(REG_BATFET_CONTROL, FORCE_ICO | BATFET_DIS | BATFET_DLY,
+  // FORCE_ICO, PUMPX_UP and PUMPX_DN are commands that read 1 while they run
+  // (Table 15), so they are written 0 rather than written back.
+  return m_Bus.update8(REG_BATFET_CONTROL,
+                       FORCE_ICO | BATFET_DIS | BATFET_DLY | PUMPX_UP | PUMPX_DN,
                        static_cast<uint8_t>(BATFET_DIS | (delayed ? BATFET_DLY : 0)));
 }
 
