@@ -204,7 +204,9 @@ class AXP2101 {
    *
    * DCDC3: 500 to 1200 mV in 10 mV steps (codes 0 to 70), then 1220 to 1540 mV
    * in 20 mV steps (codes 71 to 87). Revision 1.0 also lists 1600 to 3400 mV in
-   * 100 mV steps (codes 88 to 106); revision 1.4, whose history entry reads
+   * 100 mV steps, and is not self-consistent there: it says 19 steps from
+   * 1011000 (1.60 V), which ends at code 106, but labels 1101011 (code 107)
+   * 3.40 V and reserves from 1101100. Revision 1.4, whose history entry reads
    * "Update description of DCDC3", marks codes 88 and above reserved and its
    * feature list and electrical table end the range at 1.54 V. The driver
    * follows 1.4 and refuses anything above 1540 mV. A board that needs DCDC3

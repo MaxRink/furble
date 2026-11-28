@@ -76,12 +76,9 @@ CST9217::Attribute CST9217::readAttributes(Identity &identity) {
     return Attribute::BUS;
   }
 
-  // The checkcode is checked first: it is what says the other three reads
-  // came from the attribute block, so a bad one is a read to retry, not a
-  // statement about the firmware. The vendor checks the firmware word first.
-  if ((le32(checkcode) & 0xFFFF0000U) != CHECKCODE_MARK) {
-    return Attribute::BAD_CHECKCODE;
-  }
+  // The vendor order: the firmware word first, so a blank part fails at once
+  // instead of spending every retry on a checkcode it may never produce, then
+  // the checkcode, then the chip type.
   Identity id = {};
   id.resolutionX = le16(&resolution[0]);
   id.resolutionY = le16(&resolution[2]);
@@ -92,6 +89,9 @@ CST9217::Attribute CST9217::readAttributes(Identity &identity) {
   if (id.firmwareVersion == NO_FIRMWARE) {
     return Attribute::NO_FIRMWARE;
   }
+  if ((le32(checkcode) & 0xFFFF0000U) != CHECKCODE_MARK) {
+    return Attribute::BAD_CHECKCODE;
+  }
   if ((id.chipType != CHIP_ID_CST9217) && (id.chipType != CHIP_ID_CST9220)) {
     return Attribute::WRONG_CHIP;
   }
@@ -101,24 +101,23 @@ CST9217::Attribute CST9217::readAttributes(Identity &identity) {
 
 bool CST9217::identify(Identity &identity) {
   Identity id = {};
+  Attribute result = Attribute::BUS;
   for (uint8_t attempt = 0; attempt < IDENTIFY_ATTEMPTS; attempt++) {
     reset();
-    switch (readAttributes(id)) {
-      case Attribute::OK:
-        // Back to dynamic mode, the state after reset (datasheet 10.2).
-        reset();
-        identity = id;
-        return true;
-      case Attribute::NO_FIRMWARE:
-      case Attribute::WRONG_CHIP:
-        return false;
-      case Attribute::BUS:
-      case Attribute::BAD_CHECKCODE:
-      default:
-        break;
+    result = readAttributes(id);
+    if ((result != Attribute::BUS) && (result != Attribute::BAD_CHECKCODE)) {
+      // OK, NO_FIRMWARE and WRONG_CHIP: a reset changes none of them.
+      break;
     }
   }
-  return false;
+  // Every exit leaves command mode for dynamic mode, the state after reset
+  // (datasheet 10.2).
+  reset();
+  if (result != Attribute::OK) {
+    return false;
+  }
+  identity = id;
+  return true;
 }
 
 CST9217::Touch CST9217::decodeFrame(const uint8_t (&frame)[FRAME_BYTES]) {

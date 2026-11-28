@@ -114,15 +114,16 @@ class CST9217 {
   /**
    * Reset, enter command mode, read the attribute block and check it, then
    * reset again so the part is back in dynamic mode (section 10.2) rather than
-   * the command mode the vendor driver leaves it in.
+   * the command mode the vendor driver leaves it in. Every return, success or
+   * failure, ends with that reset.
    *
-   * A failed transfer or a checkcode whose high half is not 0xCACA is retried
-   * with a fresh reset, up to IDENTIFY_ATTEMPTS. A part that reports no
-   * firmware (version 0xA5A5A5A5) or an unknown chip type fails at once: a
-   * reset does not change either. Worst case, three failing attempts, is
-   * 3 * (1 ms + 100 ms + 10 ms + 5 * 20 us) = 333.3 ms, and a success adds the
-   * final 101 ms reset, so the call is bounded by 434.3 ms. It blocks the
-   * calling task for that long.
+   * The checks run in the vendor order. A part that reports no firmware
+   * (version 0xA5A5A5A5) fails at once, then an unknown chip type fails at
+   * once: a reset changes neither. A failed transfer or a checkcode whose high
+   * half is not 0xCACA is retried with a fresh reset, up to IDENTIFY_ATTEMPTS.
+   * Each attempt costs 1 ms + 100 ms + 10 ms + 5 * 20 us = 111.1 ms, and the
+   * final reset 101 ms, so three attempts and the final reset bound the call
+   * at 434.3 ms. It blocks the calling task for that long.
    */
   bool identify(Identity &identity);
 
