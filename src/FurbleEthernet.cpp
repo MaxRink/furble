@@ -352,6 +352,24 @@ class EspEthTransport final: public Ethernet::Transport {
     m_Callback = nullptr;
   }
 
+  // Ethernet::getIP() calls this only while a GOT_IP event has connected the
+  // wire and the transport is still published, so init() has finished writing
+  // m_Netif and stop() has not destroyed it. Both esp-netif reads are plain
+  // loads of the lwIP netif (esp_netif_lwip.c esp_netif_is_netif_up and
+  // esp_netif_get_ip_info), so they are safe under the Ethernet state lock.
+  std::string assignedAddress(void) override {
+    if ((m_Netif == nullptr) || !esp_netif_is_netif_up(m_Netif)) {
+      return {};
+    }
+    esp_netif_ip_info_t info = {};
+    if ((esp_netif_get_ip_info(m_Netif, &info) != ESP_OK) || (info.ip.addr == 0)) {
+      return {};
+    }
+    char ip[16] = {};
+    esp_ip4addr_ntoa(&info.ip, ip, sizeof(ip));
+    return ip;
+  }
+
  private:
   /**
    * Pulse RESETn low for the datasheet minimum and release it.
@@ -518,13 +536,18 @@ void Ethernet::stop(void) {
 }
 
 bool Ethernet::isConnected(void) {
-  std::lock_guard<std::mutex> lock(g_StateMutex);
-  return g_LinkUp && g_Connected;
+  return !getIP().empty();
 }
 
 std::string Ethernet::getIP(void) {
+  // Hold the state lock across the transport query: stop() clears g_Transport
+  // under this lock before it stops and frees the transport, so a non-null
+  // pointer here stays alive until the query returns.
   std::lock_guard<std::mutex> lock(g_StateMutex);
-  return g_IP;
+  if (!g_LinkUp || !g_Connected || (g_Transport == nullptr)) {
+    return {};
+  }
+  return g_Transport->assignedAddress();
 }
 
 }  // namespace Furble

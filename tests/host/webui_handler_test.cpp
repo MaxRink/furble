@@ -153,6 +153,17 @@ int main() {
         "the status page did not report the fresh address as connected");
   check(gotStatus.responseBody.find("\"ip\":\"192.0.2.10\"") != std::string::npos,
         "the status page did not report the cached address");
+  // Plan 342 follow-up: between the netif taking a lease and GOT_IP filling
+  // the cache, the live answer is true and the cache is still empty. The page
+  // must take the address from the same live read as connected.
+  Furble::WiFi::cachedIp.clear();
+  const auto raceStatus = host_webui_http::invoke(HTTP_GET, "/api/status", validHeaders, "");
+  check(raceStatus.responseBody.find("\"connected\":true,\"ip\":\"\"") == std::string::npos,
+        "the status page sent connected:true with an empty ip before GOT_IP");
+  check(
+      raceStatus.responseBody.find("\"connected\":true,\"ip\":\"192.0.2.10\"") != std::string::npos,
+      "the status page did not report the live address before GOT_IP");
+  Furble::WiFi::cachedIp = "192.0.2.10";
 
   auto noAuth = validHeaders;
   noAuth.erase("Authorization");

@@ -493,7 +493,7 @@ bool WebUI::networkReady(void) const {
     return true;
   }
 #if defined(FURBLE_ETHERNET)
-  return Ethernet::isConnected() && !Ethernet::getIP().empty();
+  return Ethernet::isConnected();
 #else
   return false;
 #endif
@@ -1144,18 +1144,18 @@ std::string WebUI::buildStatusJSON(void) const {
   cJSON_AddNumberToObject(batteryJSON, "current", battery.current);
   cJSON_AddBoolToObject(batteryJSON, "charging", battery.charging);
   const WiFi::status_t wifi = WiFi::getStatus();
-  // Report the same live answer as the readiness gate. The cached snapshot
-  // keeps the last address after a lease loss, so reporting it showed a dead
-  // address as connected in the status page.
-  bool connected = WiFi::hasAssignedAddress();
-  bool wireless = connected;
-  std::string ip = connected ? wifi.ip : std::string();
+  // Report the same live answer as the readiness gate, and take the address
+  // from the same read. The cached snapshot keeps the last address after a
+  // lease loss and fills only when GOT_IP runs, so pairing it with the live
+  // answer could send connected:true with an empty or dead ip.
+  std::string ip = WiFi::assignedAddress();
+  const bool wireless = !ip.empty();
 #if defined(FURBLE_ETHERNET)
-  if (!connected && Ethernet::isConnected()) {
-    connected = true;
+  if (!wireless) {
     ip = Ethernet::getIP();
   }
 #endif
+  const bool connected = !ip.empty();
   cJSON *networkJSON = cJSON_AddObjectToObject(root, "network");
   cJSON_AddBoolToObject(networkJSON, "connected", connected);
   cJSON_AddStringToObject(networkJSON, "ip", ip.c_str());
