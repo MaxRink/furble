@@ -41,10 +41,10 @@ PDF not to reintroduce the class-first bug
 
 | Message | Class | Id | Role | Citation |
 | :--- | ---: | ---: | :--- | :--- |
-| CFG-MSG | 0x06 | 0x01 | per-message output rate | `include/FurbleGPS.h:506-507` |
+| CFG-MSG | 0x06 | 0x01 | per-message output rate | `include/FurbleGPS.h:511-512` |
 | CFG-RATE | 0x06 | 0x04 | measurement period | `src/FurbleGPS.cpp:1646-1649` |
-| CFG-NAVX | 0x06 | 0x07 | constellation and dynamic model | `include/FurbleGPS.h:508` |
-| AID-INI | 0x0B | 0x01 | time and position aiding | `include/FurbleGPS.h:512-513` |
+| CFG-NAVX | 0x06 | 0x07 | constellation and dynamic model | `include/FurbleGPS.h:513` |
+| AID-INI | 0x0B | 0x01 | time and position aiding | `include/FurbleGPS.h:517-518` |
 | MON-HW | 0x0A | 0x09 | interference snapshot | `lib/furble/protocol/GpsCasic.h:236-237` |
 | MSG-GPSEPH | 0x08 | 0x07 | GPS ephemeris | `lib/furble/protocol/GpsCasic.h:176` |
 | MSG-GPSION | 0x08 | 0x06 | GPS ionosphere | `lib/furble/protocol/GpsCasic.h:177` |

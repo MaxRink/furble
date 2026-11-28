@@ -933,10 +933,14 @@ void furble_sim_uart_set_text_variant(bool noFixRate,
                                       bool noSearch,
                                       bool lc76g,
                                       bool noFlash,
-                                      bool silent) {
+                                      bool silent,
+                                      bool qzssStuck,
+                                      bool saveDropsSys) {
   std::lock_guard<std::mutex> lock(gpsMutex);
   quectelOptions.noFixRate = noFixRate;
   quectelOptions.noSearchMode = noSearch;
+  quectelOptions.qzssStuck = qzssStuck;
+  unicoreOptions.saveDropsSys = saveDropsSys;
   // An LC76G version string selects the Q76 search-mode and navigation tables
   // in the model, as the string selects them in the driver.
   quectelOptions.version =

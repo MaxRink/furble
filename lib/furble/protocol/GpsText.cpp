@@ -533,13 +533,26 @@ bool checkMatches(const Check &check, const Line &line) {
   }
   uint32_t value = 0;
   if (check.flags) {
-    for (size_t i = check.field; (i < line.fields.size()) && ((i - check.field) < 32); i++) {
+    // Only the masked flags are read: a reply carries fields after them (the
+    // PAIR067 Reserved field, Q76 2.3.16 page 45) that the plan does not decide
+    // and that may be empty. Every masked flag has to be there.
+    size_t width = 0;
+    while ((width < 32) && ((check.mask >> width) != 0)) {
+      width++;
+    }
+    if (line.fields.size() < check.field + width) {
+      return false;
+    }
+    for (size_t bit = 0; bit < width; bit++) {
+      if (((check.mask >> bit) & 1U) == 0) {
+        continue;
+      }
       uint32_t flag = 0;
-      if (!parseUnsigned(line.fields[i], flag)) {
+      if (!parseUnsigned(line.fields[check.field + bit], flag)) {
         return false;
       }
       if (flag != 0) {
-        value |= 1UL << (i - check.field);
+        value |= 1UL << bit;
       }
     }
   } else if (!parseUnsigned(line.fields[check.field], value)) {

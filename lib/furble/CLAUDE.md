@@ -257,7 +257,9 @@ protocol core.
   and `forget()` is for anything that may have cost the receiver its RAM. It
   must never let a plan be skipped on a guess. A plan's `GpsText::Check` is
   the read that proves it: `checkMatches()` compares one field, or a run of
-  0/1 flags packed into bits, under a mask. A Quectel getter's `$PAIR001`
+  0/1 flags packed into bits, under a mask. In flags mode it reads exactly the
+  fields the mask spans and requires each of them, so a trailing Reserved
+  field is never parsed. A Quectel getter's `$PAIR001`
   result 0 is not its answer; only the value line under `Command::ack` is.
   `PAIR066` goes first in the Quectel queue, with `SEARCH_SETTLE_MS` after it,
   because the module reboots on it. A Quectel part the Q29 document

@@ -58,7 +58,7 @@ agent owns. See the fold-in list at the end.
 - The code sends the decimal form. `configure()` stores
   `GPS_CONSTEL` as `m_NavxConstelVal` (`src/FurbleGPS.cpp:1658`) and builds
   `"PCAS04," + std::to_string(m_NavxConstelVal)` (`:1633` and `:2815`), bounded
-  by `CONSTELLATION_MAX = 7` (`include/FurbleGPS.h:394`). The roller labels in
+  by `CONSTELLATION_MAX = 7` (`include/FurbleGPS.h:399`). The roller labels in
   `include/FurbleUI.h:848` are the V4.2.0.3 enumeration.
 - An AT6668 therefore receives a value it understands. 1 to 7 are valid hex
   digits and select the same systems on a V6.3.2 receiver, because GPS, BDS and
@@ -193,7 +193,7 @@ power save still writes `OPERATEMODE` last.
   the label does not. That is a documentation error, and those files belong to
   another agent.
 - No timeout in the firmware is derived from 108 s. The only acquisition bound is
-  `ACQUIRE_TIMEOUT_MS = 30 s` (`include/FurbleGPS.h:533`), and it is a silence
+  `ACQUIRE_TIMEOUT_MS = 30 s` (`include/FurbleGPS.h:538`), and it is a silence
   bound, not a time-to-first-fix bound: an expired deadline only acts when no
   checksum-valid sentence has arrived (`src/FurbleGPS.cpp:950` to `:955`), and a
   receiver that is working prints GGA and RMC with empty fields from the moment

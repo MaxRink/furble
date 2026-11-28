@@ -123,12 +123,16 @@ void furble_sim_uart_set_rail(bool on);
 std::string furble_sim_m10_query(const std::string &key);
 // The documented gaps of the virtual vendor text parts: LC76G (PA) refuses
 // PAIR050, LC29H (BA) and friends refuse PAIR066, a flashless Unicore product
-// refuses CFGSAVE, and a silent Unicore part answers nothing at all.
+// refuses CFGSAVE, and a silent Unicore part answers nothing at all. Two fault
+// models follow: a PAIR067 that always reports QZSS on, and a CFGSAVE that
+// does not keep the system mask.
 void furble_sim_uart_set_text_variant(bool noFixRate,
                                       bool noSearch,
                                       bool lc76g,
                                       bool noFlash,
-                                      bool silent);
+                                      bool silent,
+                                      bool qzssStuck,
+                                      bool saveDropsSys);
 // Virtual Quectel and Unicore observability, see furble_sim_text_query.
 std::string furble_sim_text_query(const std::string &key);
 // Virtual Quectel and Unicore faults: gps-text-mute/unmute, deaf/hear, reboot

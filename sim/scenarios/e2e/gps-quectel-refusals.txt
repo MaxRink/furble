@@ -33,6 +33,11 @@ assert-eventually 5000 gps.config.2.state ACKED
 assert gps.text.refused none
 assert_min gps.text.naks 2
 
+# The refused search mode is the value the PAIR067 read-back compares, so no
+# read could ever confirm the plan: the read-back is off for the session
+# instead of costing a reboot on every wake. Plan 388, fourth follow-up.
+assert gps.text.readback off
+
 # The refused rate left the receiver at its own 1 Hz, and 5 s is not a
 # documented backup interval, so nothing was sent and the receiver is still
 # awake and fixing.

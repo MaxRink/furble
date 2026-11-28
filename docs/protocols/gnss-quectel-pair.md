@@ -76,7 +76,8 @@ A plan carries one cheap read whose answer tells whether the receiver runs it.
 When the plan writes `PAIR066`, that read is `PAIR067`, the search mode getter,
 answered `$PAIR001,067,0` and then `$PAIR067,<GPS>,<GLO>,<GAL>,<BDS>,<QZSS>,<Reserved>`
 (Q76 2.3.16 pages 44 and 45, Q29 2.4.16 page 65, whose example is `$PAIR067*3B`
-answered `$PAIR067,1,1,1,1,1,0*3A`). The five flags are compared with the plan.
+answered `$PAIR067,1,1,1,1,1,0*3A`). The five flags are compared with the plan;
+the Reserved field after them is not read.
 Otherwise it is `PAIR051`, the fix rate getter, answered `$PAIR051,<Time>` in
 milliseconds (Q76 2.3.10 page 39, example `$PAIR051,1000*13`), and compared with
 the planned interval. For a getter the `$PAIR001` result 0 only says the command
@@ -90,6 +91,17 @@ copy and sends the plan again, and the save waits for a read that matches. A
 plan whose every command timed out, which no wake will resend in continuous
 mode, is retried after `GPS::TEXT_RETRY_MS` (30 s), doubling up to
 `GPS::TEXT_RETRY_MAX` (3) times. Those two values are furble's own.
+
+The read-back is bounded per session, because neither document states what a
+save keeps or how every part reports a getter. Two read-back failures in a row
+that no refusal explains, or one refusal (of the read, or of the plan's own
+write of the value it checks), turn the read-back off for the session: the
+plan is then saved once without it and later wakes skip it, and `gps text`
+prints `readback: off`. Two saves in a row that the next wake did not find
+stop further saves for the session (`flash: stopped`), so the plan is applied
+on every wake but the flash is not rewritten each time. Both limits are
+furble's own values (`GPS::TEXT_CHECK_MISS_MAX`, `GPS::TEXT_SAVE_MISS_MAX`);
+plan 388, fourth follow-up.
 
 ## Commands furble sends
 
@@ -149,7 +161,7 @@ Above 1 Hz the GNSS engine must be powered off before `PAIR513` or `PAIR511`,
 and `PAIR382,1` has to go first so the port still accepts the save (Q76 2.3.45
 note 2 page 69, 2.3.3 note 1 page 34, 2.3.30 note 2 page 57). The driver sends
 `PAIR382,1`, `PAIR003`, `PAIR513`, `PQTMSAVEPAR` and `PAIR511`
-(`src/FurbleGPSText.cpp:632`), after the read-back above has matched. It does so whatever the fix rate: the extra frames
+(`src/FurbleGPSText.cpp:696`), after the read-back above has matched. It does so whatever the fix rate: the extra frames
 are short and the rail is about to be cut. The save path only runs on a board
 that can cut the rail and has no backup supply.
 
@@ -157,7 +169,7 @@ The save follows a change, not a power cycle: both save commands "must be sent
 every time the parameters are modified" when the backup domain is not powered
 (Q76 2.3.44 note 1 page 68, 2.3.45 note 1 page 69). The driver keeps a
 fingerprint of the plan the receiver runs and of the one in its flash, and saves
-only when they differ (`src/FurbleGPSText.cpp:667`). A rail wake boots the part
+only when they differ (`src/FurbleGPSText.cpp:734`). A rail wake boots the part
 from that flash, so the plan is not sent again either: a duty wake costs no
 flash write and no `PAIR066` reboot. The fingerprints live with the text backend
 state, so a new GPS session applies and saves once more. They are trusted only

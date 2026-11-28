@@ -254,9 +254,10 @@ Plan plan(const GpsText::Request &request) {
 
   // The read-back: the L1 and SBAS bits of the constellation mask are what the
   // write decides and the receiver's own default is unlikely to equal, so they
-  // check the plan; without one, the navigation rate (UC 3.3 Table 3-18 page
-  // 43, $CFGNAV,MeasRate,NavRate,DRNavRate). A plan with neither has nothing to
-  // read back.
+  // check the plan; without one, MeasRate, the first field of the navigation
+  // rate read (UC 3.3 Table 3-18 page 43, $CFGNAV,MeasRate,NavRate,DRNavRate).
+  // The plan writes both rates equal. A plan with neither has nothing to read
+  // back.
   if (plan.sys_mask != 0) {
     plan.check.read = systemQuery();
     plan.check.read.check = true;
@@ -266,7 +267,7 @@ Plan plan(const GpsText::Request &request) {
   } else if (plan.rate_ms != 0) {
     plan.check.read = navQuery();
     plan.check.read.check = true;
-    plan.check.field = 1;
+    plan.check.field = 0;
     plan.check.expect = plan.rate_ms;
   }
 

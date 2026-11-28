@@ -702,3 +702,66 @@ part reports QZSS in `PAIR067` as the plan wrote it is not stated beyond the
 example; a part that did not would fail the read-back on every wake, which
 costs a resend and a reboot but never a wrong skip. The retry constants and the
 `PAIR066` settle are furble's own values.
+
+## Follow-up: bounding the read-back
+
+State: implemented on `fix/gnss-388-512-review`, on top of the third
+follow-up. A targeted review of that commit found that the read-back could
+bring back B2 (a flash write on every wake) and S5 (a reboot on every wake)
+with no bound, because it trusted a read whose meaning the documents do not pin
+down. The rule this section adds: the read-back is evidence only while it can
+be confirmed, and the cost of not being able to confirm it is bounded per
+session.
+
+| Finding | Verified against | Verdict | Fix | Test |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 a save that does not keep the checked field rewrote flash on every wake | `PAIR513` covers "the current configurations" (Q76 2.3.45 page 68), which is not enumerated; `CFGSAVE` likewise (UC 3.3 Table 3-24 page 47) | confirmed: a SKIP read mismatched, `textCheckFailed()` reset `saved`, the plan resent, the save read matched and the save ran again, every wake | the first SKIP read after a save tells whether the save kept what it checks (`save_unverified`). After `TEXT_SAVE_MISS_MAX` (2) such misses in a row, `save_distrusted` makes `textSave()` refuse for the session, logged once at WARN and reported as `flash: stopped` in `gps text` and `gps.text.flash` in the simulator. The plan is still applied on every wake | `gps-unicore-save-drops` (exactly 2 saves, then none over 60 s of wakes, the plan still applied); reverting the refusal gives 6 saves |
+| 2 a read-back that never matches cost one reboot per wake | `PAIR067` reporting QZSS, rate rounding, an extra bit or no answer: none is stated by Q76 2.3.16 or 2.3.10 beyond one example each | confirmed: a failed save read reset the ledger, so every wake sent `PAIR066` or `CFGSYS` again | `check_misses` counts read-back failures in a row that no refusal explains, a match resets it. At `TEXT_CHECK_MISS_MAX` (2) the read-back is off for the session (`check_distrusted`): the save goes ahead without the read and later wakes skip without one, the ce55f073 rule. A refusal is definite, so it distrusts at once: the getter refused, or the plan's own write of the checked value refused (or, on Unicore, the mask read answered with no mask), because then the receiver runs its own value and no read can ever match. Logged once at WARN, reported as `readback: off` and `gps.text.readback` | `gps-quectel-readback-stuck` (2 reboots and one save, then none over 60 s of wakes); `gps-quectel-refusals` now asserts `readback off` after the refused `PAIR066` |
+| 3 the `PAIR067` flags loop parsed every field, Reserved included | Q76 2.3.16 page 45: `$PAIR067,<GPS>,<GLO>,<GAL>,<BDS>,<QZSS>,<Reserved>` | confirmed: `$PAIR067,1,0,1,0,0,` never matched | `checkMatches()` reads exactly the masked flags and requires each of them to be present | gps-text: an empty Reserved matches, a Reserved value is ignored, a reply without QZSS does not match |
+| nit CFGNAV compared NavRate while the plan said MeasRate | UC 3.3 Table 3-18 page 43, `$CFGNAV,MeasRate,NavRate,DRNavRate` | confirmed | the check reads field 0, MeasRate | gps-text: `CFGNAV,500,1000,0` confirms a 500 ms plan and `CFGNAV,1000,500,0` does not |
+
+Why N is 2. A real disturbance, a silent reboot or a swapped unit, fails one
+read; the plan is then resent and drains clean, and the next read is made
+against a receiver that has just been given the plan, so it matches and resets
+the count (`gps-unicore-silent-reboot`, `gps-unicore-swap`). A second failure
+in a row comes after a clean resend and says the read cannot confirm the plan
+on this part. Three would buy no extra discrimination, because nothing changes
+between the second and the third read, and would cost one more `PAIR066` or
+`CFGSYS` reboot. The same argument sets the save bound at 2: one miss after a
+save can be a disturbance at the cut, two in a row after two clean saves is the
+save itself. Both values are furble's own and reset on a new GPS session or a
+different receiver identity (`textResetBounds()`).
+
+What a distrusted read-back gives up: a unit swapped later in the same session
+is caught only by the identification query on the rail wake, not by the value
+read, which is the ce55f073 behaviour plus that query. A stopped flash costs a
+`PAIR066` or `CFGSYS` reboot on every wake, which is the price of applying the
+plan on a part that cannot keep it; the alternative was a flash write per wake.
+
+Mutation evidence, each reverted in place: the save refusal (`gps-unicore-save-drops`
+fails with 6 saves), the miss count (`gps-quectel-readback-stuck` fails, the
+read-back stays on), the refusal distrust (`gps-quectel-refusals` fails), the
+masked-flag width (gps-text fails) and the CFGNAV field (gps-text fails).
+
+UNVERIFIED, added: whether any Quectel or Unicore save leaves the checked field
+out, and whether any getter reports a value other than the one written. The two
+fault models (`seed gps_unicore_save_drops_sys`, `seed gps_quectel_qzss_stuck`)
+are furble's, not a documented part.
+
+## Review audit
+
+All four review rounds on `fix/gnss-388-512-review`, for the merge gate. Every
+finding was re-read against the document or the code before it was changed,
+and every one is fixed, already fixed, or recorded as a false positive with its
+evidence. The tables above carry the citations; this is the index.
+
+| Round | Commit | Findings | Disposition |
+| :--- | :--- | :--- | :--- |
+| 1, review of PRs 550 and 552 | 15a67f00 | B1 `$CFGSAVE` then an immediate cut; B2 flash on every wake; S1 busy never reached; S2 LC29H dual-band rule; S3 `CFGSYS` stripped L5; S5 `PAIR066` and `CFGSYS` on every wake; S6 LC29H `PAIR080`; S7 settings docs; S8 citations; the nits in that table. S4 and the F10 items are in the plan 512 follow-up | all fixed except two nits: "2.3.30 has no note" was partly false (2.3.30 has notes 1 to 3 on page 57; the page was wrong and is corrected), and the u-blox `TXT` for the text probes was left as harmless and UNVERIFIED. The pending-ack nit was partly true and the model was changed for `PAIR511` only |
+| 2, pre-push review of the fingerprint logic | ce55f073 | 1 `held` survived a restart, a silent receiver and a relock; 2 a re-entry mid-plan dropped the queue; 3 a trailing `$OK` credited to the write; 4 no LC76G scenario; 5 power-off cut inside a `$CFGSAVE` second; nits 6 to 11 | all fixed (`GpsText::Ledger`); the mutation claim for finding 2 was corrected in round 3 |
+| 3, review of ce55f073 | 1afc8457 | 1 the ledger trusted a plan it could not see (silent reboot, swap, spoiled plan in continuous mode); 2 a save could start during a power-off teardown; 3 `restarted` stored before the frame; 4 `PAIR066` last; nits: SEND kept `held`, the rail hold atomic, `m_TextState` read without its mutex | all fixed; the read-back decision is the coordinator's; items 3 and the mutex nit have no deterministic test, recorded as such |
+| 4, targeted review of 1afc8457 | this commit | 1 unbounded flash writes; 2 unbounded reboots; 3 `PAIR067` Reserved parsed; nit CFGNAV field | all fixed, this section |
+
+Open after all four rounds, and not claimed: every row of section 12, and the
+UNVERIFIED notes of each follow-up, need a device. No Quectel or Unicore part
+has run any of this.

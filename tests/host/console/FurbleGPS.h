@@ -104,6 +104,8 @@ class GPS {
     uint8_t standby;
     uint8_t last_op;
     uint8_t last_verdict;
+    bool readback_off;
+    bool flash_off;
   };
 
   /** UBX receiver state, mirroring the firmware struct. */
