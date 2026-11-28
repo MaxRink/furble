@@ -38,7 +38,9 @@ static_assert(!std::is_abstract<Furble::Display::PanelCO5300Round466>::value,
 
 #if FURBLE_HAS_PANEL_UC8253
 
+#include <esp_log.h>
 #include <algorithm>
+#include <cstring>
 #include <lgfx/v1/Bus.hpp>
 #include <lgfx/v1/misc/colortype.hpp>
 #include <lgfx/v1/misc/pixelcopy.hpp>
@@ -64,12 +66,13 @@ constexpr uint8_t CMD_DTM2 = 0x13;  // NEW data in KW mode, page 21
 constexpr uint8_t CMD_CDI = 0x50;   // VCOM and data interval, page 29
 constexpr uint8_t CMD_PTL = 0x90;   // partial window, page 37
 constexpr uint8_t CMD_PTIN = 0x91;  // partial in, page 37
-constexpr uint8_t PTL_SCAN_ALL = 0x01;
 
 // A quality refresh flashes the inverted image first (M5GFX's epd_quality).
 constexpr uint32_t QUALITY_SETTLE_MS = 300;
 
 constexpr size_t PIXEL_CHUNK = 16;
+
+constexpr const char *TAG = "uc8253";
 
 uint32_t luminance(const lgfx::swap565_t &c) {
   return (c.R8() + (c.G8() << 1) + c.B8()) >> 2;
@@ -115,32 +118,76 @@ bool PanelUC8253::init(bool use_reset) {
   if (_cfg.pin_busy >= 0) {
     lgfx::pinMode(_cfg.pin_busy, lgfx::pin_mode_t::input);
   }
+  // Allocates the frame buffer. This is the only allocation the class makes;
+  // waking from sleep reuses the buffer (wake()).
   if (!lgfx::Panel_HasBuffer::init(use_reset)) {
     return false;
   }
-  if (!waitBusy()) {
+  // White, so the first transfer never sends uninitialised memory.
+  std::memset(_buf, 0xFF, _get_buffer_length());
+  m_DeepSleep = false;
+  if (!startController()) {
     return false;
   }
-
-  startWrite(true);
-  for (uint8_t i = 0; auto cmds = getInitCommands(i); i++) {
-    command_list(cmds);
-  }
-  m_PoweredOn = true;
-
-  setInvert(_invert);
   setRotation(_rotation);
+  sendFullFrame();
+  return true;
+}
 
+bool PanelUC8253::startController(void) {
+  startWrite(true);
+  // Reset, power on, panel setup, waiting on BUSY_N before and after each
+  // list (GDEQ-DS 3.6.1 p16; the soft reset keeps BUSY_N low, UC8253-DS p14).
+  bool ok = waitBusy();
+  for (uint8_t i = 0; ok; i++) {
+    const uint8_t *cmds = getInitCommands(i);
+    if (cmds == nullptr) {
+      break;
+    }
+    command_list(cmds);
+    ok = waitBusy();
+  }
+  if (ok) {
+    m_PoweredOn = true;
+    _bus->writeCommand(CMD_CDI, 8);
+    _bus->writeData(Panel::uc8253Cdi(false, _invert ^ _cfg.invert), 8);
+  }
+  endWrite();
+  return ok;
+}
+
+void PanelUC8253::sendFullFrame(void) {
+  // OLD and NEW both become the buffer, so the next refresh drives only what
+  // changes after this point.
+  startWrite(true);
   m_RangeOld.top = 0;
   m_RangeOld.left = 0;
   m_RangeOld.right = _cfg.panel_width - 1;
   m_RangeOld.bottom = _cfg.panel_height - 1;
   execTransfer(CMD_DTM2, m_RangeOld);
   closeTransfer();
-  _range_mod = m_RangeOld;
-
+  clearRange(_range_mod);
   endWrite();
-  return true;
+}
+
+void PanelUC8253::wake(void) {
+  // Only a hardware reset ends deep sleep (UC8253-DS p20): RST_N low for at
+  // least 50 us (p6), then more than 1 ms before a command (GDEQ-DS p17 note 4).
+  rst_control(false);
+  lgfx::delay(Panel::UC8253_RESET_LOW_MS);
+  rst_control(true);
+  lgfx::delay(Panel::UC8253_RESET_SETTLE_MS);
+  m_DeepSleep = false;
+  if (startController()) {
+    // The reset cleared the controller's OLD and NEW memory, and the buffer
+    // may hold drawing made while asleep, so the next display() sends and
+    // refreshes the whole panel instead of a difference.
+    clearRange(m_RangeOld);
+    _range_mod.left = 0;
+    _range_mod.top = 0;
+    _range_mod.right = _cfg.panel_width - 1;
+    _range_mod.bottom = _cfg.panel_height - 1;
+  }
 }
 
 void PanelUC8253::waitDisplay(void) {
@@ -159,6 +206,11 @@ bool PanelUC8253::waitBusy(uint32_t timeout) {
   const uint32_t start = lgfx::millis();
   while (!lgfx::gpio_in(_cfg.pin_busy)) {
     if (lgfx::millis() - start > timeout) {
+      // A command sent now is ignored (UC8253-DS p46). Report it; the caller
+      // carries on so a stuck line cannot hang the UI task.
+      ++m_BusyTimeouts;
+      ESP_LOGE(TAG, "BUSY_N still low after %u ms (%u timeouts)", static_cast<unsigned>(timeout),
+               static_cast<unsigned>(m_BusyTimeouts));
       return false;
     }
     lgfx::delay(1);
@@ -167,31 +219,39 @@ bool PanelUC8253::waitBusy(uint32_t timeout) {
 }
 
 void PanelUC8253::writeCdi(bool newOnly) {
-  const bool inverted = _invert ^ _cfg.invert;
-  uint8_t cdi;
-  if (newOnly) {
-    cdi = inverted ? Panel::UC8253_CDI_NEW_ONLY_INVERT : Panel::UC8253_CDI_NEW_ONLY;
-  } else {
-    cdi = inverted ? Panel::UC8253_CDI_INVERT : Panel::UC8253_CDI_NORMAL;
-  }
   _bus->writeCommand(CMD_CDI, 8);
-  _bus->writeData(cdi, 8);
+  _bus->writeData(Panel::uc8253Cdi(newOnly, _invert ^ _cfg.invert), 8);
+}
+
+void PanelUC8253::powerOn(void) {
+  // A power save or a sleep left the power-down CDI (without OLD data)
+  // behind; the OLD and NEW transfer needs the normal one back (p29).
+  (void)waitBusy();
+  writeCdi(false);
+  _bus->writeCommand(CMD_PON, 8);
+  m_PoweredOn = true;
 }
 
 void PanelUC8253::display(uint_fast16_t x, uint_fast16_t y, uint_fast16_t w, uint_fast16_t h) {
   if (0 < w && 0 < h) {
-    _range_mod.left = std::min<int_fast16_t>(_range_mod.left, x);
-    _range_mod.right = std::max<int_fast16_t>(_range_mod.right, x + w - 1);
-    _range_mod.top = std::min<int_fast16_t>(_range_mod.top, y);
-    _range_mod.bottom = std::max<int_fast16_t>(_range_mod.bottom, y + h - 1);
+    // The caller's window is logical; the buffer and the controller are native.
+    const Panel::Window n =
+        Panel::rotateToNative(_internal_rotation, _cfg.panel_width, _cfg.panel_height,
+                              {static_cast<int32_t>(x), static_cast<int32_t>(y),
+                               static_cast<int32_t>(x + w - 1), static_cast<int32_t>(y + h - 1)});
+    _range_mod.left = std::min<int_fast16_t>(_range_mod.left, n.x1);
+    _range_mod.right = std::max<int_fast16_t>(_range_mod.right, n.x2);
+    _range_mod.top = std::min<int_fast16_t>(_range_mod.top, n.y1);
+    _range_mod.bottom = std::max<int_fast16_t>(_range_mod.bottom, n.y2);
   }
   if (_range_mod.empty()) {
     return;
   }
+  if (m_DeepSleep) {
+    wake();
+  }
   if (!m_PoweredOn) {
-    (void)waitBusy();
-    _bus->writeCommand(CMD_PON, 8);
-    m_PoweredOn = true;
+    powerOn();
   }
   closeTransfer();
   m_RangeOld = _range_mod;
@@ -238,10 +298,11 @@ void PanelUC8253::setSleep(bool flg) {
       (void)waitBusy();
       _bus->writeCommand(CMD_DSLP, 8);
       _bus->writeData(DSLP_CHECK, 8);
+      m_DeepSleep = true;
     }
     endWrite();
-  } else if (_cfg.pin_rst >= 0) {
-    init(true);
+  } else if (m_DeepSleep) {
+    wake();
   } else {
     setPowerSave(false);
   }
@@ -249,10 +310,14 @@ void PanelUC8253::setSleep(bool flg) {
 
 void PanelUC8253::setPowerSave(bool flg) {
   startWrite();
-  writeCdi(flg);
-  (void)waitBusy();
-  _bus->writeCommand(flg ? CMD_POF : CMD_PON, 8);
-  m_PoweredOn = !flg;
+  if (flg) {
+    writeCdi(true);
+    (void)waitBusy();
+    _bus->writeCommand(CMD_POF, 8);
+    m_PoweredOn = false;
+  } else {
+    powerOn();
+  }
   endWrite();
 }
 
@@ -408,30 +473,27 @@ bool PanelUC8253::readPixel(uint_fast16_t x, uint_fast16_t y) {
 }
 
 void PanelUC8253::execTransfer(uint8_t cmd, const lgfx::range_rect_t &range, bool invert) {
-  const int32_t xs = range.left & ~7;
-  const int32_t xe = range.right & ~7;
+  // Whole banks, and at least two banks and two rows, as PTL requires
+  // (UC8253-DS page 37). The data below covers exactly the same window.
+  const Panel::PtlWindow win = Panel::ptlWindow(range.left, range.top, range.right, range.bottom,
+                                                _cfg.panel_width, _cfg.panel_height);
+  const Panel::PtlBytes ptl = Panel::ptlBytes(win);
 
   (void)waitBusy();
 
-  // PTIN then PTL (UC8253-DS page 37): banks of eight columns, the end byte
-  // with its low three bits set, then the rows and PT_SCAN.
   _bus->writeCommand(CMD_PTIN, 8);
   _bus->writeCommand(CMD_PTL, 8);
-  _bus->writeData(Panel::ptlStart(xs), 8);
-  _bus->writeData(Panel::ptlEnd(xe), 8);
-  _bus->writeData((range.top >> 8) & 0x01, 8);
-  _bus->writeData(range.top & 0xFF, 8);
-  _bus->writeData((range.bottom >> 8) & 0x01, 8);
-  _bus->writeData(range.bottom & 0xFF, 8);
-  _bus->writeData(PTL_SCAN_ALL, 8);
+  for (uint8_t byte : ptl.b) {
+    _bus->writeData(byte, 8);
+  }
 
   (void)waitBusy();
 
   _bus->writeCommand(cmd, 8);
-  const int32_t bytes = ((xe - xs) >> 3) + 1;
+  const int32_t bytes = ((win.xe - win.xs) >> 3) + 1;
   const size_t add = stride(_cfg.panel_width);
-  const uint8_t *row = &_buf[(xs >> 3) + add * range.top];
-  for (int32_t line = range.top; line <= range.bottom; ++line, row += add) {
+  const uint8_t *row = &_buf[(win.xs >> 3) + add * win.ys];
+  for (int32_t line = win.ys; line <= win.ye; ++line, row += add) {
     if (invert) {
       for (int32_t i = 0; i < bytes; ++i) {
         _bus->writeData(static_cast<uint8_t>(~row[i]), 8);
