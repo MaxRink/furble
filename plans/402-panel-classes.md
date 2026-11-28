@@ -99,10 +99,15 @@ cross-check the UC8253 sequence; no code was taken from it.
 
 - Geometry: 466x466 at column 6 in 480x480 memory (Waveshare `54816190`
   `01_HelloWorld.ino` lines 10 and 11; CO5300 V0.01 page 6).
-- Rotations: 0 and 2 only. MADCTL has MY and MX and no MV (7.5.29 p172).
-  `setRotation()` drives 1 as 0 and 3 as 2, so the driven size never swaps and
-  the UI rotates in software. The same fact makes the T-Watch Ultra's rotation 1
-  wrong; that is the T-Watch row's open item and is not changed here.
+- Rotations: 0 only. MADCTL has MY and MX and no MV (7.5.29 p172), so 1 and
+  3 do not exist. Rotation 2 does, but MY and MX mirror the whole 480x480
+  memory and `Panel_AMOLED::setRotation()` never mirrors the offset, and this
+  glass is off centre: rotation 2 would need column 8 and row 14 where the base
+  class keeps 6 and 0. Waveshare never drives it. `setRotation()` maps every
+  request, flips included, to 0, and the UI rotates in software. The computed
+  8 and 14 are recorded UNVERIFIED for a bench to enable later. The same MADCTL
+  fact makes the T-Watch Ultra's rotation 1 wrong; that is the T-Watch row's
+  open item and is not changed here.
 - Alignment: even start and even width on both axes (7.5.21 p159, 7.5.22 p161).
   The offset 6 keeps CASET even.
 - Clock: 20 ns write, and note 3 caps quad-SPI RGB transfers at 50 MHz (6.4.1
@@ -121,8 +126,10 @@ cross-check the UC8253 sequence; no code was taken from it.
 - Busy: BUSY_N low while working, and a command during a refresh is ignored
   (p46), so the wait is bounded at twice the 3 s full refresh (GDEQ031T10 3.2
   p12) rather than M5GFX's one second.
-- Init: PSR soft reset (RST_N 0, at least 50 us), PSR 1Fh 0Dh, TRES 240x320, CDI
-  D7h, PON, following the module flow on GDEQ031T10 page 16.
+- Init, in the module flow's order (GDEQ031T10 page 16): reset (the PSR soft
+  reset, RST_N 0, at least 50 us), PON, BUSY_N, then PSR 1Fh 0Dh, TRES 240x320
+  and CDI D7h. Three lists with a bounded BUSY_N wait after each, including the
+  soft reset.
 - Deviations from M5GFX's `Panel_GDEW0154M09`, which the structure follows:
   PSR 1Fh (KW mode) where the module flow writes 0Fh (KWR, where DTM2 is red);
   the PTL end byte carries 111 in its low bits as the table requires, where M5GFX
@@ -130,6 +137,25 @@ cross-check the UC8253 sequence; no code was taken from it.
   ends it (p20) and the T-Deck Pro wires none; no frame or row sized buffer on
   the caller's stack, where M5GFX uses `alloca`; PON is re-sent by `display()`
   after a power save.
+
+## 3a. Pre-push review, 2026-11-28
+
+An independent review of `521680b3` checked 57 facts: 54 matched, 3 did not,
+and no blocker. Every item was verified against the code and the documents and
+fixed in the follow-up commit.
+
+| # | Finding | Verified | Fix |
+| :--- | :--- | :--- | :--- |
+| 1 | CO5300 466 rotation 2 keeps offset 6, 0 while MY and MX mirror the 480x480 memory; the glass needs 8, 14 | yes: `Panel_AMOLED::setRotation()` sets `_colstart = ox` unmirrored; 480 - 466 - 6 = 8, 480 - 466 = 14 | rotation 0 only, every request mapped to 0 and pinned by the test; 8 and 14 recorded UNVERIFIED; Waveshare's flip bits 02h and 05h recorded as a conflict with page 172's don't-care bits |
+| 2 | UC8253 power save and sleep leave the power-down CDI (F7h, E7h), and `display()`'s automatic PON never restored the normal one | yes | `powerOn()` writes the normal CDI before every PON |
+| 3 | PTL needs HRED > HRST and VRED > VRST (page 37); a one-bank or one-row window broke it | yes | `Panel::ptlWindow()` widens by one bank or row, inward at the far edge, and the data covers the widened window; tested one-bank, one-row, edges, exhaustively |
+| 4 | `display(x, y, w, h)` merged a logical window into the native range, so rotation 1 could reach past bank 1Dh | yes, inherited from M5GFX's `Panel_GDEW0154M09` | `Panel::rotateToNative()`, the rule of `Panel_HasBuffer::_rotate_pos()`, tested at all eight rotations against a per-pixel reference |
+| a | Waking with a reset line called `init(true)`: a 9.6 KB reallocation and an uninitialised send | yes | `wake()` pulses RST_N and restarts the controller in place; `init()` clears the buffer to white once |
+| b | The init comment claimed the page 16 flow but used another order | yes | reordered to the flow |
+| c | No BUSY_N wait after the soft reset | yes | bounded wait after each list |
+| d | RM67162 COLMOD 55h against page 90's 0111 0 IFPF pattern; the ST7796 vendor list sends a stray 00h after INVON and DISPON | yes, page 90 default 77h; vendor SPI list 75h, quad list 55h | 75h in the list and a `setColorDepth()` override (`Panel_AMOLED` writes 55h at init); the ST7796 parameter drop recorded as a deviation |
+| e | A busy wait that expires is silent, and the 6 s bound is unjustified across 0 to 50 C | yes, the documents give 25 C only | logged with `ESP_LOGE` and counted (`busyTimeouts()`); the bound is recorded UNVERIFIED at the cold end |
+| f | No host coverage of the UC8253 window and CDI logic | yes | the pure parts moved to the facts header (`ptlWindow()`, `ptlBytes()`, `uc8253Cdi()`, `rotateToNative()`) and `panel-facts` covers them |
 
 ## 4. What the board PR still owes
 
@@ -148,11 +174,13 @@ cross-check the UC8253 sequence; no code was taken from it.
 4. The ST7796 and RM67162 clocks the vendors use, above the documented limits.
 5. RM67162 MV polarity (the datasheet comment against the vendor code) and the
    240x536 mode, which the datasheet does not list.
-6. The CO5300 466 offset and orientation on a real Waveshare board, and whether
-   V0.00 and V0.01 differ where V0.01 is cited.
+6. The CO5300 466 offset and orientation on a real Waveshare board, the
+   mirrored 8 and 14 that rotation 2 would need, Waveshare's flip bits, and
+   whether V0.00 and V0.01 differ where V0.01 is cited.
 7. UC8253 partial refresh time and quality with the OTP LUT, and whether the
    fast and partial modes need GxEPD2's temperature override.
 8. M5GFX's 320 ms refresh gap and 300 ms quality settle on the UC8253.
+9. The UC8253 6 s busy bound at 0 C; refresh times are documented at 25 C only.
 
 ## 6. Sources
 
@@ -199,3 +227,18 @@ Verification, 2026-11-28:
   `python3 tools/pre_review.py --base origin/master`: 14 gates pass. The first
   run failed the coupling ratchet because the facts header's include guard
   matched the `FURBLE_PANEL_` capability pattern; it is `FURBLE_PANELFACTS_H`.
+
+Follow-up after the pre-push review (section 3a), 2026-11-28:
+
+- `panel-facts` passes, alone and under ASan and UBSan, with the new UC8253
+  window, rotation and CDI cases. Six mutations of the facts header (no bank
+  widening, no row widening, no column mirror, CO5300 rotation 2 allowed, CDI
+  inversion dropped, RM67162 COLMOD 55h) each fail it.
+- The `FURBLE_COMPILE_PANEL_DRIVERS` compile check builds with no warning from
+  the new files; `FurblePanels.cpp.o` carries 5,055 bytes of UC8253 text, none
+  of it linked.
+- Image unchanged: this branch against the `origin/master` rebuild in the same
+  tree gives identical section sizes and symbol sizes (Flash 1,915,645 bytes,
+  RAM 47,384 bytes).
+- `check_doc_citations.py` 0 errors; `pre_review.py --base origin/master` 14
+  gates pass.

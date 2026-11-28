@@ -16,6 +16,7 @@
 
 #include "FurblePanelFacts.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -220,14 +221,20 @@ void testRm67162() {
             {
                 {0xFE, {0x00}, -1 },
                 {0x11, {},     120},
-                {0x3A, {0x55}, -1 },
+                {0x3A, {0x75}, -1 },
                 {0x51, {0x00}, -1 },
                 {0x29, {},     120},
                 {0x51, {0xD0}, -1 },
   },
             "rm67162 init");
-  // COLMOD IFPF[2:0] = 101 is 16 bits per pixel (RM67162-DS page 90).
-  check((RM67162_INIT[8] & 0x07) == 0x05, "rm67162: COLMOD IFPF is 16 bpp");
+  // COLMOD is 0, 111, 0, then IFPF[2:0] (RM67162-DS page 90): 101 is 16 bits.
+  check(RM67162_INIT[8] == rm67162Colmod(16), "rm67162: init COLMOD is the 16 bpp pattern");
+  check(rm67162Colmod(16) == 0x75 && rm67162Colmod(18) == 0x76 && rm67162Colmod(24) == 0x77,
+        "rm67162: COLMOD 16, 18 and 24 bpp");
+  check(rm67162Colmod(8) == 0 && rm67162Colmod(12) == 0, "rm67162: no COLMOD for other widths");
+  for (int bits : {16, 18, 24}) {
+    check((rm67162Colmod(bits) & 0xF8) == 0x70, "rm67162: the fixed 0111 0 bits");
+  }
   check(RM67162_ROTATIONS == ROTATIONS_ALL, "rm67162: MV present, four rotations");
   checkRounder(RM67162_TDS3, true, RM67162_ROTATIONS, RM67162_ALIGN_X, RM67162_ALIGN_Y,
                "rm67162 rounder");
@@ -258,29 +265,178 @@ void testCo5300() {
   check(g.offsetX + g.panelWidth <= g.memoryWidth, "co5300-466: window inside 480 sources");
   check(g.offsetX % CO5300_ALIGN_X == 0, "co5300-466: offset keeps CASET even");
 
-  // MADCTL has MY and MX only (CO5300-DS 7.5.29 p172).
-  const uint8_t expected[8] = {0, 0, 2, 2, 4, 4, 6, 6};
+  // Rotation 0 only: no MV (CO5300-DS 7.5.29 p172), and rotation 2 would need
+  // a mirrored offset Panel_AMOLED does not apply. Every request, flips
+  // included, is driven as 0.
   for (uint8_t r = 0; r < 8; ++r) {
-    check(constrainRotation(CO5300_ROTATIONS, r) == expected[r],
-          "co5300-466: odd rotations fall back");
+    check(constrainRotation(CO5300_ROTATIONS, r) == 0, "co5300-466: every rotation drives as 0");
   }
+  // What rotation 2 would need, for the bench that enables it: MY and MX
+  // mirror the 480x480 memory, so the window starts at 8 and 14, while
+  // Panel_AMOLED keeps 6 and 0.
+  const Origin mirrored = lcdOrigin(g, 2);
+  check(mirrored.colStart == CO5300_466_MIRROR_COL && mirrored.rowStart == CO5300_466_MIRROR_ROW,
+        "co5300-466: mirrored window start");
+  check(CO5300_466_MIRROR_COL == 8 && CO5300_466_MIRROR_ROW == 14, "co5300-466: 8 and 14");
+  const Origin kept = amoledOrigin(g, 2);
+  check(kept.colStart != mirrored.colStart && kept.rowStart != mirrored.rowStart,
+        "co5300-466: the base class offset is wrong at rotation 2");
+
   for (uint8_t r = 0; r < 8; ++r) {
     check(constrainRotation(ROTATIONS_ALL, r) == r, "constrainRotation keeps a supported rotation");
   }
+  // A class with 0 and 2 and flips: odd requests fall back on the same axis.
+  const uint8_t evenFlips = 0x05 | ROTATION_FLIPS;
+  const uint8_t evenExpected[8] = {0, 0, 2, 2, 4, 4, 6, 6};
+  for (uint8_t r = 0; r < 8; ++r) {
+    check(constrainRotation(evenFlips, r) == evenExpected[r], "constrainRotation: odd falls back");
+  }
+  // Without the flip bit a flipped request loses the flip.
+  check(constrainRotation(0x0F, 6) == 2, "constrainRotation: unsupported flip dropped");
   checkRounder(g, true, CO5300_ROTATIONS, CO5300_ALIGN_X, CO5300_ALIGN_Y, "co5300-466 rounder");
   check(CO5300_WRITE_HZ_DATASHEET == 50000000u, "co5300: note 3 caps quad SPI at 50 MHz");
 }
 
+// One pixel through Panel_HasBuffer::_rotate_pos(x, y), M5GFX 0.2.27
+// src/lgfx/v1/panel/Panel_HasBuffer.cpp, as an independent reference.
+void rotatePoint(uint8_t r, int32_t w, int32_t h, int32_t &x, int32_t &y) {
+  if (r == 0) {
+    return;
+  }
+  if (r & 1) {
+    const int32_t t = x;
+    x = y;
+    y = t;
+  }
+  const uint32_t rb = 1u << r;
+  if (rb & 0xC6u) {
+    x = w - 1 - x;
+  }
+  if (rb & 0x9Cu) {
+    y = h - 1 - y;
+  }
+}
+
+void testUc8253Windows() {
+  const Geometry &g = UC8253_GDEQ031T10;
+  const int32_t lastBank = (g.panelWidth - 1) >> 3;
+  check(lastBank == 0x1D, "uc8253: 240 columns are banks 00h to 1Dh");
+
+  // Every rotation: a logical window maps to a native one whose corners are
+  // the per-pixel map of the logical corners, and the full logical screen
+  // maps to the full native panel, never past bank 1Dh or row 319.
+  for (uint8_t r = 0; r < 8; ++r) {
+    const bool swap = (r & 1) != 0;
+    const int32_t lw = swap ? g.panelHeight : g.panelWidth;
+    const int32_t lh = swap ? g.panelWidth : g.panelHeight;
+    const Window full = rotateToNative(r, g.panelWidth, g.panelHeight, {0, 0, lw - 1, lh - 1});
+    check(
+        full.x1 == 0 && full.y1 == 0 && full.x2 == g.panelWidth - 1 && full.y2 == g.panelHeight - 1,
+        "uc8253: full logical screen is the full native panel");
+    for (int32_t x = 0; x < lw; x += 37) {
+      for (int32_t y = 0; y < lh; y += 29) {
+        const int32_t x2 = std::min(lw - 1, x + 23);
+        const int32_t y2 = std::min(lh - 1, y + 11);
+        const Window n = rotateToNative(r, g.panelWidth, g.panelHeight, {x, y, x2, y2});
+        int32_t ax = x, ay = y, bx = x2, by = y2;
+        rotatePoint(r, g.panelWidth, g.panelHeight, ax, ay);
+        rotatePoint(r, g.panelWidth, g.panelHeight, bx, by);
+        const bool corners = n.x1 == std::min(ax, bx) && n.x2 == std::max(ax, bx)
+                             && n.y1 == std::min(ay, by) && n.y2 == std::max(ay, by);
+        const bool inside = n.x1 >= 0 && n.y1 >= 0 && n.x2 < g.panelWidth && n.y2 < g.panelHeight;
+        if (!corners || !inside) {
+          std::fprintf(stderr, "FAIL: uc8253 rotation %u window %d,%d..%d,%d\n", r, x, y, x2, y2);
+          ++g_Failures;
+        }
+        const PtlWindow p = ptlWindow(n.x1, n.y1, n.x2, n.y2, g.panelWidth, g.panelHeight);
+        check((p.xe >> 3) <= 0x1D && p.ye <= 0x1DF && p.ye < g.panelHeight,
+              "uc8253: rotated window inside the PTL ranges");
+      }
+    }
+  }
+
+  // PTL needs HRED > HRST and VRED > VRST (page 37), checked as bank and row
+  // numbers, and the window must cover what was asked for and stay inside.
+  auto valid = [&](const PtlWindow &p, int32_t l, int32_t t, int32_t rr, int32_t b) {
+    return (p.xe >> 3) > (p.xs >> 3) && p.ye > p.ys && (p.xs & 7) == 0 && (p.xe & 7) == 7
+           && p.xs <= l && p.xe >= rr && p.ys <= t && p.ye >= b && p.xs >= 0 && p.ys >= 0
+           && p.xe < g.panelWidth && p.ye < g.panelHeight;
+  };
+  // One bank, one row, at the start, in the middle and at the far edges.
+  struct Case {
+    int32_t l, t, r, b;
+  };
+  const Case cases[] = {
+      {0,   0,   0,   0  },
+      {3,   5,   6,   5  },
+      {100, 200, 103, 200},
+      {239, 319, 239, 319},
+      {232, 0,   239, 0  },
+      {0,   319, 7,   319},
+      {8,   10,  15,  40 },
+      {0,   0,   239, 319},
+  };
+  for (const Case &c : cases) {
+    const PtlWindow p = ptlWindow(c.l, c.t, c.r, c.b, g.panelWidth, g.panelHeight);
+    if (!valid(p, c.l, c.t, c.r, c.b)) {
+      std::fprintf(stderr, "FAIL: uc8253 PTL window for %d,%d..%d,%d\n", c.l, c.t, c.r, c.b);
+      ++g_Failures;
+    }
+  }
+  // Exhaustive over single banks and single rows.
+  for (int32_t bank = 0; bank <= lastBank; ++bank) {
+    for (int32_t row = 0; row < g.panelHeight; ++row) {
+      const PtlWindow p =
+          ptlWindow(bank << 3, row, (bank << 3) + 7, row, g.panelWidth, g.panelHeight);
+      if (!valid(p, bank << 3, row, (bank << 3) + 7, row)) {
+        std::fprintf(stderr, "FAIL: uc8253 PTL bank %d row %d\n", bank, row);
+        ++g_Failures;
+        return;
+      }
+    }
+  }
+  // A window already two banks and two rows wide is left alone.
+  const PtlWindow keep = ptlWindow(16, 30, 31, 31, g.panelWidth, g.panelHeight);
+  check(keep.xs == 16 && keep.xe == 31 && keep.ys == 30 && keep.ye == 31,
+        "uc8253: a valid window is unchanged");
+
+  // The seven PTL bytes for the far corner, page 37.
+  const PtlBytes bytes = ptlBytes(ptlWindow(239, 319, 239, 319, g.panelWidth, g.panelHeight));
+  const uint8_t expected[7] = {0xE0, 0xEF, 0x01, 0x3E, 0x01, 0x3F, 0x01};
+  check(std::memcmp(bytes.b, expected, sizeof(expected)) == 0, "uc8253: PTL bytes at the corner");
+}
+
 void testUc8253() {
-  checkList(UC8253_GDEQ031T10_INIT,
+  // The module flow (GDEQ-DS p16): reset, power on, then panel setup, with a
+  // BUSY_N wait after each list.
+  checkList(UC8253_INIT_RESET,
             {
-                {0x00, {0x1E, 0x0D},       1 },
+                {0x00, {0x1E, 0x0D}, 1},
+  },
+            "uc8253 reset");
+  checkList(UC8253_INIT_POWER,
+            {
+                {0x04, {}, -1},
+  },
+            "uc8253 power");
+  checkList(UC8253_INIT_PANEL,
+            {
                 {0x00, {0x1F, 0x0D},       -1},
                 {0x61, {0xF0, 0x01, 0x40}, -1},
                 {0x50, {0xD7},             -1},
-                {0x04, {},                 -1},
   },
-            "uc8253 init");
+            "uc8253 panel");
+
+  // CDI for each driver state (pages 29 and 30): the normal value after any
+  // power on, the power-down value only while powering down.
+  check(uc8253Cdi(false, false) == 0xD7 && uc8253Cdi(false, true) == 0xC7,
+        "uc8253: CDI normal and inverted");
+  check(uc8253Cdi(true, false) == 0xF7 && uc8253Cdi(true, true) == 0xE7,
+        "uc8253: CDI power down, normal and inverted");
+  check(UC8253_INIT_PANEL[sizeof(UC8253_INIT_PANEL) - 3] == uc8253Cdi(false, false),
+        "uc8253: init leaves the normal CDI");
+  check(UC8253_RESET_SETTLE_MS > 1 && UC8253_RESET_LOW_MS * 1000 >= 50,
+        "uc8253: reset pulse 50 us low, more than 1 ms settle");
 
   // PSR bits, UC8253-DS page 14: RES1 RES0 REG KW/R UD SHL SHD_N RST_N.
   check((UC8253_PSR_KW & 0x10) != 0, "uc8253: KW mode, so DTM1 is OLD and DTM2 is NEW");
@@ -332,6 +488,7 @@ int main() {
   testRm67162();
   testCo5300();
   testUc8253();
+  testUc8253Windows();
   if (g_Failures != 0) {
     std::fprintf(stderr, "panel-facts: %d failure(s)\n", g_Failures);
     return EXIT_FAILURE;

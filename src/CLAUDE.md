@@ -281,9 +281,12 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
 - `FurblePanels.cpp` is the UC8253 e-paper class and the completeness checks
   for the header-only panel classes in `include/FurblePanels.h`. It is empty in
   every image whose board selects no new panel. The UC8253 driver never sends
-  deep sleep without a reset line (only a hardware reset ends it), bounds its
-  BUSY_N wait at twice the 3 s full refresh, and keeps no row buffer on the
-  caller's stack. Compile-check all four classes with
+  deep sleep without a reset line (only a hardware reset ends it), wakes in
+  place without reallocating its buffer, writes the normal CDI before every
+  power on, maps `display()` windows through the rotation and widens them to
+  the PTL minimum through the pure helpers in `include/FurblePanelFacts.h`,
+  bounds its BUSY_N wait at twice the 3 s full refresh and logs an expiry, and
+  keeps no row buffer on the caller's stack. Compile-check all four classes with
   `PLATFORMIO_BUILD_FLAGS=-DFURBLE_COMPILE_PANEL_DRIVERS` on `lilygo-tdeck`
   (plans/402).
 - `FurbleEthernet.cpp` owns the W5500 RESETn pulse. The pinned ESP-IDF W5500

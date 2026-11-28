@@ -115,6 +115,35 @@ class PanelRM67162: public lgfx::Panel_AMOLED {
   const uint8_t *getInitCommands(uint8_t listno) const override {
     return listno == 0 ? Panel::RM67162_INIT : nullptr;
   }
+
+  /**
+   * COLMOD with the documented 0111 0 IFPF pattern (RM67162-DS page 90),
+   * where Panel_AMOLED writes 55h, 66h or 77h. Unsupported depths keep the
+   * current one, as in the base class.
+   */
+  lgfx::color_depth_t setColorDepth(lgfx::color_depth_t depth) override {
+    int bits = 0;
+    if (depth == lgfx::rgb565_2Byte) {
+      bits = 16;
+    } else if (depth == lgfx::rgb666_3Byte) {
+      bits = 18;
+    } else if (depth == lgfx::rgb888_3Byte) {
+      bits = 24;
+    }
+    const uint8_t colmod = Panel::rm67162Colmod(bits);
+    if (colmod == 0) {
+      return _write_depth;
+    }
+    _write_depth = depth;
+    startWrite();
+    cs_control(false);
+    write_cmd(0x3A);
+    _bus->writeCommand(colmod, 8);
+    _bus->wait();
+    cs_control(true);
+    endWrite();
+    return _write_depth;
+  }
 };
 #endif  // FURBLE_HAS_PANEL_RM67162
 
@@ -125,9 +154,12 @@ class PanelRM67162: public lgfx::Panel_AMOLED {
  * Ultra's 410x502 and programs its 22..431 column window in the init list, so
  * this is a sibling on Panel_AMOLED rather than a subclass of it.
  *
- * The controller has no row/column exchange (CO5300-DS 7.5.29 p172), so an
- * odd rotation is driven as the even one on the same axis and the UI rotates
- * in software. Flushes must start and span an even number of columns and rows.
+ * Rotation 0 only. The controller has no row/column exchange (CO5300-DS
+ * 7.5.29 p172), and its 180 degree rotation mirrors the whole memory while
+ * Panel_AMOLED keeps the offset unmirrored, which this off-centre glass cannot
+ * take (Panel::CO5300_ROTATIONS). Every other request, flips included, is
+ * driven as rotation 0 and the UI rotates in software. Flushes must start and
+ * span an even number of columns and rows.
  */
 class PanelCO5300Round466: public lgfx::Panel_AMOLED {
  public:
@@ -166,7 +198,8 @@ class PanelCO5300Round466: public lgfx::Panel_AMOLED {
  *
  * A board with no RST line (the T-Deck Pro) can never leave deep sleep
  * (UC8253-DS page 20: only a hardware reset ends it), so setSleep(true) only
- * powers the panel off there.
+ * powers the panel off there. With a reset line, waking pulses it and restarts
+ * the controller in place: the frame buffer is kept, never reallocated.
  */
 class PanelUC8253: public lgfx::Panel_HasBuffer {
  public:
@@ -207,9 +240,22 @@ class PanelUC8253: public lgfx::Panel_HasBuffer {
                 void *dst,
                 lgfx::pixelcopy_t *param) override;
 
+  /** BUSY_N waits that ran out since init. Each one is also logged. */
+  uint32_t busyTimeouts(void) const { return m_BusyTimeouts; }
+
  protected:
+  /** Reset, power on, panel setup: BUSY_N is waited on after each (GDEQ-DS p16). */
   const uint8_t *getInitCommands(uint8_t listno) const override {
-    return listno == 0 ? Panel::UC8253_GDEQ031T10_INIT : nullptr;
+    switch (listno) {
+      case 0:
+        return Panel::UC8253_INIT_RESET;
+      case 1:
+        return Panel::UC8253_INIT_POWER;
+      case 2:
+        return Panel::UC8253_INIT_PANEL;
+      default:
+        return nullptr;
+    }
   }
 
  private:
@@ -218,7 +264,9 @@ class PanelUC8253: public lgfx::Panel_HasBuffer {
 
   lgfx::range_rect_t m_RangeOld;
   unsigned long m_SendMs = 0;
+  uint32_t m_BusyTimeouts = 0;
   bool m_PoweredOn = false;
+  bool m_DeepSleep = false;
 
   size_t _get_buffer_length(void) const override;
 
@@ -232,6 +280,10 @@ class PanelUC8253: public lgfx::Panel_HasBuffer {
   void execTransfer(uint8_t cmd, const lgfx::range_rect_t &range, bool invert = false);
   void closeTransfer(void);
   void writeCdi(bool newOnly);
+  void powerOn(void);
+  bool startController(void);
+  void sendFullFrame(void);
+  void wake(void);
 };
 #endif  // FURBLE_HAS_PANEL_UC8253
 
