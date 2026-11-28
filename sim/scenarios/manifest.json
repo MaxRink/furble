@@ -5518,7 +5518,7 @@
       "certified": true
     },
     {
-      "path": "sim/scenarios/e2e/hw-ota-boot-health-unsafe-reset.txt",
+      "path": "sim/scenarios/e2e/hw-ota-boot-health-heap-floor.txt",
       "suite": "e2e",
       "owner": "sim-e2e",
       "boards": [

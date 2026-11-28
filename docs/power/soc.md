@@ -234,7 +234,7 @@ cost to 200 wake transitions per second.
 
 - **Change:** Read `Settings::CPU_FREQ` in `Platform::getInstance()` and pass it
   to `setCPUMaxFreq()` instead of `CPU_MAX_FREQ_DEFAULT_MHZ`. `app_main` already
-  calls `Settings::init()` before `Platform::init()` (`src/main.cpp:315-316`),
+  calls `Settings::init()` before `Platform::init()` (`src/main.cpp:428-444`),
   so the value is available.
 - **Current behavior:** `Platform` configures 160 MHz before `M5.begin()`, and
   `app_main` applies the stored value later (`src/FurblePlatform.cpp:35-45`,

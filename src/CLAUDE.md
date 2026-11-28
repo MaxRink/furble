@@ -707,12 +707,16 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   it after `BootScreen::finish()` and both UI loops call `OTABoot::service()`
   after releasing their locks. It marks a PENDING_VERIFY image valid with
   `esp_ota_mark_app_valid_cancel_rollback()` only when `OTA::BootMonitor`
-  returns MarkValid, and on a gate still failing at the 30 s deadline it calls
+  returns MarkValid, which needs 20 s of uptime as well as every gate, and on
+  a gate still failing at the 60 s deadline it calls
   `esp_ota_mark_app_invalid_rollback()` and then `Platform::restart()`, never
   `esp_ota_mark_app_invalid_rollback_and_reboot()`, so the restart keeps the
   camera teardown and watchdog disarm. A factory image (`ESP_ERR_NOT_SUPPORTED`)
-  and a slot with no otadata record (`ESP_ERR_NOT_FOUND`) are settled, not read
-  errors. The file refuses to build without
+  and a slot with no otadata record (`ESP_ERR_NOT_FOUND`) are settled, and so
+  are an unreadable or NEW state, because a mark rewrites the active otadata
+  entry, which need not be the running slot. The reset reason is not a gate:
+  a pending image boots once, so it describes the previous image. The file
+  refuses to build without
   `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`.
 - New source files must be added to `src/CMakeLists.txt` (alphabetical, before
   main.cpp). Component deps go in `idf_component_register` there.
