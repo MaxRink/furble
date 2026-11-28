@@ -1,0 +1,21 @@
+# A Quectel LC76G asked for GPS alone, which the Q76 table lists (Q76 2.3.15
+# note 2 page 44) and an LC29H would refuse as an L1 set. The search mode goes
+# out and reboots the part once, and Portable is PAIR080 normal mode. Plan 388,
+# follow-up.
+seed gps true
+seed gps_model quectel
+seed gps_quectel_lc76g true
+seed gps_rate 2
+seed gps_gnss 1
+seed gps_platform 1
+wait 8000
+assert gps.backend quectel
+assert text.version LC76GABNR02A01S
+
+# Fix rate, navigation mode, SBAS and the search mode, all acknowledged.
+assert-eventually 5000 gps.config.3.state ACKED
+assert gps.text.refused none
+assert text.reboots 1
+assert text.gnss 100000
+assert text.rate_ms 500
+exit

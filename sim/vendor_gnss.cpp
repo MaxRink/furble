@@ -523,6 +523,10 @@ std::vector<uint8_t> VirtualUnicore::handle(const std::string &line, uint32_t no
       return fail(0);
     }
     resets++;
+    // "After configuring the parameters, if you do not type in the CFGSAVE,
+    // the configurations will not be effective after the reset" (UC 3.3 Table
+    // 3-24 page 47): the part comes back with what it saved.
+    m_Settings = m_Saved ? m_Flash : Settings();
     m_FirstFixAt = now + TTFF_MS;
     return ok();
   }
@@ -591,7 +595,13 @@ std::vector<uint8_t> VirtualUnicore::handle(const std::string &line, uint32_t no
       // the read form outputs the current mask (UC 3.3 Tables 3-20 and 3-21)
       char body[24];
       std::snprintf(body, sizeof(body), "CFGSYS,h%lx", static_cast<unsigned long>(m_Settings.sys));
-      return bytes(GpsText::frame(body));
+      // The document does not say whether a read is also answered with $OK.
+      // The model sends one after the value, which is the case the driver's
+      // settle window after the read has to survive. Assumption.
+      std::vector<uint8_t> out = bytes(GpsText::frame(body));
+      const std::vector<uint8_t> done = ok();
+      out.insert(out.end(), done.begin(), done.end());
+      return out;
     }
     uint32_t mask = 0;
     if (!uint32(f[0], mask)) {

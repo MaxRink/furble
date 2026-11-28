@@ -374,6 +374,10 @@ bool testUnicore() {
   // restart, then the save path
   check(link.run(Unicore::restart(2)) == GpsText::Verdict::ACKED, "$RESET is acknowledged");
   check(receiver.resets == 2, "the cold start reset the receiver");
+  check(Unicore::restart(2).body == "RESET,0,hff", "the cold start is hFF");
+  check(receiver.settings().rate_ms == 1000,
+        "an unsaved configuration does not survive $RESET (UC 3.3 Table 3-24 page 47)");
+  check(link.run(Unicore::navRate(200)) == GpsText::Verdict::ACKED, "the rate is applied again");
   check(link.run(Unicore::save()) == GpsText::Verdict::ACKED, "CFGSAVE is acknowledged");
   check(receiver.saved() && (receiver.saves == 1), "the save reached the receiver");
   receiver.setPower(false, link.now + Unicore::SAVE_SETTLE_MS);

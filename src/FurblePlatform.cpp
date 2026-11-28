@@ -2,6 +2,8 @@
 #include <cmath>
 
 #include <esp_system.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 
 #include <M5Unified.h>
 #include <driver/gpio.h>
@@ -787,6 +789,21 @@ bool Platform::hasTicklessIdle(void) {
 #endif
 }
 
+void Platform::waitGpsRailHold(void) {
+  if (!s_GpsRailHold.load()) {
+    return;
+  }
+  // A GPS receiver is still inside the second a $CFGSAVE is owed (UC 3.3 Table
+  // 3-24 page 47). The deadline is at most a second or two out; the cap only
+  // keeps a stale or wrapped value from stalling the power off.
+  const uint32_t start = tick();
+  while ((static_cast<int32_t>(tick() - s_GpsRailHoldUntil.load()) < 0)
+         && ((tick() - start) < GPS_RAIL_HOLD_MAX_MS)) {
+    vTaskDelay(pdMS_TO_TICKS(20));
+  }
+  s_GpsRailHold.store(false);
+}
+
 bool Platform::powerOff(void) {
   // Refuse before any teardown. TimeKeeper::flush() is harmless, but the SD
   // unmount is one way: a caller that must stay alive would be left without its
@@ -797,6 +814,8 @@ bool Platform::powerOff(void) {
              Board::profile().name);
     return false;
   }
+
+  waitGpsRailHold();
 
   TimeKeeper::getInstance().flush();
   // the SD writer task closes the track and unmounts, wait for it to finish
@@ -1133,6 +1152,7 @@ bool Platform::powerOffUntil(uint32_t seconds) {
   if (seconds == 0) {
     return powerOff();
   }
+  waitGpsRailHold();
 
   // A recent GPS or NTP correction may still be inside the RTC write interval.
   // Checkpoint it before a timed shutdown so the resumed deadline is not based

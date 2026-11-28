@@ -560,7 +560,9 @@ costs a warm start after a cut is UNVERIFIED.
   means unknown.
 - `held` and `saved` live in the heap text state, so they cost no `.bss`, and
   `resetText()` clears them. Every GPS session therefore applies its plan and
-  saves it once; a resync, which may mean another receiver, does the same.
+  saves it once; a new autobaud lock, which may mean another receiver, does
+  the same (corrected in the second follow-up: this said a resync, which never
+  called `resetText()`).
 - A command that ends without a definite answer (`GpsText::settled()` false:
   timeout, stall, busy cap, malformed reply) clears `held`, so nothing is saved
   or skipped on the strength of a receiver state furble does not know.
@@ -589,3 +591,41 @@ of the B1, B2 and S5 driver fixes in turn fails `gps-quectel-save` and
 `gps-unicore-save`; `m5stick-s3` and `lilygo-tbeam-supreme` build and pass the
 size and stack budgets (StickS3 flash 1,899,904 of 3,145,728, DRAM 46,792 of
 48,128; T-Beam Supreme flash 1,846,944, DRAM 46,556 of 48,128).
+
+## Follow-up: pre-push review of the fingerprint logic
+
+State: implemented on `fix/gnss-388-512-review`, on top of the first follow-up.
+A second independent review of that commit confirmed the protocol constants and
+checksums and found two blockers in how far the fingerprints were trusted. The
+rule this section implements: the driver may believe the receiver runs a plan
+only while it has continuous evidence that the receiver kept it. When in doubt
+it applies the plan again; a skipped plan must never be the failure mode.
+
+The bookkeeping is now one pure class, `GpsText::Ledger`, so the host suite
+pins it directly. It keeps the plan being sent (`pending`), the plan the
+receiver runs (`held`) and the plan its flash holds (`saved`).
+
+| Finding | Verified against | Verdict | Fix | Test |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 `held` survives a restart, a silent receiver and a relock | `textRestart()` left it alone; UC Table 3-24 page 47 says an unsaved configuration does not survive a reset | confirmed | `Ledger::forget()` on a restart (an atomic `restarted` flag, because a restart is sent from the console or UI task; the GPS task consumes it and applies the plan again at once), on a degraded retry, and `resetText()` on a new autobaud lock, which covers the absent retry and a baud change. A command timeout already spoils the plan. A resync does not forget: a rail wake realigns its bursts that way while the receiver keeps talking, and forgetting there resent `CFGSYS` on every wake in `gps-unicore-save` | gps-text `testLedger()`; `gps-unicore-restart`, which fails without the reapply; the Unicore model now drops an unsaved configuration on `$RESET` |
+| 2 a re-entry mid-plan dropped the rest of the queue while `held` already named the plan | `textBeginPlan()` cleared the queue before it compared | confirmed | `Ledger::begin()` returns `KEEP` for the same plan mid-flight and leaves the queue alone; a plan becomes `held` only when the queue drains with every command settled, and `SEND` clears `held` while it goes out | gps-text `testLedger()` (mid-plan KEEP, an unanswered command keeps the plan from counting) |
+| 3 a trailing `$OK` after the `CFGSYS` value could be credited to the write | UC 3.2 page 30: `$OK` names no command | confirmed as a risk the document cannot rule out | `systemQuery()` carries `QUERY_SETTLE_MS`, so the seam stays closed for a second after the read; the model now answers a read with the value and then `$OK` | gps-text settle check |
+| 4 no scenario ran the LC76G tables | `sim/scenarios` | confirmed | `seed gps_quectel_lc76g` reports `LC76GABNR02A01S`; `gps-quectel-lc76g` (two of three refused, Stationary refused) and `gps-quectel-lc76g-gps` (GPS alone accepted, one reboot) | both scenarios |
+| 5 `Platform::powerOff()` and `powerOffUntil()` cut the rail inside a `$CFGSAVE` second | `src/FurblePlatform.cpp` | confirmed | `sendSaveFrame()` publishes the hold through `Platform::holdGpsRail()`; both power-off paths wait it out, capped at 3 s. The console `gps power off` is a rail experiment and does not wait; `onProbeFailed()` cuts only from detection or acquisition, where no save can be in flight | `boundary-platform-timed-wake` |
+| 6 the "h85 cold" comment | `textRestart()` | confirmed | says hff, pages 29 and 30 | none |
+| 7 a backup-supply board resent the plan on every wake | `railOffOrRestart()` | confirmed | `Ledger::cut(kept)`: a Quectel part with a backup supply keeps the RTC RAM its configuration lives in (Q76 2.3.45 page 68 and note 1), so it keeps its plan; Unicore documents no such domain and still resends; no supported board has a backup supply | gps-text `cut(true)` |
+| 8 the plan said a resync resets the fingerprints | `onProbeLocked()` never called `resetText()` | confirmed | `onProbeLocked()` now calls `resetText()`; the design note below is corrected | none |
+| 9 the write dropped B1C, L2, B2b, B3I | UC Table 3-21 pages 45 and 46 | confirmed | `keptBands()` keeps every other band of a constellation left on and every bit of a constellation furble has no setting for | gps-text B1C, B3I and NavIC checks |
+| 10 `parseSystem()` took a sign, a space and wide values | `strtoul` | confirmed | digit by digit, 32 bits at most | gps-text |
+| 11 the commands before `CFGSYS` could be lost to its reset | UNVERIFIED item 16 | addressed | the read goes first, the write built from it goes to the front of the queue, and `SYSTEM_SETTLE_MS` gives the reset a second before the next command; item 16 no longer applies to furble's order | gps-text order check |
+
+The first follow-up's design note said a resync clears the fingerprints. That was
+wrong: `resetText()` ran on enable and disable only. Now an enable, a disable and
+a new autobaud lock reset the ledger, and a restart and a degraded retry forget
+what the receiver runs.
+
+Mutation evidence: each of these was reverted in place and its test failed:
+the ledger holding a plan at its start, the mid-plan `KEEP`, `forget()`, the read
+settle, the band keep, the power-off wait, and the restart's reapply
+(`gps-unicore-restart` stays at two resets). The order check and the
+`parseSystem()` checks fail against the first follow-up's code.

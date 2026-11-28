@@ -263,7 +263,7 @@ The antenna does **not** win, and the receiver does, in five cases:
 
 1. **The rail is cut.** No antenna buys back a 1 s hot start. Only a live backup
    domain does, whether that is V_BCKP, a backup cell on the module or software
-   standby that keeps V_IO up `[repo: src/FurbleGPS.cpp:828-835]`.
+   standby that keeps V_IO up `[repo: src/FurbleGPS.cpp:832-839]`.
 2. **The antenna is already adequate.** At a 25 mm patch, a ground plane of 50
    mm or more and a clear view, the next decibel is not available from gain. It
    comes from a second frequency against multipath, which is an L5 conversation

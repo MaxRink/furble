@@ -82,7 +82,7 @@ the final grid must be settled by whichever of those lands last.
 ## Implementation notes
 
 Init order is the critical part. `Platform::getInstance()` runs `M5.config()` and
-`M5.begin()` at `src/FurblePlatform.cpp:16-26`, and `main.cpp:27` calls it before
+`M5.begin()` at `src/FurblePlatform.cpp:18-28`, and `main.cpp:27` calls it before
 `Settings::init()` at `main.cpp:28`. Reading the `IMU` setting inside
 `Platform::getInstance()` therefore requires the swap.
 

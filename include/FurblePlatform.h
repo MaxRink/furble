@@ -2,6 +2,7 @@
 #define FURBLE_PLATFORM_H
 
 #include <array>
+#include <atomic>
 #include <mutex>
 
 #include <esp_err.h>
@@ -317,6 +318,20 @@ class Platform: public PowerBackend {
   static bool hasGpsBackupSupply(void);
 
   /**
+   * Keep the GPS rail on until this tick.
+   *
+   * A Unicore $CFGSAVE must not lose power for one second after it is sent, or
+   * the receiver may fall back to its factory configuration (UC 3.3 Table 3-24
+   * page 47). The GPS cut paths wait the hold out themselves; powerOff() and
+   * powerOffUntil() wait it out too, because they drop the rail with the rest
+   * of the device. Written by the GPS task, read by whoever powers off.
+   */
+  static void holdGpsRail(uint32_t until) {
+    s_GpsRailHoldUntil.store(until);
+    s_GpsRailHold.store(true);
+  }
+
+  /**
    * Can the board switch the external 5 V output off?
    *
    * The board profile's `gpsRail` column: the StickC, StickC Plus, StickS3,
@@ -487,6 +502,11 @@ class Platform: public PowerBackend {
 #endif
 
  private:
+  /** Block until a holdGpsRail() deadline has passed, at most GPS_RAIL_HOLD_MAX_MS. */
+  void waitGpsRailHold(void);
+  static constexpr uint32_t GPS_RAIL_HOLD_MAX_MS = 3000;
+  inline static std::atomic<uint32_t> s_GpsRailHoldUntil {0};
+  inline static std::atomic<bool> s_GpsRailHold {false};
 #if defined(FURBLE_SIM)
   // Simulator observability for the retained PMIC model: the watchdog state
   // reader, the aggregated IRQ line, the motion wake gate and the two injected

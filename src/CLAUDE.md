@@ -158,7 +158,7 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   (`components/esp_driver_rmt/src/rmt_common.c:230`), and `ESP_PM_APB_FREQ_MAX`
   appears nowhere in `esp_driver_rmt`. `createChannel()` never sets `with_dma`.
   furble raises the PM CPU maximum itself, 160 MHz by default
-  (`include/FurblePlatform.h:25-28`, `src/FurblePlatform.cpp:95`), and APB is
+  (`include/FurblePlatform.h:26-29`, `src/FurblePlatform.cpp:97`), and APB is
   80 MHz at that maximum, so the 38 kHz carrier holds. The divisor is
   fixed at channel creation, before the lock is taken, so this only holds while
   APB is already 80. Setting `with_dma` on the S3 would swap the lock for
@@ -245,16 +245,25 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   `PAIR650` and reports a refusal for a 5 s interval or for any Unicore part, and
   `textSave()`/`textSaveBlocking()` run the vendor's save sequence under
   `TEXT_SAVE_BUDGET_MS`. A setting a part has no command for must be reported
-  refused, never silently skipped. The text state keeps two fingerprints,
-  `held` (the plan the receiver runs) and `saved` (its flash): `textSave()` runs
+  refused, never silently skipped. The text state keeps a `GpsText::Ledger`
+  of the plan the receiver runs and the one its flash holds: `textSave()` runs
   only when they differ, because both vendors tie a save to a change (Q76
-  2.3.44 and 2.3.45 note 1), a cut sets `held = saved`, and `textBeginPlan()`
-  skips a plan equal to `held`, so a duty wake neither writes flash nor resends
-  a rebooting `PAIR066` or `CFGSYS`. A command without a definite answer clears
-  `held`. A save frame with `settle_ms` (Unicore `$CFGSAVE`) holds the rail for
-  that long after every send through `sendSaveFrame()`, and the blocking path
-  waits it out before `disable()` cuts. UPD-SOS on UBX stays per cycle: it is
-  navigation state, not configuration (plans/388 follow-up). The backend's fixed state is one heap
+  2.3.44 and 2.3.45 note 1), a cut makes the flash plan the running one, and
+  `textBeginPlan()` skips a plan the receiver runs, so a duty wake neither
+  writes flash nor resends a rebooting `PAIR066` or `CFGSYS`. A plan counts only
+  once its queue drained with every command answered definitely; a re-entry
+  with the same plan leaves the queue alone. The ledger is trusted only on
+  continuous evidence: a restart (`text_state_t::restarted`, consumed on the
+  GPS task, which also reapplies the plan), a degraded retry and a new autobaud
+  lock (`resetText()`) forget it. When in doubt, re-apply: a skipped plan must
+  never be the failure mode. A resync does not forget, because a rail wake
+  realigns its bursts that way while the receiver keeps talking. A save frame
+  with `settle_ms` (Unicore `$CFGSAVE`) holds the rail for that long after
+  every send through `sendSaveFrame()`, which also publishes the hold through
+  `Platform::holdGpsRail()`; the duty path, `textSaveBlocking()` before
+  `disable()` cuts, and `Platform::powerOff()`/`powerOffUntil()` all wait it
+  out. UPD-SOS on UBX stays per cycle: it is navigation state, not
+  configuration (plans/388 follow-up). The backend's fixed state is one heap
   allocation (`GPS::text_state_t`): `enable()` creates it before the UART task
   is woken and `disable()` frees it, because about 230 bytes of sessions and
   status in `.bss` put the classic ESP32 boards over their DRAM budget. The

@@ -107,7 +107,7 @@ Three rules follow from this.
   that works against the pinned registry version. The fallback ships first. The
   upstream API replaces it later.
 - The fallback is always direct register access through `M5.In_I2C`, which is
-  already how furble reaches the M5PM1 at `src/FurblePlatform.cpp:35`.
+  already how furble reaches the M5PM1 at `src/FurblePlatform.cpp:37`.
 
 ## Hardware support matrix
 
@@ -339,7 +339,7 @@ sleep as a feature and notes the caveats. The documented behaviour is that the
 first transaction after the chip has slept fails and only serves to wake it. The
 library does not absorb that. Every caller has to retry.
 
-This hits furble twice. `src/FurblePlatform.cpp:97` calls `m_M5PM1.btnGetState()`
+This hits furble twice. `src/FurblePlatform.cpp:99` calls `m_M5PM1.btnGetState()`
 on every update and checks for `M5PM1_OK`, so it already sees the failure. And
 M5Unified reads M5PM1 registers directly through `M5.In_I2C` in
 `getBatteryVoltage`, `getBatteryLevel` and `isCharging` with no retry at all, so
@@ -367,7 +367,7 @@ rather than through `M5.Power` on that board.
 
 **Confirmed, and it is a convergence problem rather than a gap.** furble pins the
 standalone `M5PM1@1.0.6` library and instantiates `M5PM1 m_M5PM1` in
-`include/FurblePlatform.h:52`. M5Unified 0.2.13 talks to the same chip directly
+`include/FurblePlatform.h:53`. M5Unified 0.2.13 talks to the same chip directly
 through `M5.In_I2C` without that library. M5Unified master has since grown its
 own driver at `src/utility/power/M5PM1_Class.hpp` with an `M5pm1` instance, and
 master's `Power_Class` now calls `M5pm1.get5VoutVoltage()` and

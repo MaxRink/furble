@@ -807,8 +807,8 @@ class GPS {
   void sendIdentifyProbes(void);
   /** Build the GpsText::Request the settings describe. */
   GpsText::Request textRequest(bool sentences) const;
-  /** Queue a vendor text command as an acknowledged command. */
-  void enqueueTextConfig(const GpsText::Command &command);
+  /** Queue a vendor text command as an acknowledged command, at the front when asked. */
+  void enqueueTextConfig(const GpsText::Command &command, bool front = false);
   /** Write one framed vendor sentence. Empty frames are refused. */
   bool sendText(const GpsText::Command &command);
   /** Route one VENDOR piece from the demultiplexer. */
@@ -849,7 +849,9 @@ class GPS {
    * answer leaves the receiver's state unknown, so nothing may be skipped or
    * saved on the strength of it.
    */
-  void textConfigFinished(const GpsText::Command &command, GpsText::Verdict verdict);
+  void textConfigFinished(bool query, GpsText::Verdict verdict);
+  /** Forget what the receiver runs; the next configuration pass sends it all. */
+  void textForget(void);
   /** Start a configuration plan, or skip it when the receiver already runs it. */
   bool textBeginPlan(uint32_t fingerprint);
   /** Queue the save commands the backend documents. */
@@ -1250,13 +1252,17 @@ class GPS {
     uint32_t save_hold_until = 0;
     bool save_hold = false;
     /**
-     * GpsText::fingerprint() of the configuration the receiver runs, and of the
-     * one in its flash, 0 when unknown. A rail wake boots the receiver from
-     * flash, so held becomes saved at a cut; a plan equal to held is not sent
-     * again, and only a held plan the flash does not have is saved.
+     * What the receiver runs and what its flash holds, by plan fingerprint
+     * (GpsText::Ledger). GPS-task state: a plan it says the receiver runs is
+     * not sent again, and only a running plan the flash lacks is saved.
      */
-    uint32_t held = 0;
-    uint32_t saved = 0;
+    GpsText::Ledger ledger;
+    /**
+     * A restart was sent from another task. The GPS task forgets the ledger
+     * and applies the plan again on its next pass, because a Unicore $RESET
+     * drops an unsaved configuration (UC 3.3 Table 3-24 page 47).
+     */
+    std::atomic<bool> restarted {false};
     /** The constellation mask the Unicore CFGSYS write is built for. */
     uint8_t sys_gnss = 0;
   };

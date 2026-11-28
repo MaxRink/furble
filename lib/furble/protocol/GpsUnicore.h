@@ -71,8 +71,45 @@ constexpr uint32_t SYS_QZSS_L1CA = 1UL << 16;
 constexpr uint32_t SYS_QZSS_L5 = 1UL << 18;
 constexpr uint32_t SYS_SBAS = 1UL << 20;
 
-/** The L5-band bits, one per constellation that has one (UC 3.3 Table 3-21). */
-constexpr uint32_t SYS_L5 = SYS_GPS_L5 | SYS_BDS_B2A | SYS_GAL_E5A | SYS_QZSS_L5;
+/**
+ * Every sysMask bit of one constellation besides the L1 signal furble writes
+ * (UC 3.3 Table 3-21, pages 45 and 46): GPS L2, L5 and L1C, BDS B2b, B2a, B1C,
+ * B2I and B3I, GLONASS L2, Galileo E5b and E5a, QZSS L2 and L5. furble's
+ * settings name constellations, so these follow their constellation and keep
+ * whatever the receiver reported.
+ */
+constexpr uint32_t SYS_GPS_BANDS = (1UL << 1) | (1UL << 2) | (1UL << 3);
+constexpr uint32_t SYS_BDS_BANDS = (1UL << 5) | (1UL << 6) | (1UL << 7) | (1UL << 28) | (1UL << 29);
+constexpr uint32_t SYS_GLO_BANDS = 1UL << 9;
+constexpr uint32_t SYS_GAL_BANDS = (1UL << 13) | (1UL << 14);
+constexpr uint32_t SYS_QZSS_BANDS = (1UL << 17) | (1UL << 18);
+
+/**
+ * The bits that belong to a constellation furble has a setting for, its L1
+ * signal and SBAS included. Any other bit (NavIC, and the reserved ones, which
+ * the table fixes at 0) is kept as the receiver reported it.
+ */
+constexpr uint32_t SYS_FURBLE = SYS_GPS_L1CA | SYS_GPS_BANDS | SYS_BDS_B1I | SYS_BDS_BANDS
+                                | SYS_GLO_L1 | SYS_GLO_BANDS | SYS_GAL_E1 | SYS_GAL_BANDS
+                                | SYS_QZSS_L1CA | SYS_QZSS_BANDS | SYS_SBAS;
+
+/**
+ * Wait after the CFGSYS read before the next command. A bare $OK carries no
+ * command name (UC 3.2 page 30), so one that trails the $CFGSYS value would be
+ * credited to the write that follows, and a $FAIL for that write would then be
+ * lost. Closing the seam for the same second a failed command gets keeps the
+ * two apart. furble's own value; the document does not say whether the read
+ * is followed by $OK.
+ */
+constexpr uint16_t QUERY_SETTLE_MS = 1000;
+
+/**
+ * Wait after the CFGSYS write, which resets the receiver (UC 3.3 page 44),
+ * before the next command. The document states no restart time, so this is
+ * furble's own value; a command that still finds the part restarting is
+ * retried by the session.
+ */
+constexpr uint16_t SYSTEM_SETTLE_MS = 1000;
 
 /**
  * Hold the rail on for this long after a $CFGSAVE: "Do NOT power off the
@@ -134,31 +171,39 @@ Command messageRate(uint8_t id, uint8_t rate);
 /**
  * $CFGSYS,h<mask> (UC 3.3 Table 3-21, pages 44 to 46).
  *
- * The mask replaces the whole set, L5 included, and furble's settings name
- * constellations, not bands. So the write keeps the L5 bit of every
+ * The mask replaces the whole set, every band included, and furble's settings
+ * name constellations, not bands. So the write keeps every band bit of each
  * constellation the request leaves on, as the receiver reported it in current
- * (systemQuery()), and clears the L5 bit of one it turns off. A dual-frequency
- * part stays dual-frequency and an L1 part is never handed an L5 bit it did not
- * report. Keeping the receiver's own bits also keeps its L5 set uniform, which
- * the table asks for: "each constellation must be enabled or disabled at the
- * same time" (page 46).
+ * (systemQuery()), clears those of one it turns off, and keeps the bits of a
+ * constellation furble has no setting for. A dual-frequency part stays
+ * dual-frequency and an L1 part is never handed a band it did not report.
+ * Keeping the receiver's own bits also keeps its L5 set uniform, which the
+ * table asks for: "each constellation must be enabled or disabled at the same
+ * time" (page 46). Carries SYSTEM_SETTLE_MS.
  *
  * Returns an empty Command when the constellation mask breaks a documented
  * rule; sysMask() answers that question alone.
  */
 Command system(uint8_t mask, uint32_t current);
 
-/** $CFGSYS with no field: read the current mask (UC 3.3 Table 3-20, page 44). */
+/**
+ * $CFGSYS with no field: read the current mask (UC 3.3 Table 3-20, page 44).
+ * Carries QUERY_SETTLE_MS.
+ */
 Command systemQuery(void);
 
-/** The mask a $CFGSYS,<sysMask> output line carries (UC 3.3 Table 3-21). */
+/**
+ * The mask a $CFGSYS,<sysMask> output line carries (UC 3.3 Table 3-21): an
+ * unsigned value, decimal or hexadecimal after an h or H (UC 1.3 pages 3 and
+ * 4). No sign, no space and nothing past 32 bits.
+ */
 bool parseSystem(const GpsText::Line &line, uint32_t &mask);
 
 /** The L1 CFGSYS bits a furble constellation mask maps to. */
 uint32_t sysMask(uint8_t mask);
 
-/** The L5 bits of current that belong to a constellation mask leaves on. */
-uint32_t keptL5(uint8_t mask, uint32_t current);
+/** The bits of current the write keeps: other bands of the constellations left on, and unknowns. */
+uint32_t keptBands(uint8_t mask, uint32_t current);
 
 /** Is this constellation mask one CFGSYS can express under its own rules? */
 bool gnssSupported(uint8_t mask);
@@ -187,12 +232,14 @@ Command restart(uint8_t mode);
 /**
  * Turn the settings into the command queue.
  *
- * Order: the sentence set, the navigation rate, the dynamic model, then the
- * constellation mask, which resets the receiver (UC 3.3, page 44), so it goes
- * last. The queue ends with the systemQuery() read; the driver builds the
- * system() write from its answer and sends it next. Standby has no documented command in UC R1.5
- * and is reported refused rather than approximated; the platform setting uses $CFGDYN, and the two
- * values it cannot express are refused.
+ * Order: the constellation mask first, then the sentence set, the navigation
+ * rate and the dynamic model. The mask write resets the receiver (UC 3.3, page
+ * 44), and UC 3.3 Table 3-24 page 47 says a configuration that is not saved
+ * "will not be effective after the reset", so nothing goes before it that the
+ * reset could take away. The queue starts with the systemQuery() read; the
+ * driver builds the system() write from its answer and sends it next. Standby has no documented
+ * command in UC R1.5 and is reported refused rather than approximated; the platform setting uses
+ * $CFGDYN, and the two values it cannot express are refused.
  */
 Plan plan(const GpsText::Request &request);
 
