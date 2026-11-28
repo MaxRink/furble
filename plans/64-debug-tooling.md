@@ -288,8 +288,8 @@ uses `CONFIG_LV_USE_CLIB_MALLOC=y`, so LVGL memory stats are out and
 Depth and capacity for every queue in the firmware, all cheaply readable with
 `uxQueueMessagesWaiting`:
 
-- Control command queue, length 32 (`include/FurbleControl.h:151`).
-- Per-target queues, length 8 (`include/FurbleControl.h:58`), iterated over
+- Control command queue, length 32 (`include/FurbleControl.h:610`).
+- Per-target queues, length 8 (`include/FurbleControl.h:99`), iterated over
   `Control::getTargets()`.
 - UI request queue, length 8 (`include/FurbleUI.h:244`).
 - GPS UART event queue, length 32 (`include/FurbleGPS.h:92-93`). This is the

@@ -80,10 +80,10 @@ item when `RECONNECT` is off, using the same event pattern already used for the
   as `min(SLEEP_INFINITE_MS << attempt, BACKOFF_MAX_MS)` with
   `BACKOFF_MAX_MS = 120 * 1000`.
 - Reset the attempt counter to zero on all of:
-  - a successful connect (`src/FurbleControl.cpp:115-118`),
+  - a successful connect (`src/FurbleControl.cpp:508-512`),
   - `Control::connectAll(bool)` being called by the user
-    (`src/FurbleControl.cpp:216-220`),
-  - `Control::disconnect()` (`src/FurbleControl.cpp:1061-1283`).
+    (`src/FurbleControl.cpp:967-1006`),
+  - `Control::disconnect()` (`src/FurbleControl.cpp:1079-1301`).
 - The delay must be interruptible. Today the code blocks the control task for
   5 s while holding `m_Mutex`, and `Control::disconnect()` waits on that mutex.
   A 120 s block would freeze the disconnect button for two minutes. Sleep in

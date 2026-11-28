@@ -64,12 +64,13 @@ class Control {
      * lock voids both guarantees.
      *
      * Every request is bounded by the queue and refused when it is full. A
-     * shutter or focus release is not: it displaces the oldest waiting command
-     * instead, because the press it ends has already been delivered and no
-     * vendor driver times that hold out, so losing the release leaves the shutter
-     * held (plan 374). A queued release is never displaced, so the one command a
-     * full queue still refuses is a release that finds another release at the
-     * head of the queue (plan 546).
+     * shutter or focus release is not: it displaces the oldest waiting GPS
+     * update, or failing that the oldest waiting request, and goes to the tail, because the press
+     * it ends has already been delivered and no vendor driver times that hold out, so losing the
+     * release leaves the shutter held (plan 374). A queued release is displaced only when the queue
+     * holds nothing but releases, and then only one that a later release of the same kind repeats,
+     * because a focus release and a shutter release are not interchangeable (plan 546). Eight
+     * releases of two kinds always repeat one, so a full queue never refuses a release.
      */
     BaseType_t sendCommand(cmd_t cmd);
 
@@ -80,7 +81,7 @@ class Control {
      * calls this in the same critical section, which is what keeps the target
      * alive across the call. That is a lifetime contract, not reader
      * synchronization: the target task reads both fields with no lock in the
-     * CMD_GPS_UPDATE case (FurbleControl.cpp:278), so that read stays the
+     * CMD_GPS_UPDATE case (FurbleControl.cpp:310), so that read stays the
      * handoff race recorded in plan 327. Pure member assignment, so it must
      * never grow a radio call, a heap allocation or a delay.
      */
@@ -96,6 +97,9 @@ class Control {
 
    private:
     static constexpr UBaseType_t m_QueueLength = 8;
+
+    /** sendCommand()'s full-queue path for a release. Caller holds m_Mutex. */
+    BaseType_t makeRoomForRelease(cmd_t cmd);
 
     QueueHandle_t m_Queue = NULL;
     std::atomic<uint32_t> m_InFlight {0};

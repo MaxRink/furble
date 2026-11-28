@@ -144,7 +144,7 @@ const std::vector<std::string> EXPECTED_COMMANDS = {
     "bulb",    "display", "ir",     "focus",  "scan",         "bt",         "feedback",  "log",
     "debug",   "flash",   "reboot", "wifi",   "ntp",          "rail",
 #if defined(FURBLE_MQTT) && FURBLE_MQTT
-    "ota",
+    "mqtt",    "ota",
 #endif
 };
 
@@ -322,8 +322,8 @@ void testBootTiming(void) {
 
 // `ota status` is built with the MQTT hub, because the handler produces the
 // record and a console-only image has no transport that can start an update.
-// This binary has no FURBLE_MQTT, so the command is absent here; the text it
-// prints is covered by the ota-command suite through OTA::formatStatus.
+// `console_commands_mqtt_test` is the FURBLE_MQTT twin that runs this case; the
+// plain binary has no such command.
 #if defined(FURBLE_MQTT) && FURBLE_MQTT
 void testOTAStatus(void) {
   std::cerr << "test: ota status reports the last update and the rollback state\n";
@@ -372,6 +372,58 @@ void testOTAStatus(void) {
   checkContains(report.out, "failure control", "ota status reports the failed gate");
 
   Furble::OTA::StatusStore::getInstance().set(idle);
+}
+
+// The `mqtt` command and the MQTT settings arms exist only in an MQTT image,
+// so `console_commands_mqtt_test` is the one target that reaches them. The
+// client double reports no broker and an unconfigured hub.
+void testMQTTCommands(void) {
+  std::cerr << "test: mqtt commands and settings\n";
+  ConsoleHost::resetDoubles();
+
+  check(runDirect("mqtt").rc != 0, "mqtt without a subcommand is refused");
+  const Result status = runDirect("mqtt status");
+  check(status.rc == 0, "mqtt status returns success");
+  checkContains(status.out, "configured: false", "mqtt status reports the configuration");
+  checkContains(status.out, "connected: false", "mqtt status reports the link");
+  const Result connect = runDirect("mqtt connect");
+  check(connect.rc != 0, "mqtt connect is refused while the hub is unconfigured");
+  checkContains(connect.out, "set mqtt on first", "the refusal names the missing setting");
+  checkContains(runDirect("mqtt disconnect").out, "queued: mqtt disconnect",
+                "mqtt disconnect is queued");
+  checkContains(runDirect("mqtt discovery clear").out, "queued: mqtt discovery clear",
+                "mqtt discovery clear is queued");
+  checkContains(runDirect("mqtt reboot").out,
+                "expected status, connect, disconnect or discovery clear",
+                "an unknown mqtt subcommand is refused");
+
+  // Each MQTT settings arm: its type, a valid write, a refused one and the read.
+  checkContains(runDirect("settings get mqtt_uri").out, "type: string", "mqtt_uri is a string");
+  checkContains(runDirect("settings get mqtt").out, "type: bool", "mqtt is a bool");
+  const Result uri = runDirect("settings set mqtt_uri mqtt://hub");
+  check(uri.rc == 0, "a valid broker URI saves");
+  checkContains(uri.out, "saved: mqtt_uri", "the broker URI save is confirmed");
+  checkContains(runDirect("settings get mqtt_uri").out, "value: mqtt://hub",
+                "the broker URI reads back");
+  checkContains(runDirect("settings set mqtt_uri http://hub").out, "invalid MQTT value",
+                "a non-MQTT scheme is refused");
+  check(runDirect("settings set mqtt_user furble").rc == 0, "the user saves");
+  checkContains(runDirect("settings get mqtt_user").out, "value: furble", "the user reads back");
+  check(runDirect("settings set mqtt_base studio").rc == 0, "the base topic saves");
+  checkContains(runDirect("settings get mqtt_pass").out, "value: unset",
+                "an empty password reads as unset");
+  check(runDirect("settings set mqtt_pass secret").rc == 0, "the password saves");
+  const Result pass = runDirect("settings get mqtt_pass");
+  checkContains(pass.out, "value: set", "a stored password reads as set");
+  check(!contains(pass.out, "secret"), "the password is never printed");
+  check(runDirect("settings set mqtt on").rc == 0, "the hub switch saves");
+  checkContains(runDirect("settings get mqtt").out, "value: true", "the hub switch reads back");
+  checkContains(runDirect("settings set mqtt maybe").out, "expected on or off",
+                "a non-boolean hub switch is refused");
+  check(runDirect("settings set mqtt_ha off").rc == 0, "the discovery switch saves");
+  checkContains(runDirect("settings get mqtt_ha").out, "value: false",
+                "the discovery switch reads back");
+  check(runDirect("settings set mqtt off").rc == 0, "the hub switch returns to off");
 }
 #endif
 
@@ -2176,8 +2228,8 @@ void testProvision(void) {
   std::cerr << "test: provision decodes and applies a real TLV blob\n";
   ConsoleHost::resetDoubles();
 
-  // brightness is wire id 1, a u8. WiFi credentials are optional fields
-  // applied by the provisioning backend, while companion and MQTT remain deferred.
+  // brightness is wire id 1, a u8. WiFi and companion credentials are optional
+  // fields the provisioning backend applies; MQTT applies only in an MQTT image.
   Furble::ProvisionTLV::ProvisionBundle bundle;
   Furble::ProvisionTLV::SettingValue brightness;
   brightness.wireId = 1;
@@ -2191,7 +2243,13 @@ void testProvision(void) {
   bundle.wifiSsid = text;
   bundle.wifiPsk = passphrase;
   bundle.companionPassword = text;
+#if defined(FURBLE_MQTT) && FURBLE_MQTT
+  // An MQTT image validates the URI before it stores it.
+  bundle.mqttUri =
+      Furble::ProvisionTLV::ByteString {'m', 'q', 't', 't', ':', '/', '/', 'h', 'u', 'b'};
+#else
   bundle.mqttUri = text;
+#endif
   bundle.mqttUsername = text;
   bundle.mqttPassword = text;
   bundle.mqttBaseTopic = text;
@@ -2213,10 +2271,19 @@ void testProvision(void) {
   checkContains(applied.out,
                 "provision: decoded " + std::to_string(encoded.size()) + " bytes as hex",
                 "the blob is reported as hex with its length");
-  // WiFi and companion credentials apply locally; MQTT remains deferred.
+  // WiFi and companion credentials apply locally. MQTT fields apply as
+  // settings 57 to 60 in an MQTT image and are deferred in any other, and the
+  // line each one prints has to say which, because the installer reads it.
   for (const char *field : {"mqtt_uri", "mqtt_username", "mqtt_password", "mqtt_base_topic"}) {
+#if defined(FURBLE_MQTT) && FURBLE_MQTT
+    checkContains(applied.out, std::string("provision: ") + field + " applied\n",
+                  std::string(field) + " is named as applied");
+    check(!contains(applied.out, std::string("provision: ") + field + " parsed (not applied"),
+          std::string(field) + " is not named as deferred in an MQTT image");
+#else
     checkContains(applied.out, std::string("provision: ") + field + " parsed (not applied",
                   std::string(field) + " is named as deferred");
+#endif
   }
   checkContains(applied.out, "provision: wifi_ssid applied", "the WiFi SSID field is applied");
   checkContains(applied.out, "provision: wifi_psk applied", "the WiFi PSK field is applied");
@@ -2224,8 +2291,17 @@ void testProvision(void) {
   check(!contains(applied.out, "furble\n"), "no deferred field value is printed");
   checkContains(applied.out, "provision: setting 1 (brightness) applied",
                 "an applied setting names its key");
+#if defined(FURBLE_MQTT) && FURBLE_MQTT
+  checkContains(applied.out, "8 field(s) applied, 0 field(s) deferred",
+                "the summary counts the MQTT fields as applied");
+  check(Furble::Settings::load<std::string>(Furble::Settings::MQTT_URI) == "mqtt://hub",
+        "the provisioned broker reached the real Settings store");
+  check(Furble::Settings::load<std::string>(Furble::Settings::MQTT_BASE) == "furble",
+        "the provisioned base topic reached the real Settings store");
+#else
   checkContains(applied.out, "4 field(s) applied, 4 field(s) deferred",
                 "the summary counts applied and deferred fields");
+#endif
   check(!contains(applied.out, "companion_password parsed (not applied"),
         "the companion password is no longer deferred");
   check(Furble::Settings::load<uint8_t>(Furble::Settings::BRIGHTNESS) == 99,
@@ -3035,6 +3111,7 @@ int main(void) {
   testStatusAndVersion();
 #if defined(FURBLE_MQTT) && FURBLE_MQTT
   testOTAStatus();
+  testMQTTCommands();
 #endif
   testSettings();
   testRailStatus();

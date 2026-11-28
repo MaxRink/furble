@@ -87,6 +87,17 @@ never sees a contended read and fails the assertion.
 Provisioning tests cover Legend Off through the production apply path and NVS
 store. Keep `Furble::Settings` qualified outside its namespace; run both the
 ordinary and MQTT-enabled provisioning targets when changing this coverage.
+`console-commands-mqtt` is the `FURBLE_MQTT=1` twin of `console-commands`: the
+same suite against `console/FurbleMQTT.h`, a client double that reports no
+broker. It is the only host coverage of the `mqtt` and `ota` commands and of
+the applied MQTT provisioning lines, so a `#if FURBLE_MQTT` branch in the suite
+needs its `#else` side kept true for the plain target.
+
+`boundary-platform-timed-wake` drives a virtual millisecond clock that only the
+SD double's `powerOff()` advances (`SD::setPowerOffWaitMs()`), and the
+TimeKeeper double records that clock and the armed M5PM1 interval when it is
+asked to predict. That is how the target proves the clock prediction is taken
+at the arm instant, before the unmount wait.
 
 ## Simulator shims
 

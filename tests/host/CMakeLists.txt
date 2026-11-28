@@ -2677,72 +2677,78 @@ endforeach()
 # SD, the PMIC platform) are doubled at their boundary, so the console's own
 # parsing and dispatch still execute and a test asserts the call landed.
 set(HOST_CONSOLE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/console)
-add_executable(console_commands_test
-               console_commands_test.cpp
-               ${HOST_CONSOLE_DIR}/console_shim.cpp
-               ${HOST_CONSOLE_DIR}/crash_log_stub.cpp
-               settings_nvs_stub.cpp
-               boot_timeline_host_stub.cpp
-               ${FURBLE_ROOT}/src/FurbleBootTimeline.cpp
-               ${FURBLE_ROOT}/src/FurbleConsole.cpp
-               ${FURBLE_ROOT}/src/FurbleMemoryPressure.cpp
-               ${FURBLE_ROOT}/src/FurbleOTA.cpp
-               ${FURBLE_ROOT}/src/FurbleOTAAdmission.cpp
-               ${FURBLE_ROOT}/src/FurbleOTAStatus.cpp
-               ${FURBLE_ROOT}/src/FurbleControl.cpp
-               ${FURBLE_ROOT}/src/FurbleTimezone.cpp
-               ${FURBLE_ROOT}/src/FurbleIMU.cpp
-               ${FURBLE_ROOT}/src/FurblePower.cpp
-               ${FURBLE_ROOT}/src/FurbleProvision.cpp
-               ${FURBLE_ROOT}/src/FurbleSettings.cpp
-               ${FURBLE_ROOT}/src/FurbleNetworkSettings.cpp
-               ${FURBLE_ROOT}/lib/preferences/Preferences.cpp
-               ${FURBLE_ROOT}/lib/furble/BtDebugJournal.cpp
-               ${FURBLE_ROOT}/lib/furble/Camera.cpp
-               ${FURBLE_ROOT}/lib/furble/Device.cpp
-               ${FURBLE_ROOT}/lib/furble/Fujifilm.cpp
-               ${FURBLE_ROOT}/lib/furble/FujifilmBasic.cpp
-               ${FURBLE_PROTOCOL_DIR}/FujifilmProtocol.cpp
-               ${FURBLE_PROTOCOL_DIR}/GpsText.cpp
-               ${FURBLE_PROTOCOL_DIR}/ProvisionTLV.cpp
-               ${FURBLE_ROOT}/src/FurbleUIGesture.cpp
-               ${HOST_NIMBLE_DIR}/MockNimBLE.cpp
-               ${HOST_PEER_DIR}/FujifilmVirtualCamera.cpp)
-target_include_directories(console_commands_test BEFORE PRIVATE
-                           ${HOST_CONSOLE_DIR}
-                           ${CMAKE_CURRENT_SOURCE_DIR}/settings_stubs
-                           ${FURBLE_ROOT}/include
-                           ${HOST_NIMBLE_DIR}
-                           ${HOST_PEER_DIR}
-                           ${FURBLE_ROOT}/lib/furble
-                           ${FURBLE_ROOT}/lib/preferences)
-target_compile_definitions(console_commands_test PRIVATE
-                           # Every command prints to stdout, so the suite reads
-                           # its assertions back out of a captured stdout. Keep
-                           # that file in the build tree, not in /tmp.
-                           FURBLE_CONSOLE_CAPTURE_DIR="${CMAKE_CURRENT_BINARY_DIR}"
-                           FURBLE_CONSOLE
-                           FURBLE_M5STICKS3
-                           FURBLE_BOOT_TIMELINE_HOST_TEST=1
-                           FURBLE_VERSION="host"
-                           CONFIG_ESP_CONSOLE_UART_NUM=0
-                           CONFIG_BT_NIMBLE_MAX_CONNECTIONS=3
-                           CONFIG_SPIRAM
-                           CONFIG_LV_USE_PERF_MONITOR
-                           # The debug sdkconfig sets it, so 'heap trace' runs
-                           # its real path against the esp_heap_trace double.
-                           CONFIG_HEAP_TRACING_STANDALONE
-                           FURBLE_HOST_REGISTRATION_TIMEOUT_MS=100)
-target_compile_options(console_commands_test PRIVATE
-                       -include ${HOST_CONSOLE_DIR}/freertos/FreeRTOS.h
-                       -Wall -Wextra -Wno-format -Wno-unused-parameter
-                       -Wno-unused-const-variable -Wno-c99-designator
-                       -Wno-c++20-designator
-                       # include/FurblePower.h names an anonymous struct through
-                       # a typedef, which is the house style across the firmware
-                       # headers. Nothing here depends on C linkage for it.
-                       -Wno-non-c-typedef-for-linkage)
-target_link_libraries(console_commands_test PRIVATE Threads::Threads)
+# The MQTT twin compiles the same console with FURBLE_MQTT=1, so the commands
+# and provisioning lines only an MQTT image has are asserted too. The MQTT
+# client itself is doubled in console/FurbleMQTT.h.
+foreach(target console_commands_test console_commands_mqtt_test)
+  add_executable(${target}
+                 console_commands_test.cpp
+                 ${HOST_CONSOLE_DIR}/console_shim.cpp
+                 ${HOST_CONSOLE_DIR}/crash_log_stub.cpp
+                 settings_nvs_stub.cpp
+                 boot_timeline_host_stub.cpp
+                 ${FURBLE_ROOT}/src/FurbleBootTimeline.cpp
+                 ${FURBLE_ROOT}/src/FurbleConsole.cpp
+                 ${FURBLE_ROOT}/src/FurbleMemoryPressure.cpp
+                 ${FURBLE_ROOT}/src/FurbleOTA.cpp
+                 ${FURBLE_ROOT}/src/FurbleOTAAdmission.cpp
+                 ${FURBLE_ROOT}/src/FurbleOTAStatus.cpp
+                 ${FURBLE_ROOT}/src/FurbleControl.cpp
+                 ${FURBLE_ROOT}/src/FurbleTimezone.cpp
+                 ${FURBLE_ROOT}/src/FurbleIMU.cpp
+                 ${FURBLE_ROOT}/src/FurblePower.cpp
+                 ${FURBLE_ROOT}/src/FurbleProvision.cpp
+                 ${FURBLE_ROOT}/src/FurbleSettings.cpp
+                 ${FURBLE_ROOT}/src/FurbleNetworkSettings.cpp
+                 ${FURBLE_ROOT}/lib/preferences/Preferences.cpp
+                 ${FURBLE_ROOT}/lib/furble/BtDebugJournal.cpp
+                 ${FURBLE_ROOT}/lib/furble/Camera.cpp
+                 ${FURBLE_ROOT}/lib/furble/Device.cpp
+                 ${FURBLE_ROOT}/lib/furble/Fujifilm.cpp
+                 ${FURBLE_ROOT}/lib/furble/FujifilmBasic.cpp
+                 ${FURBLE_PROTOCOL_DIR}/FujifilmProtocol.cpp
+                 ${FURBLE_PROTOCOL_DIR}/GpsText.cpp
+                 ${FURBLE_PROTOCOL_DIR}/ProvisionTLV.cpp
+                 ${FURBLE_ROOT}/src/FurbleUIGesture.cpp
+                 ${HOST_NIMBLE_DIR}/MockNimBLE.cpp
+                 ${HOST_PEER_DIR}/FujifilmVirtualCamera.cpp)
+  target_include_directories(${target} BEFORE PRIVATE
+                             ${HOST_CONSOLE_DIR}
+                             ${CMAKE_CURRENT_SOURCE_DIR}/settings_stubs
+                             ${FURBLE_ROOT}/include
+                             ${HOST_NIMBLE_DIR}
+                             ${HOST_PEER_DIR}
+                             ${FURBLE_ROOT}/lib/furble
+                             ${FURBLE_ROOT}/lib/preferences)
+  target_compile_definitions(${target} PRIVATE
+                             # Every command prints to stdout, so the suite reads
+                             # its assertions back out of a captured stdout. Keep
+                             # that file in the build tree, not in /tmp.
+                             FURBLE_CONSOLE_CAPTURE_DIR="${CMAKE_CURRENT_BINARY_DIR}"
+                             FURBLE_CONSOLE
+                             FURBLE_M5STICKS3
+                             FURBLE_BOOT_TIMELINE_HOST_TEST=1
+                             FURBLE_VERSION="host"
+                             CONFIG_ESP_CONSOLE_UART_NUM=0
+                             CONFIG_BT_NIMBLE_MAX_CONNECTIONS=3
+                             CONFIG_SPIRAM
+                             CONFIG_LV_USE_PERF_MONITOR
+                             # The debug sdkconfig sets it, so 'heap trace' runs
+                             # its real path against the esp_heap_trace double.
+                             CONFIG_HEAP_TRACING_STANDALONE
+                             FURBLE_HOST_REGISTRATION_TIMEOUT_MS=100)
+  target_compile_options(${target} PRIVATE
+                         -include ${HOST_CONSOLE_DIR}/freertos/FreeRTOS.h
+                         -Wall -Wextra -Wno-format -Wno-unused-parameter
+                         -Wno-unused-const-variable -Wno-c99-designator
+                         -Wno-c++20-designator
+                         # include/FurblePower.h names an anonymous struct through
+                         # a typedef, which is the house style across the firmware
+                         # headers. Nothing here depends on C linkage for it.
+                         -Wno-non-c-typedef-for-linkage)
+  target_link_libraries(${target} PRIVATE Threads::Threads)
+endforeach()
+target_compile_definitions(console_commands_mqtt_test PRIVATE FURBLE_MQTT=1)
 
 target_sources(settings_nvs_roundtrip_test PRIVATE ${FURBLE_ROOT}/src/FurbleNetworkSettings.cpp)
 target_sources(provision_apply_test PRIVATE ${FURBLE_ROOT}/src/FurbleNetworkSettings.cpp)
@@ -2882,6 +2888,8 @@ if(BUILD_TESTING)
   # bounding a wedged command.
   add_test(NAME console-commands COMMAND console_commands_test)
   set_tests_properties(console-commands PROPERTIES TIMEOUT 120)
+  add_test(NAME console-commands-mqtt COMMAND console_commands_mqtt_test)
+  set_tests_properties(console-commands-mqtt PROPERTIES TIMEOUT 120)
 
   add_test(NAME control-disconnect COMMAND control_disconnect_test)
   add_test(NAME control-conn-saver COMMAND control_conn_saver_test)

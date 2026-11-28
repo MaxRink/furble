@@ -19,6 +19,7 @@
 #include "FurbleSettings.h"
 #include "FurbleTimeKeeper.h"
 #include "FurbleTypes.h"
+#include "M5PM1.h"
 #include "driver/gpio.h"
 #include "esp_pm.h"
 #include "esp_sleep.h"
@@ -130,8 +131,27 @@ SD &SD::getInstance(void) {
   return instance;
 }
 
+namespace {
+
+// A virtual millisecond clock that only the SD unmount advances. It is what
+// lets `platform-timed-wake` show the clock prediction is taken at the arm
+// instant and not after the unmount wait, which on the device can be 8 s.
+uint64_t g_ClockMs = 0;
+uint32_t g_SdPowerOffWaitMs = 0;
+
+}  // namespace
+
 bool SD::powerOff(void) {
+  g_ClockMs += g_SdPowerOffWaitMs;
   return true;
+}
+
+void SD::setPowerOffWaitMs(uint32_t wait_ms) {
+  g_SdPowerOffWaitMs = wait_ms;
+}
+
+uint64_t SD::clockMs(void) {
+  return g_ClockMs;
 }
 
 Feedback::output_t g_FeedbackOutput = Feedback::OUTPUT_OFF;
@@ -157,6 +177,8 @@ unsigned g_AdoptCalls = 0;
 size_t g_AdoptLength = 0;
 uint8_t g_AdoptBytes[TimeKeeperPolicy::RECORD_BYTES] = {};
 uint32_t g_ProgrammedSeconds = 0;
+uint64_t g_PrepareClockMs = 0;
+uint32_t g_PrepareTimerSeconds = 0;
 
 }  // namespace
 
@@ -180,6 +202,8 @@ void TimeKeeper::flush(void) {}
 
 size_t TimeKeeper::prepareTimedWake(uint32_t programmed_seconds, uint8_t *buffer, size_t capacity) {
   g_ProgrammedSeconds = programmed_seconds;
+  g_PrepareClockMs = g_ClockMs;
+  g_PrepareTimerSeconds = M5PM1::instanceForTest().timerSeconds();
   if (!g_PredictionEnabled || (buffer == nullptr) || (capacity < TimeKeeperPolicy::RECORD_BYTES)) {
     return 0;
   }
@@ -225,12 +249,24 @@ uint32_t TimeKeeper::lastProgrammedSeconds(void) {
   return g_ProgrammedSeconds;
 }
 
+uint64_t TimeKeeper::lastPrepareClockMs(void) {
+  return g_PrepareClockMs;
+}
+
+uint32_t TimeKeeper::lastPrepareTimerSeconds(void) {
+  return g_PrepareTimerSeconds;
+}
+
 void TimeKeeper::resetForTest(void) {
   g_PredictionEnabled = false;
   g_AdoptResult = false;
   g_AdoptCalls = 0;
   g_AdoptLength = 0;
   g_ProgrammedSeconds = 0;
+  g_PrepareClockMs = 0;
+  g_PrepareTimerSeconds = 0;
+  g_ClockMs = 0;
+  g_SdPowerOffWaitMs = 0;
   for (size_t i = 0; i < sizeof(g_AdoptBytes); i++) {
     g_AdoptBytes[i] = 0;
   }

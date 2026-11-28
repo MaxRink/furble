@@ -1531,7 +1531,7 @@ void MQTT::setOTABootReport(const OTA::BootReport &report) {
 
 void MQTT::handleOTA(const queued_event_t &event) {
   if (m_OTAHandler == nullptr) {
-    publishOTAUnavailable();
+    publishOTAUnavailable(event);
     return;
   }
 
@@ -1580,11 +1580,18 @@ void MQTT::publishOTAStatus(void) {
   m_OTAStatusRevision = revision;
 }
 
-void MQTT::publishOTAUnavailable(void) {
+void MQTT::publishOTAUnavailable(const queued_event_t &event) {
+  // Name the command that was refused, the same way the handler path does, so
+  // a `status` or `abort` is not reported as a refused update.
+  OTA::Command::Request request;
+  const OTA::Action action =
+      OTA::Command::parseRequest(event.data, static_cast<size_t>(event.data_len), request)
+          ? request.action
+          : OTA::Action::None;
   OTA::Status status;
   status.reason = OTA::Refusal::TransportUnavailable;
   status.outcome = OTA::Outcome::Refused;
-  status.command = OTA::Action::Update;
+  status.command = action;
   std::snprintf(status.installedVersion, sizeof(status.installedVersion), "%s", FURBLE_VERSION);
   status.boot = m_OTABootReport;
   OTA::StatusStore::getInstance().set(status);
@@ -1597,7 +1604,8 @@ void MQTT::publishOTAUnavailable(void) {
     m_OTAStatusPayload = payload;
     m_OTAStatusRevision = 0;
   }
-  publishError("ota transport not linked in this build");
+  publishError(std::string("ota ") + OTA::actionName(action)
+               + " refused: " + OTA::refusalName(OTA::Refusal::TransportUnavailable));
 }
 
 OTA::Conditions MQTT::OTAContext::conditions(void) {

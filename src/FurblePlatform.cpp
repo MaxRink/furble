@@ -1168,6 +1168,20 @@ bool Platform::powerOffUntil(uint32_t seconds) {
       return false;
     }
 
+    // Predict the wall clock at the wake instant now, at the instant the timer
+    // was armed: the timer fires `seconds` after this point, and the prediction
+    // is the clock at this call plus that interval. The SD unmount below can
+    // wait up to 8 s, so a prediction taken after it would run that much fast,
+    // and the uncertainty does not cover the gap. The record is written beside
+    // the marker after the unmount. It survives the ESP power-off the PMIC
+    // performs and costs no NVS write, so a timelapse cycle cannot turn a timed
+    // wake into flash wear. A prediction that cannot be made is not a reason to
+    // refuse the sleep: the next boot then keeps the stored checkpoint clock,
+    // which is what every board did before this record existed.
+    uint8_t prediction[TimeKeeperPolicy::RECORD_BYTES] = {};
+    const size_t predictionLength =
+        TimeKeeper::getInstance().prepareTimedWake(seconds, prediction, sizeof(prediction));
+
     const uint32_t marker = TIMED_WAKE_MARKER;
     if (!m5pm1Access([this, &marker]() {
           return m_M5PM1.writeRtcRAM(0, reinterpret_cast<const uint8_t *>(&marker), sizeof(marker));
@@ -1190,15 +1204,6 @@ bool Platform::powerOffUntil(uint32_t seconds) {
       return false;
     }
 
-    // Predict the wall clock at the wake instant into the PM1 RTC buffer,
-    // beside the marker. It survives the ESP power-off the PMIC performs and
-    // costs no NVS write, so a timelapse cycle cannot turn a timed wake into
-    // flash wear. A prediction that cannot be made is not a reason to refuse
-    // the sleep: the next boot then keeps the stored checkpoint clock, which is
-    // what every board did before this record existed.
-    uint8_t prediction[TimeKeeperPolicy::RECORD_BYTES] = {};
-    const size_t predictionLength =
-        TimeKeeper::getInstance().prepareTimedWake(seconds, prediction, sizeof(prediction));
     // The marker is written by now, so the record region has to end this call in
     // a state that cannot be read as this shutdown's interval. Clearing it is the
     // only answer that leaves the boot fail-closed: a marker with no record is
