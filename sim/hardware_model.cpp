@@ -53,6 +53,7 @@ constexpr rtc_fact_t RTC_FACTS[] = {
     {"core-16mb",        false, "no RTC chip, docs/console-commands.md"            },
     {"core2",            true,  "BM8563, docs/power/board-power.md"                },
     {"tough",            true,  "BM8563, docs/power/board-power.md"                },
+    {"cores3",           true,  "BM8563 0x51, M5Stack CoreS3 page I2C map"         },
     {"headless-s3",      false, "no RTC, docs/power/board-power.md"                },
     {"waveshare-s3-eth", false, "no RTC on the StampS3"                            },
     {"tdeck",            false, "no RTC part, LilyGoLib T-Deck doc"                },
@@ -447,6 +448,40 @@ const board_caps_t TOUGH = {.mcu = "esp32",
                             .powerOff = "axp192-off",
                             .powerOffPath = true,
                             .ext5vShared = true};
+// M5Stack CoreS3: ESP32-S3 with 16 MB flash and 8 MB quad PSRAM, an AXP2101
+// PMIC with a 500 mAh cell, a 320x240 ILI9342C or ILI9342E panel with FT6336U
+// touch, an AW88298 speaker, a microSD slot on the panel bus and a BM8563 on
+// the internal bus. M5Unified reads the AXP2101 level, voltage and charge flag
+// but no current. Port A's 5 V pin is BUS_OUT, the SY7088 boost that AW9523B
+// P0_1 switches onto Port A and the M-Bus together, so the GPS rail is the
+// shared external 5 V net. plans/393-cores3-port.md carries the documents.
+const board_caps_t CORES3 = {.mcu = "esp32s3",
+                             .flashKb = 16384,
+                             .pmic = "axp2101",
+                             .gauge = "voltage_charge",
+                             .psram = "quad",
+                             .usb = "serial_jtag",
+                             .display = "320x240",
+                             .width = 320,
+                             .height = 240,
+                             .touch = true,
+                             .battery = true,
+                             .wifi = true,
+                             .ethernet = false,
+                             .ble = true,
+                             .ir = false,
+                             .sd = true,
+                             .rtc = true,
+                             .vbus = true,
+                             .poe = false,
+                             .rtcOnBus = true,
+                             .canPowerOff = true,
+                             .gpsPinSource = "board-support",
+                             .gpsRxPin = -1,
+                             .gpsTxPin = -1,
+                             .powerOff = "axp2101-off",
+                             .powerOffPath = true,
+                             .ext5vShared = true};
 const board_caps_t HEADLESS = {.mcu = "esp32s3",
                                .flashKb = 8192,
                                .pmic = "none",
@@ -1000,6 +1035,9 @@ const board_caps_t &capsFor(const std::string &profile) {
   if (profile == "tough") {
     return TOUGH;
   }
+  if (profile == "cores3") {
+    return CORES3;
+  }
   if (profile == "headless-s3") {
     return HEADLESS;
   }
@@ -1041,6 +1079,13 @@ const board_extra_t CORE2_EXTRA = {
     NO_PIN, NO_PIN, NO_PIN, "axp192-key", 16384, "dio", "quad", "unknown"};
 const board_extra_t TOUGH_EXTRA = {
     NO_PIN, NO_PIN, NO_PIN, "axp192-key", 16384, "dio", "quad", "unknown"};
+// The CoreS3 has no front buttons and no GPIO power key: the power key is the
+// AXP2101 PWRON pin. 16 MB DIO image with quad PSRAM, sdkconfig.m5stack-cores3.
+// The BUS_OUT level at boot follows M5Unified's setExtOutput(output_power)
+// default, which this table does not model, so it stays unknown as on the
+// Core2.
+const board_extra_t CORES3_EXTRA = {
+    NO_PIN, NO_PIN, NO_PIN, "axp2101-key", 16384, "dio", "quad", "unknown"};
 // Not M5 boards, so the board row is the unknown one. The build facts still
 // come from their committed sdkconfigs: both enable octal PSRAM and no GPIO
 // drives a Port A rail.
@@ -1081,6 +1126,9 @@ const board_extra_t &extraForProfile(const std::string &profile) {
   }
   if (profile == "tough") {
     return TOUGH_EXTRA;
+  }
+  if (profile == "cores3") {
+    return CORES3_EXTRA;
   }
   if (profile == "headless-s3") {
     return HEADLESS_EXTRA;
@@ -1126,6 +1174,9 @@ m5::board_t boardForProfile(const std::string &profile) {
   }
   if (profile == "tough") {
     return m5::board_t::board_M5Tough;
+  }
+  if (profile == "cores3") {
+    return m5::board_t::board_M5StackCoreS3;
   }
   // The headless and Waveshare models are not marketed M5 boards, so they get
   // the no-hardware row production gives an unrecognized board. The Core

@@ -85,11 +85,11 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
 - `Platform::getInstance()` clears the RTC IRQ at boot only when
   `Board::clearsStaleRtcAlarm()` is true, which is `rtcOnBus` and a timed wake
   that is not `RTC_ALARM`. A BM8563 answers at 0x51 on the StickC, the StickC
-  Plus, the StickC Plus2, the Core2 and the Tough, so the clear is live on the
-  StickC, Core2 and Tough and excluded on the Plus2 and the Plus, whose alarm
-  flag `consumeTimedWake()` reads. The two columns carry different facts: the
-  chip fact says an RTC answers on the bus, and the timed-wake kind says the flag
-  must be left alone. `board-profile` pins the predicate's answer per row as a
+  Plus, the StickC Plus2, the Core2, the Tough and the CoreS3, so the clear is
+  live on the StickC, Core2, Tough and CoreS3 and excluded on the Plus2 and the
+  Plus, whose alarm flag `consumeTimedWake()` reads. The two columns carry
+  different facts: the chip fact says an RTC answers on the bus, and the
+  timed-wake kind says the flag must be left alone. `board-profile` pins the predicate's answer per row as a
   literal, so dropping either term fails it. M5Unified probes 0x51 on every
   board, so on the StickS3 no RTC instance exists; gate on the chip,
   never on the timed-wake kind alone.

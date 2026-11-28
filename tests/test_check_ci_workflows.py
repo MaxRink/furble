@@ -559,9 +559,10 @@ jobs:
     return json.loads(line.removeprefix("matrix="))["platform"]
 
   def test_discover_emits_both_mandatory_core_debug_profiles(self):
-    # Eight release envs, then one debug env per board with both Core debug
-    # profiles in place of m5stack-core-debug alone: 17 in all. The two LilyGO
-    # boards joined the release list in plan 387, each with its own debug env.
+    # Nine release envs, then one debug env per board with both Core debug
+    # profiles in place of m5stack-core-debug alone: 19 in all. The two LilyGO
+    # boards joined the release list in plan 387 and the CoreS3 in plan 393,
+    # each with its own debug env.
     self.assertEqual(
         self._run_discover(),
         [
@@ -569,6 +570,7 @@ jobs:
             "m5stick-c-plus",
             "m5stack-core",
             "m5stack-core2",
+            "m5stack-cores3",
             "m5stick-s3",
             "lilygo-tdeck",
             "lilygo-twatch-ultra",
@@ -578,6 +580,7 @@ jobs:
             "m5stack-core-usb-debug",
             "m5stack-core-debug",
             "m5stack-core2-debug",
+            "m5stack-cores3-debug",
             "m5stick-s3-debug",
             "lilygo-tdeck-debug",
             "lilygo-twatch-ultra-debug",

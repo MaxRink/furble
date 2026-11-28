@@ -11,6 +11,7 @@ furble runs on these ESP32 boards:
 - M5Stack Core (320x240)
 - M5Stack Core2 (320x240, touch)
 - M5Tough (320x240, touch, untested)
+- M5Stack CoreS3 (320x240, touch, bench port, no device run yet; not the SE)
 - LilyGO T-Beam Supreme (128x64 1-bit OLED, bench port, no device run yet)
 
 and on these LilyGO ESP32-S3 handhelds:
@@ -36,6 +37,11 @@ detect it, so that image carries its own board row and drives the AXP2101 PMIC
 and the SH1106 OLED directly. Its GPS receiver is detected at start, so an L76K
 unit and a MAX-M10S unit run the same image. See
 [Supported Hardware](Supported-Hardware) for the board to environment matrix.
+
+The M5Stack CoreS3 has its own `m5stack-cores3` image, which CI builds and the
+web installer does not offer yet. It has no front buttons: the touch panel is
+the whole input, the power key is the PMIC's, and the GPS unit goes on Grove
+Port A (G1/G2).
 
 ## Flashing
 

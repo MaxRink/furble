@@ -125,12 +125,13 @@ namespace {
 //
 // RTC on the bus: the part is a BM8563 at 0x51 on the internal I2C bus. The
 // vendor pinmap lists one on the StickC, the StickC Plus, the StickC Plus2, the
-// Core2 and the Tough, and lists none on the Basic, the StickS3 or the Waveshare
-// ESP32-S3-ETH. M5Unified 0.2.x falls back to PCF8563_Class for every board and
-// keeps the instance only when its writes at 0x00 and 0x0E are acknowledged, so
-// M5.Rtc.isEnabled() is true on exactly those five rows. The AXP192's own RTC
-// is not on that bus and is not reachable. The column is separate from the
-// backed one: it says a write reaches a chip, not that the chip keeps time.
+// Core2, the Tough and the CoreS3, and lists none on the Basic, the StickS3 or
+// the Waveshare ESP32-S3-ETH. M5Unified 0.2.x falls back to PCF8563_Class for
+// every board and keeps the instance only when its writes at 0x00 and 0x0E are
+// acknowledged, so M5.Rtc.isEnabled() is true on exactly those six rows. The
+// AXP192's own RTC is not on that bus and is not reachable. The column is
+// separate from the backed one: it says a write reaches a chip, not that the
+// chip keeps time.
 //
 // A row with a GPS UART leaves the pins to M5Unified: its pin table describes
 // Port A per SoC target and reports -1 for a board it does not know. A board
@@ -167,6 +168,26 @@ constexpr Profile CORE2         = {"Core2", {true,  true,  true,  true}, 500, tr
     GpsPinSource::BOARD_SUPPORT, -1, -1, -1};
 constexpr Profile TOUGH         = {"Tough", {true,  true,  true,  true}, 390, true, true, -1,
     MotionWake::NONE, -1, TimedWake::RTC_ALARM, -1, true, true, true, true, false, 32, true,
+    false, false, -1, true, false, false,
+    GpsPinSource::BOARD_SUPPORT, -1, -1, -1};
+// The CoreS3 is an AXP2101 board that M5Unified 0.2.20 drives end to end, so
+// every column is what that library reaches: level and voltage from the AXP2101
+// gauge and ADC, the charge flag from its status, and no current, because
+// Power_Class::getBatteryCurrent() returns 0 for the AXP2101 on the ESP32-S3.
+// 500 mAh is the vendor page figure. The BM8563 answers at 0x51 on the internal
+// bus (G11/G12), but its INT drives the AXP2101 IRQ net (AXP_WAKEUP), which is
+// a PMIC output and reaches no SoC pin, so there is no timed wake; its VDD is
+// the AXP2101 RTC_VDD rail through a diode, and the backup cell footprint BAT1
+// is marked NC, so calendar survival across a power off is not claimed. No IR
+// emitter, no software LED (the red charge LED is the AXP2101 CHGLED pin), no
+// vibration motor. The speaker is the AW88298 on I2S. The microSD slot shares
+// the panel SPI bus (CS G4). M5Unified's setExtOutput() drives AW9523B P0_1
+// BUS_OUT_EN, which switches the SY7088 boost onto BUS_OUT, the 5 V pin of
+// Port A and of the M-Bus, so the GPS rail is that whole net, as on the Core2.
+// Port A is G1/G2 and carries nothing else, so the GPS pins come from
+// M5Unified's Port A table. See plans/393-cores3-port.md for each source.
+constexpr Profile CORES3        = {"CoreS3", {true,  true,  false, true}, 500, false, true, -1,
+    MotionWake::NONE, -1, TimedWake::NONE, -1, false, true, true, true, false, 32, true,
     false, false, -1, true, false, false,
     GpsPinSource::BOARD_SUPPORT, -1, -1, -1};
 // The Waveshare ESP32-S3-ETH is a mains or PoE node. It has no PMIC, no
@@ -272,6 +293,8 @@ const Profile &profileFor(m5::board_t board) {
       return CORE2;
     case m5::board_t::board_M5Tough:
       return TOUGH;
+    case m5::board_t::board_M5StackCoreS3:
+      return CORES3;
     case m5::board_t::board_M5StampS3:
       return WAVESHARE;
     default:

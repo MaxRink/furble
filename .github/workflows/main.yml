@@ -256,6 +256,7 @@ jobs:
               "m5stick-c-plus",
               "m5stack-core",
               "m5stack-core2",
+              "m5stack-cores3",
               "m5stick-s3",
               "lilygo-tdeck",
               "lilygo-twatch-ultra",
@@ -427,6 +428,7 @@ jobs:
               release_environment = firmware_environment.removesuffix("-debug")
               flash_slot = {
                   "m5stack-core2": 0x600000,
+                  "m5stack-cores3": 0x600000,
                   "m5stick-s3": 0x300000,
                   "waveshare-s3-eth": 6 * 1024 * 1024,
               }.get(release_environment, 1700 * 1024)

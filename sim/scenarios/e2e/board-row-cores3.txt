@@ -1,0 +1,78 @@
+# Board row versus hardware model: M5Stack CoreS3 (not the SE).
+#
+# AXP2101 with a 500 mAh cell, read through M5Unified: level, voltage and the
+# charge flag, and no current, because Power_Class::getBatteryCurrent() returns
+# 0 for the AXP2101 on the ESP32-S3. A BM8563 at 0x51 on the internal bus whose
+# INT reaches only the AXP2101 IRQ net, so no timed wake, and whose backup cell
+# footprint is NC, so no backed calendar. An AW88298 speaker, a touch panel, an
+# SD slot on the panel bus, no IR emitter, no LED and no vibration motor. Port A
+# takes its pins from M5Unified, and its 5 V pin is the BUS_OUT net the M-Bus
+# shares. See board-row-stickc.txt for the assertion contract and
+# plans/393-cores3-port.md for the documents.
+seed hw_profile cores3
+wait 100
+
+assert hw.profile cores3
+assert board.name CoreS3
+assert hw.flash_kb 16384
+assert hw.mcu esp32s3
+assert hw.pmic axp2101
+assert hw.psram quad
+assert hw.usb serial_jtag
+assert hw.display 320x240
+
+assert hw.sd yes
+assert board.sd yes
+
+assert hw.audio yes
+assert board.audio yes
+
+assert hw.rtc yes
+assert hw.rtc_backed no
+assert board.rtc_backed no
+
+# Timed wake path.
+assert hw.timed_wake none
+assert board.timed_wake none
+
+assert hw.ir no
+assert board.ir no
+
+assert hw.touch yes
+
+assert board.battery_mah 500
+assert platform.battery.capacity 500
+
+assert hw.gauge voltage_charge
+assert platform.battery.caps.level yes
+assert platform.battery.caps.charging yes
+assert board.battery_charging yes
+assert platform.battery.caps.voltage yes
+assert board.battery_voltage yes
+assert platform.battery.caps.current no
+
+assert power.off_path axp2101-off
+assert power.can_off yes
+assert hw.can_power_off yes
+assert board.can_power_off yes
+
+assert board.gps_rail yes
+assert power.rail.gps off
+# The Port A rail and the external 5 V net are one switch on this board.
+assert power.rail.ext5v off
+assert power.rail.ext5v_drops 0
+# The remaining row columns, each pinned on both sides.
+assert board.power_off_path yes
+assert hw.rtc_on_bus yes
+assert board.rtc_on_bus yes
+assert hw.led_active_low no
+assert board.led_active_low no
+assert hw.ir_mark_low no
+assert board.ir_mark_low no
+assert hw.gps_pin_source board-support
+assert board.gps_pin_source board-support
+assert hw.gps_rx_pin -1
+assert board.gps_rx_pin -1
+assert hw.gps_tx_pin -1
+assert board.gps_tx_pin -1
+exit

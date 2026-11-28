@@ -14,35 +14,35 @@ of each column are in `include/FurbleBoard.h`. The values below are the table in
 verification table in
 [board-verification.md](board-verification.md).
 
-| Field | StickC | StickC+ | StickC+2 | StickS3 | Core | Core2 | Tough | Waveshare | T-Beam S | Unknown |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `battery.level` | yes | yes | yes | yes | yes | yes | yes | no | yes | no |
-| `battery.voltage` | yes | yes | yes | yes | no | yes | yes | no | yes | no |
-| `battery.current` | yes | yes | no | no | no | yes | yes | no | no | no |
-| `battery.charging` | yes | yes | no | yes | yes | yes | yes | no | yes | no |
-| `batteryCapacityMah` | 95 | 120 | 200 | 250 | 110 | 500 | 390 | 0 | 0 | 0 |
-| `rtcBatteryBacked` | yes | yes | yes | no | no | yes | yes | no | no | no |
-| `rtcOnBus` | yes | yes | yes | no | no | yes | yes | no | no | no |
-| `irPin` | 9 | 9 | 19 | 46 | -1 | -1 | -1 | -1 | -1 | -1 |
-| `motionWake` | DIRECT | DIRECT | NONE | PMIC_GPIO | NONE | NONE | NONE | NONE | NONE | NONE |
-| `motionWakePin` | 35 | 35 | -1 | 13 | -1 | -1 | -1 | -1 | -1 | -1 |
-| `timedWake` | NONE | RTC_ALARM | RTC_ALARM | PMIC_TIMER | NONE | NONE | RTC_ALARM | NONE | NONE | NONE |
-| `powerHoldPin` | -1 | -1 | 4 | -1 | -1 | -1 | -1 | -1 | -1 | -1 |
-| `pmicClickStreak` | yes | yes | no | no | no | no | yes | no | no | no |
-| `sdSlot` | no | no | no | no | yes | yes | yes | no | no | no |
-| `canPowerOff` | yes | yes | yes | yes | no | yes | yes | no | yes | yes |
-| `powerOffPath` | yes | yes | yes | yes | yes | yes | yes | no | yes | yes |
-| `modemSleep` | no | no | no | yes | no | no | no | no | no | no |
-| `minBrightness` | 48 | 48 | 32 | 32 | 32 | 32 | 32 | 32 | 32 | 32 |
-| `feedbackSound` | no | yes | yes | yes | yes | yes | yes | no | no | no |
-| `feedbackLight` | yes | yes | yes | no | no | no | no | no | no | no |
-| `feedbackVibration` | no | no | no | no | no | yes | no | no | no | no |
-| `ledPin` | 10 | 10 | 19 | -1 | -1 | -1 | -1 | -1 | -1 | -1 |
-| `gpsRail` | yes | yes | no | yes | no | yes | yes | no | yes | no |
-| `ledActiveLow` | yes | yes | no | no | no | no | no | no | no | yes |
-| `irMarkLow` | yes | yes | no | no | no | no | no | no | no | no |
-| `gpsPinSource` | BOARD | BOARD | BOARD | BOARD | NONE | BOARD | BOARD | NONE | PROFILE | BOARD |
-| `gpsRxPin` / `gpsTxPin` | -1 / -1 | -1 / -1 | -1 / -1 | -1 / -1 | -1 / -1 | -1 / -1 | -1 / -1 | -1 / -1 | 9 / 8 | -1 / -1 |
+| Field | StickC | StickC+ | StickC+2 | StickS3 | Core | Core2 | Tough | CoreS3 | Waveshare | T-Beam S | Unknown |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `battery.level` | yes | yes | yes | yes | yes | yes | yes | yes | no | yes | no |
+| `battery.voltage` | yes | yes | yes | yes | no | yes | yes | yes | no | yes | no |
+| `battery.current` | yes | yes | no | no | no | yes | yes | no | no | no | no |
+| `battery.charging` | yes | yes | no | yes | yes | yes | yes | yes | no | yes | no |
+| `batteryCapacityMah` | 95 | 120 | 200 | 250 | 110 | 500 | 390 | 500 | 0 | 0 | 0 |
+| `rtcBatteryBacked` | yes | yes | yes | no | no | yes | yes | no | no | no | no |
+| `rtcOnBus` | yes | yes | yes | no | no | yes | yes | yes | no | no | no |
+| `irPin` | 9 | 9 | 19 | 46 | -1 | -1 | -1 | -1 | -1 | -1 | -1 |
+| `motionWake` | DIRECT | DIRECT | NONE | PMIC_GPIO | NONE | NONE | NONE | NONE | NONE | NONE | NONE |
+| `motionWakePin` | 35 | 35 | -1 | 13 | -1 | -1 | -1 | -1 | -1 | -1 | -1 |
+| `timedWake` | NONE | RTC_ALARM | RTC_ALARM | PMIC_TIMER | NONE | NONE | RTC_ALARM | NONE | NONE | NONE | NONE |
+| `powerHoldPin` | -1 | -1 | 4 | -1 | -1 | -1 | -1 | -1 | -1 | -1 | -1 |
+| `pmicClickStreak` | yes | yes | no | no | no | no | yes | no | no | no | no |
+| `sdSlot` | no | no | no | no | yes | yes | yes | yes | no | no | no |
+| `canPowerOff` | yes | yes | yes | yes | no | yes | yes | yes | no | yes | yes |
+| `powerOffPath` | yes | yes | yes | yes | yes | yes | yes | yes | no | yes | yes |
+| `modemSleep` | no | no | no | yes | no | no | no | no | no | no | no |
+| `minBrightness` | 48 | 48 | 32 | 32 | 32 | 32 | 32 | 32 | 32 | 32 | 32 |
+| `feedbackSound` | no | yes | yes | yes | yes | yes | yes | yes | no | no | no |
+| `feedbackLight` | yes | yes | yes | no | no | no | no | no | no | no | no |
+| `feedbackVibration` | no | no | no | no | no | yes | no | no | no | no | no |
+| `ledPin` | 10 | 10 | 19 | -1 | -1 | -1 | -1 | -1 | -1 | -1 | -1 |
+| `gpsRail` | yes | yes | no | yes | no | yes | yes | yes | no | yes | no |
+| `ledActiveLow` | yes | yes | no | no | no | no | no | no | no | no | yes |
+| `irMarkLow` | yes | yes | no | no | no | no | no | no | no | no | no |
+| `gpsPinSource` | BOARD | BOARD | BOARD | BOARD | NONE | BOARD | BOARD | BOARD | NONE | PROFILE | BOARD |
+| `gpsRxPin` / `gpsTxPin` | -1 / -1 | -1 / -1 | -1 / -1 | -1 / -1 | -1 / -1 | -1 / -1 | -1 / -1 | -1 / -1 | -1 / -1 | 9 / 8 | -1 / -1 |
 
 BOARD is `GpsPinSource::BOARD_SUPPORT`. The unknown row is the fallback for a
 board furble cannot identify, and the Waveshare ESP32-S3-ETH is the row for
@@ -56,6 +56,14 @@ display-less StampS3 family only to stop that library's probes. Its GPS pins are
 the board's own, RX 9 and TX 8, which is why `gpsPinSource` is PROFILE and the
 pin columns carry values. The evidence for every cell is in
 [plan 390](../../plans/390-tbeam-supreme-port.md).
+
+The CoreS3 column is a detected M5 board on its own `m5stack-cores3` image,
+which pins M5GFX at `board_M5StackCoreS3`. That pin still runs the board's own
+autodetect arm, so a CoreS3 SE is told apart by its missing GC0308 camera and
+falls to the unknown row. Its GPS pins come from M5Unified's Port A table, G1 RX
+and G2 TX, and its GPS rail is the `BUS_OUT` net that AW9523B P0_1 switches for
+Port A and the M-Bus together. The evidence for every cell is in
+[plan 393](../../plans/393-cores3-port.md).
 
 The per-board facts behind these columns, with a document or a source file for
 each one, are in [board-verification.md](board-verification.md). The columns that
@@ -136,6 +144,10 @@ slider switches rather than dims.
 | :--- | :--- | :--- | :--- | :--- |
 | FT6336U touch, Core2 | 0x38 | M5GFX `Touch_FT5x06`, INT on G39 | M5Stack Core2 page, PinMap `CAP.TOUCH` |
 | CHSC6540 touch, Tough | 0x2E | M5GFX `Touch_CHSC6540`, INT on G39 | M5Stack Tough page, PinMap `Cap.Touch` |
+| FT6336U touch, CoreS3 | 0x38 | M5GFX `Touch_FT5x06`, internal bus G12 SDA / G11 SCL, INT through AW9523B INTN on G21 | [ft6336u.md](ft6336u.md) |
+| AW9523B expander, CoreS3 | 0x58 | M5GFX and M5Unified, internal bus | [aw9523b.md](aw9523b.md) |
+| AW88298 amplifier, CoreS3 | 0x36 | M5Unified speaker callback, internal bus | [aw88298.md](aw88298.md) |
+| AXP2101 PMIC, CoreS3 | 0x34 | M5Unified `Power_Class`, internal bus | [axp2101.md](axp2101.md) |
 | BMI270 IMU | 0x68 | M5Unified internal bus | `src/FurbleIMUMotionBMI270.cpp:24` |
 | MPU6886 IMU | 0x68 | M5Unified internal bus | `src/FurbleIMUMotionMPU6886.cpp:18` |
 | BM8563 RTC | 0x51 | M5Unified internal bus, 400 kHz | `src/FurblePlatform.cpp:42-46` |

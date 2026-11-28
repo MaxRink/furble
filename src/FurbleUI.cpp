@@ -2152,6 +2152,13 @@ void UI::initInputDevices(void) {
       lv_indev_set_read_cb(m_ButtonR, buttonBRead);
       break;
 
+    // The CoreS3 has no front buttons: its FT6336U reports y up to 239, so
+    // M5Unified's virtual BtnA/B/C (raw y >= 240) never fire and the panel is
+    // the whole input. The button callbacks below stay attached and read
+    // released, and no setTouchButtonHeightByRatio() strip is taken, because a
+    // strip would double every touch in it as a button press
+    // (plans/393-cores3-port.md).
+    case m5::board_t::board_M5StackCoreS3:
     case m5::board_t::board_M5Tough:
     case m5::board_t::board_M5StackCore2:
       m_Touch = lv_indev_create();

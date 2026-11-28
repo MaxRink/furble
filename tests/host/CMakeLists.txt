@@ -3463,6 +3463,19 @@ target_include_directories(board_profile_tbeam_test PRIVATE ${BOUNDARY_SHIM_DIR}
 target_compile_definitions(board_profile_tbeam_test PRIVATE FURBLE_LILYGO_TBEAM_SUPREME)
 target_compile_options(board_profile_tbeam_test PRIVATE -Wall -Wextra -Werror)
 
+# The CoreS3 image: a detected M5 board, so the row comes from profileFor(), but
+# the image has its own capability set (the 320x240 tier, USB Serial/JTAG
+# console), and this target pins both under the build's macros (plan 393).
+add_executable(board_profile_cores3_test
+               board_profile_test.cpp
+               ${BOUNDARY_DIR}/m5_stub.cpp
+               ${FURBLE_ROOT}/src/FurbleBoard.cpp)
+target_include_directories(board_profile_cores3_test PRIVATE ${BOUNDARY_SHIM_DIR}
+                           ${FURBLE_ROOT}/include)
+target_compile_definitions(board_profile_cores3_test PRIVATE FURBLE_M5STACK_CORES3
+                           FURBLE_M5COREX)
+target_compile_options(board_profile_cores3_test PRIVATE -Wall -Wextra -Werror)
+
 # The display address probe and the 128x64 panel geometry. Both are decisions in
 # include/FurbleDisplay.h rather than wiring, so a bus double can NACK one
 # address and prove the other branch is reached; the driver in the firmware
@@ -3488,6 +3501,7 @@ if(BUILD_TESTING)
   add_test(NAME board-profile-lilygo-twatch-ultra COMMAND board_profile_lilygo_twatch_ultra_test)
   add_test(NAME lilygo-family COMMAND lilygo_family_test)
   add_test(NAME board-profile-tbeam COMMAND board_profile_tbeam_test)
+  add_test(NAME board-profile-cores3 COMMAND board_profile_cores3_test)
   add_test(NAME display-probe COMMAND display_probe_test)
   add_test(NAME platform-power-off COMMAND platform_power_off_test)
   add_test(NAME platform-wake COMMAND platform_wake_test)
