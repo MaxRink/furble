@@ -27,7 +27,7 @@ facts the hardware traps depend on.
 | :--- | :--- | :--- | :--- | :--- |
 | 1 | The peripheral chapter is 4.2, and each peripheral has its own subsection | S3-DS section 4.2 Peripherals | Whole tree | VERIFIED |
 | 2 | The SoC has three UART interfaces | S3-DS section 4.2.1.1 UART Controller | `src/FurbleGPS.cpp:172` to `:193` | VERIFIED |
-| 3 | The SoC has two I2C interfaces | S3-DS section 4.2.1.2 I2C Interface | `src/FurblePlatform.cpp:124`, `:126` | VERIFIED |
+| 3 | The SoC has two I2C interfaces | S3-DS section 4.2.1.2 I2C Interface | `src/FurblePlatform.cpp:126`, `:128` | VERIFIED |
 | 4 | The SoC has an SPI interface with SPI, Dual, Quad, QPI and OPI support | S3-DS section 4.2.1.5 Serial Peripheral Interface | `src/FurbleEthernet.cpp:150` to `:165` | VERIFIED |
 | 5 | The SoC has a remote control peripheral, RMT, with transmit and receive | S3-DS section 4.2.1.11 Remote Control Peripheral | `src/FurbleIR.cpp:226` to `:296` | VERIFIED |
 | 6 | The SoC has a USB Serial/JTAG controller, which is the console on this part | S3-DS section 4.2.1.8 USB Serial/JTAG Controller | `src/FurbleConsole.cpp:93` | VERIFIED |

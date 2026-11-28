@@ -112,7 +112,7 @@ tracing on for a build where `heap_trace_init_standalone()` and
 the 5 call sites therefore has no failure injection in either configuration.
 Add it to Known limits next to the `esp_get_free_heap_size` entry.
 
-## 7. Optional: `psram_free` has no ceiling (sim/driver.cpp:2805-2833)
+## 7. Optional: `psram_free` has no ceiling (sim/driver.cpp:2806-2834)
 
 The new block rejects `psram_largest > psram_free` and a missing `psram_mode`.
 It does not reject `psram_free` above the modelled module, and `heapSetPsram()`

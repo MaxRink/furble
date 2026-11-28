@@ -922,10 +922,18 @@ bool furble_sim_uart_gps_backup(void) {
   return isQuectelLocked() && quectelOptions.backup;
 }
 
-void furble_sim_uart_set_text_variant(bool noFixRate, bool noSearch, bool noFlash, bool silent) {
+void furble_sim_uart_set_text_variant(bool noFixRate,
+                                      bool noSearch,
+                                      bool lc76g,
+                                      bool noFlash,
+                                      bool silent) {
   std::lock_guard<std::mutex> lock(gpsMutex);
   quectelOptions.noFixRate = noFixRate;
   quectelOptions.noSearchMode = noSearch;
+  // An LC76G version string selects the Q76 search-mode and navigation tables
+  // in the model, as the string selects them in the driver.
+  quectelOptions.version =
+      lc76g ? "LC76GABNR02A01S" : Furble::Sim::VirtualQuectel::Options().version;
   unicoreOptions.flash = !noFlash;
   unicoreOptions.silent = silent;
   if (isQuectelLocked()) {

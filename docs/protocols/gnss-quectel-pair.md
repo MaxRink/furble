@@ -123,7 +123,7 @@ Above 1 Hz the GNSS engine must be powered off before `PAIR513` or `PAIR511`,
 and `PAIR382,1` has to go first so the port still accepts the save (Q76 2.3.45
 note 2 page 69, 2.3.3 note 1 page 34, 2.3.30 note 2 page 57). The driver sends
 `PAIR382,1`, `PAIR003`, `PAIR513`, `PQTMSAVEPAR` and `PAIR511`
-(`src/FurbleGPSText.cpp:509`). It does so whatever the fix rate: the extra frames
+(`src/FurbleGPSText.cpp:531`). It does so whatever the fix rate: the extra frames
 are short and the rail is about to be cut. The save path only runs on a board
 that can cut the rail and has no backup supply.
 
@@ -131,10 +131,15 @@ The save follows a change, not a power cycle: both save commands "must be sent
 every time the parameters are modified" when the backup domain is not powered
 (Q76 2.3.44 note 1 page 68, 2.3.45 note 1 page 69). The driver keeps a
 fingerprint of the plan the receiver runs and of the one in its flash, and saves
-only when they differ (`src/FurbleGPSText.cpp:537`). A rail wake boots the part
+only when they differ (`src/FurbleGPSText.cpp:559`). A rail wake boots the part
 from that flash, so the plan is not sent again either: a duty wake costs no
 flash write and no `PAIR066` reboot. The fingerprints live with the text backend
-state, so a new GPS session applies and saves once more.
+state, so a new GPS session applies and saves once more. They are trusted only
+while the firmware has evidence the receiver kept its configuration
+(`GpsText::Ledger`): a plan counts once every command was answered definitely
+and the queue drained, and a restart, a degraded retry after a silent receiver
+or a new autobaud lock forgets it, so the plan is sent again. A part with a
+backup supply keeps its RTC RAM over a cut and keeps its plan with it.
 
 If the board then refuses the cut, the receiver is powered with its GNSS engine
 off. Q76 2.3.44 note 2 page 68 documents the re-power after a save, so the driver
@@ -153,7 +158,8 @@ across a rail cut and nothing else, counts each `PAIR066` reboot in
 `text.reboots`, and enters backup mode with a wake timer. `seed
 gps_quectel_no_fix_rate true` models an LC76G (PA)/(PB) that refuses PAIR050 and
 `seed gps_quectel_no_search_mode true` an LC29H (BA, CA, DA, EA) that refuses
-PAIR066. Scenarios read its state through the `text.` query keys.
+PAIR066. `seed gps_quectel_lc76g true` reports an LC76G version string, so the
+Q76 tables apply; `gps-quectel-lc76g` and `gps-quectel-lc76g-gps` cover them. Scenarios read its state through the `text.` query keys.
 
 ## Open rows
 

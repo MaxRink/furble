@@ -524,7 +524,9 @@ and `gps_m10_unknown_key` (`20910007`, `10230001` or `20d00001`, a key the
 firmware refuses) are described under the virtual u-blox receiver below.
 `gps_quectel_no_fix_rate` models an LC76G (PA) or (PB), whose receiver refuses
 `PAIR050`; `gps_quectel_no_search_mode` models an LC29H (BA, CA, DA, EA), which
-refuses `PAIR066`; `gps_unicore_no_flash` models a Unicore product without a
+refuses `PAIR066`; `gps_quectel_lc76g` reports the LC76G version string
+`LC76GABNR02A01S` instead of the default LC29H one, so the driver and the model
+both use the Q76 search-mode and navigation tables; `gps_unicore_no_flash` models a Unicore product without a
 flash, which refuses `CFGSAVE`; and `gps_unicore_silent` makes a Unicore part
 answer nothing at all, so the detection keeps the NMEA backend. The two text
 receivers are described under the virtual vendor text receivers below.
@@ -1721,7 +1723,11 @@ nothing else. The Quectel model applies the LC29H search-mode and navigation
 tables when its version string names an LC29H or LC79H, which the default does,
 and the Unicore model starts at the dual-frequency mask `h55155`.
 `gps-quectel-save` and `gps-unicore-save` pin that a duty wake neither saves nor
-resends the plan once the receiver's flash holds it.
+resends the plan once the receiver's flash holds it, and `gps-unicore-restart`
+that a `$RESET`, which the Unicore model answers by dropping what it did not
+save, makes the driver apply the plan again. The Unicore model answers a
+`$CFGSYS` read with its mask and then an `$OK`. `gps-quectel-lc76g` and
+`gps-quectel-lc76g-gps` run the LC76G tables.
 
 The driver's own vendor text status is read through the `gps.text.` keys, which
 are not the virtual receiver's view: `gps.text.configured`, `gps.text.model`,

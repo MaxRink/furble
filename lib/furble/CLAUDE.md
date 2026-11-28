@@ -251,11 +251,19 @@ protocol core.
   only by its value, never by a bare Unicore `$OK`. `GpsText::fingerprint()`
   names the frames a plan puts on the wire, so the driver can tell a plan the
   receiver already runs from a changed one, and `settled()` says whether a
-  verdict leaves the receiver's state known. A Quectel part the Q29 document
+  verdict leaves the receiver's state known. `GpsText::Ledger` is the rule
+  built on both: a plan counts as running only once its queue drained with
+  every command settled, a re-entry with the same plan mid-flight is `KEEP`,
+  and `forget()` is for anything that may have cost the receiver its RAM. It
+  must never let a plan be skipped on a guess. A Quectel part the Q29 document
   covers (`Quectel::q29Model()`) takes only its dual-band `PAIR066` set and has a
-  stationary `PAIR080` mode. A Unicore `$CFGSYS` write replaces the L5 bits too,
-  so the plan ends with a read and `Unicore::system()` keeps the L5 bit of each
-  constellation left on; never write the mask blind. `Unicore::save()` carries
+  stationary `PAIR080` mode. A Unicore `$CFGSYS` write replaces every band
+  bit, so the plan starts with a read, the write built from it goes to the
+  front of the queue and runs before the rest (its reset would otherwise take
+  the unsaved commands with it), and `Unicore::system()` keeps the other bands
+  of each constellation left on and every bit furble has no setting for; never
+  write the mask blind. The read carries `QUERY_SETTLE_MS`, so a trailing bare
+  `$OK` cannot be credited to the write. `Unicore::save()` carries
   the one second `SAVE_SETTLE_MS` the rail must stay on for (UC 3.3 Table 3-24
   page 47). Every command in `GpsQuectel.h` and `GpsUnicore.h` cites its
   document, section and page, and both planners turn the GPS settings into a

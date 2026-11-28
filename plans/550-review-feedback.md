@@ -25,7 +25,7 @@ the PR author, so GitHub refuses a formal request-changes.
   13. Held by `testPlan()`, `testB1cConfigOrder()` and
   `sim/scenarios/e2e/gps-ubx-power-save-b1c.txt`.
 - Detection cannot misread an L1-only part: the plan is only built after the
-  probe (`src/FurbleGPS.cpp:1799-1810`), the probe answer overwrites the MON-VER
+  probe (`src/FurbleGPS.cpp:1813-1824`), the probe answer overwrites the MON-VER
   hint (`src/FurbleGPSUbx.cpp:163-167`), a later MON-VER cannot reopen it
   (`:547-549`), and all four keys must answer (`:499-508`). One NAK, held by
   `gps-ubx-l1-only-refuses-l5.txt:23`.
@@ -51,7 +51,7 @@ to gate is not on this page.
 Consequences on the very part this PR adds:
 
 - "Standby" is `RXM-PMREQ` software standby on a UBX receiver
-  (`src/FurbleGPS.cpp:806-828`), and IM-F10N appendix page 64 says the NEO-F10N
+  (`src/FurbleGPS.cpp:810-832`), and IM-F10N appendix page 64 says the NEO-F10N
   supports hardware backup and software standby. The gate removes a working mode.
 - Rail cycling and the duty interval are furble's own levers, and plan section 7
   says they keep working on this part because it has no PSM. The gate removes

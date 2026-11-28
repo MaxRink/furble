@@ -36,10 +36,10 @@ with a named `NO_LIGHT_SLEEP` lock. No behavior change.
 
 Verified current state:
 
-- `src/FurblePlatform.cpp:75-82` builds an `esp_pm_config_t` with
+- `src/FurblePlatform.cpp:77-84` builds an `esp_pm_config_t` with
   `max_freq_mhz = 160`, `min_freq_mhz = 40`, `light_sleep_enable = enable` and
   calls `esp_pm_configure()`.
-- `src/FurblePlatform.cpp:14` calls `instance.setSleep(true)` before `M5.begin()`,
+- `src/FurblePlatform.cpp:16` calls `instance.setSleep(true)` before `M5.begin()`,
   so every board starts with automatic light sleep enabled.
 - `src/FurbleGPS.cpp:120-123` calls `Platform::getInstance().setSleep(false)`
   under `#if defined(FURBLE_M5STICKS3)` with the comment
@@ -99,7 +99,7 @@ None. PR05 adds the Power-state debug page that reads this module.
   battery regression with no visible symptom. Mitigate with the RAII `Lock` class
   and the PR05 counter dump.
 - Init order. `Power::init()` must run before any lock is acquired and before
-  `M5.begin()`, matching the current call at `src/FurblePlatform.cpp:14`.
+  `M5.begin()`, matching the current call at `src/FurblePlatform.cpp:16`.
 - `esp_pm_lock_create()` fails if `CONFIG_PM_ENABLE` is off. All five sdkconfigs
   set it, but check the return code and log instead of aborting.
 

@@ -63,8 +63,8 @@ the firmware version through `gps text`.
 | :--- | :--- | :--- | :--- |
 | fix rate | `CFGNAV,<ms>,<ms>,` | 3.19, 43 | measRate must equal navRate or the receiver answers FAIL; furble sends 100 to 1000 ms |
 | sentence rate | `CFGMSG,0,<id>,<rate>` | 3.10 to 3.12, 34-36 | ids 0 GGA, 1 GLL, 2 GSA, 3 GSV, 4 RMC, 5 VTG; rate 0 or 1 |
-| constellation read | `CFGSYS` | 3.20, 44 | answered `$CFGSYS,<mask>`; sent before the write |
-| constellation | `CFGSYS,h<mask>` | 3.20 and 3.21, 44-46 | the receiver resets on it, so it is last in the queue |
+| constellation read | `CFGSYS` | 3.20, 44 | answered `$CFGSYS,<mask>`; first in the queue, then a one second quiet window so a trailing `$OK` cannot be credited to the write |
+| constellation | `CFGSYS,h<mask>` | 3.20 and 3.21, 44-46 | sent straight after the read, before the rest of the plan, because it resets the receiver and an unsaved configuration does not survive a reset (Table 3-24 page 47); one second of quiet after it |
 | save | `CFGSAVE` | 3.24, 47 | flash-version products only; the rail stays on for one second after it |
 | dynamic model | `CFGDYN,1,<0 or 1>,0` | 3.3.20, Table 3-41, 58 | 0 Portable, 1 Static; Pedestrian and Vehicle have no counterpart |
 | restart | `RESET,0,<mask>` | 3.5, 29-30 | h00 hot, h01 warm, hff cold, the one page 30 recommends over h85 |
@@ -82,16 +82,18 @@ port change, and clearing the configuration would drop every setting at once.
 | 12 | Galileo E1 | `Unicore::SYS_GAL_E1` |
 | 16 | QZSS L1CA | `Unicore::SYS_QZSS_L1CA` |
 | 20 | SBAS | `Unicore::SYS_SBAS` |
-| 2, 6, 14, 18 | GPS L5, BDS B2a, Galileo E5a, QZSS L5 | `Unicore::SYS_L5`, kept, never added |
+| 1-3, 5-7, 9, 13, 14, 17, 18, 28, 29 | the other bands of those constellations: GPS L2, L5, L1C; BDS B2b, B2a, B1C, B2I, B3I; GLONASS L2; Galileo E5b, E5a; QZSS L2, L5 | `Unicore::SYS_*_BANDS`, kept with their constellation, never added |
+| any other | NavIC and the reserved bits | kept as the receiver reported them |
 
 The mask is written in the document's own hexadecimal form, for example
 `$CFGSYS,h100011` for GPS L1CA, BDS B1I and SBAS. The write replaces the whole
-mask, L5 bits included, and furble's settings name constellations, not bands. So
-the driver reads `$CFGSYS` first and keeps the L5 bit of every constellation the
-setting leaves on, as the receiver reported it (`Unicore::system()`,
-`lib/furble/protocol/GpsUnicore.h:149`). A dual-frequency part keeps both
-bands, the L5 bit of a constellation that is turned off goes with it, and an L1
-part is never handed an L5 bit. With the default dual-frequency mask the same
+mask, every band included, and furble's settings name constellations, not bands.
+So the driver reads `$CFGSYS` first and keeps every other band bit of each
+constellation the setting leaves on, as the receiver reported it, and every bit
+of a constellation furble has no setting for (`Unicore::system()`). A
+dual-frequency part keeps both bands, the bands of a constellation that is
+turned off go with it, and an L1 part is never handed a band it did not
+report. With the default dual-frequency mask the same
 setting is written `$CFGSYS,h100055`. A read that is not answered with a mask
 leaves the write unsent and the constellation setting reported refused, because
 writing blind would turn a dual-frequency part into an L1 one.
@@ -99,7 +101,7 @@ writing blind would turn a dual-frequency part into an L1 one.
 ## The constellation rules
 
 UC 3.3 page 46 states three dependencies that `Unicore::gnssSupported()`
-(`lib/furble/protocol/GpsUnicore.h:128`) enforces:
+(`lib/furble/protocol/GpsUnicore.h:209`) enforces:
 
 - QZSS functions only when GPS is enabled.
 - SBAS functions only when GPS or BDS is enabled.
@@ -131,9 +133,9 @@ simulator, which is the point: a setting that does nothing says so.
 `$CFGSAVE` writes the current configuration to flash (UC 3.3 Table 3-24 page 47).
 "Do NOT power off the product within one second after entering the $CFGSAVE
 command": a cut in that second may restore the factory settings. The save carries
-`Unicore::SAVE_SETTLE_MS` (`lib/furble/protocol/GpsUnicore.h:82`), and the driver
+`Unicore::SAVE_SETTLE_MS` (`lib/furble/protocol/GpsUnicore.h:119`), and the driver
 holds the rail on for that long after every `$CFGSAVE` frame it sends, answered
-or not (`src/FurbleGPSText.cpp:578`), on the duty path and on the blocking
+or not (`src/FurbleGPSText.cpp:600`), on the duty path and on the blocking
 shutdown path alike. The 1.5 s save budget stretches to cover a resent frame. A
 product without flash refuses the command with `$FAIL,0`, and the driver records
 that and does not retry it in the same session.
@@ -142,14 +144,25 @@ The same table says a configuration that is not saved "will not be effective
 after the reset". So the driver saves once after a configuration the receiver
 answered in full, and not again until the settings change. A rail wake boots the
 part from that flash, so the plan, and the `CFGSYS` reset in it, is not resent
-on every duty wake either.
+on every duty wake either. The driver trusts that only while it has evidence the
+receiver kept its configuration (`GpsText::Ledger`): a `$RESET` it sent, a
+degraded retry after a silent receiver and a new autobaud lock all forget it, and
+the next configuration pass sends the plan again. A restart applies the plan
+again at once.
+
+Every other path that drops the rail waits out the same second:
+`Platform::powerOff()` and `Platform::powerOffUntil()` read the hold the save
+publishes through `Platform::holdGpsRail()`. The console `gps power off` is a
+rail experiment and does not wait.
 
 ## Simulation
 
 `seed gps_model unicore` puts `Sim::VirtualUnicore` on the port. It answers
 `$PDTINFO`, acknowledges valid commands with `$OK`, refuses a mask that breaks a
 rule or a `CFGNAV` whose two rates differ with `$FAIL,0`, answers `$FAIL,1` to a
-bad checksum, answers the `CFGSYS` read with its mask, which starts at the
+bad checksum, answers the `CFGSYS` read with its mask and then an `$OK` (an
+assumption: the document does not say), comes back from a `$RESET` with what it
+saved and nothing else, starts its mask at the
 dual-frequency `h55155` of the document's example (an assumption: no default is
 stated), refuses an L5 set that is not uniform, resets on a `CFGSYS` write,
 keeps its saved settings across a rail cut and nothing else, counts a cut inside

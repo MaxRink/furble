@@ -585,6 +585,10 @@ void GPS::onProbeLocked(uint32_t now) {
   ESP_LOGI(LOG_TAG, "GPS autobaud locked at %lu", static_cast<unsigned long>(baud));
   // a new lock can be a different receiver, identify it again
   m_Backend.store(static_cast<uint8_t>(backend_t::UNKNOWN));
+#if !defined(FURBLE_GPS_TEXT) || FURBLE_GPS_TEXT
+  // and nothing is known about what it runs or what its flash holds
+  resetText();
+#endif
 
   {
     std::lock_guard<std::mutex> guard(m_CycleMutex);
@@ -979,6 +983,11 @@ void GPS::serviceCycle(void) {
       // clean run recovers the duty cycle and drops the lock, a failure re-enters
       // enterDegraded() with a longer backoff, so the lock is never pinned.
       if (m_Degraded.retryDue(now)) {
+#if !defined(FURBLE_GPS_TEXT) || FURBLE_GPS_TEXT
+        // A receiver that went silent may have browned out or been reseated:
+        // what it runs is unknown, so the configuration below is sent in full.
+        textForget();
+#endif
         reset();
         m_ConfigChars = getCounters().chars;
         m_ConfigStart = now;
@@ -1199,8 +1208,13 @@ void GPS::railOffOrRestart(void) {
     text().stopped = false;
     if (cut && Platform::canCutGpsRail()) {
       // Power is gone, so the receiver boots from its flash next time: what it
-      // will run is what was saved, and nothing when nothing was.
-      text().held = text().saved;
+      // will run is what was saved, and nothing when nothing was. A Quectel
+      // part with a backup supply keeps the RTC RAM its configuration lives in
+      // (Q76 2.3.45 page 68 and note 1), so it still runs what it ran. Unicore
+      // documents no such domain, so it is treated as booting from flash; with
+      // a backup supply nothing is saved there, and its plan is resent on every
+      // wake.
+      text().ledger.cut(Platform::hasGpsBackupSupply() && (getBackend() == backend_t::QUECTEL));
     }
   }
 #endif
@@ -1836,6 +1850,16 @@ void GPS::serviceConfig(void) {
     return;
   }
 
+#if !defined(FURBLE_GPS_TEXT) || FURBLE_GPS_TEXT
+  if ((m_TextState != nullptr) && text().restarted.exchange(false)) {
+    // A restart went out from another task. Whatever the receiver ran may be
+    // gone, so forget it and apply the plan again once it talks.
+    text().ledger.forget();
+    m_ConfigChars = getCounters().chars;
+    m_ConfigStart = Platform::getInstance().tick();
+    m_ConfigPending = true;
+  }
+#endif
   if (m_ConfigPending) {
     const bool awake = getCounters().chars > m_ConfigChars;
     const bool expired = (Platform::getInstance().tick() - m_ConfigStart) > SETTLE_MS;
@@ -1878,12 +1902,13 @@ void GPS::serviceConfig(void) {
     // The one accessor, immediately after the guard and before any call.
     binary_command_t &config = m_ConfigInFlight.value();
     if (config.text) {
-      // As in startConfigCommand: read the three fields the branches need before
+      // As in startConfigCommand: read the four fields the branches need before
       // the session call, whose opaque body is enough to make the checker
       // distrust the optional.
       const GpsText::Op text_op = config.text_command.op;
       const GpsText::Dialect text_dialect = config.text_command.dialect;
       const uint16_t text_settle = config.text_command.settle_ms;
+      const bool text_query = config.text_command.query;
       const uint32_t now = Platform::getInstance().tick();
       switch (text().session.service(now)) {
         case GpsText::Session::Step::SEND:
@@ -1899,6 +1924,7 @@ void GPS::serviceConfig(void) {
         case GpsText::Session::Step::ACKED:
         {
           finishConfigCommand(CONFIG_ACKED);
+          textConfigFinished(text_query, GpsText::Verdict::ACKED);
           if (text_settle != 0) {
             m_ConfigSettle.arm(Platform::getInstance().tick(), text_settle);
           }
@@ -1911,7 +1937,7 @@ void GPS::serviceConfig(void) {
           const GpsText::Dialect dialect = text_dialect;
           ESP_LOGW(LOG_TAG, "GPS %s refused: %s", GpsText::opName(op),
                    GpsText::verdictName(verdict));
-          textConfigFinished(text().session.command(), verdict);
+          textConfigFinished(text_query, verdict);
           {
             const std::lock_guard<std::mutex> lock(m_TextMutex);
             text().status.last_op = static_cast<uint8_t>(op);
@@ -1937,7 +1963,7 @@ void GPS::serviceConfig(void) {
           } else {
             ESP_LOGW(LOG_TAG, "GPS %s went unanswered", GpsText::opName(op));
           }
-          textConfigFinished(text().session.command(), verdict);
+          textConfigFinished(text_query, verdict);
           {
             const std::lock_guard<std::mutex> lock(m_TextMutex);
             text().status.last_op = static_cast<uint8_t>(op);

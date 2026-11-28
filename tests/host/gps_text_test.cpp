@@ -618,14 +618,21 @@ bool testUnicorePlan() {
   Unicore::Plan plan = Unicore::plan(request);
 
   check(plan.rate_ms == 100 && !plan.rate_refused, "100 ms is inside CFGNAV's range");
-  check(plan.commands.size() == 8, "six sentence commands, the rate and the system read");
-  check(plan.commands[0].body == "CFGMSG,0,0,1", "SATELLITE keeps GGA");
-  check(plan.commands[2].body == "CFGMSG,0,2,1", "SATELLITE adds GSA");
-  check(plan.commands[3].body == "CFGMSG,0,3,1", "SATELLITE adds GSV");
-  check(plan.commands[1].body == "CFGMSG,0,1,0", "SATELLITE drops GLL");
-  check(plan.commands[6].body == "CFGNAV,100,100,", "the two rates must match (UC 3.3 page 43)");
-  check(plan.commands[7].body == "CFGSYS" && plan.commands[7].query,
-        "the plan ends with a CFGSYS read, because the write replaces the L5 bits too");
+  check(plan.commands.size() == 8, "the system read, six sentence commands and the rate");
+  // The CFGSYS write resets the part (UC 3.3 page 44), and a configuration that
+  // is not saved "will not be effective after the reset" (Table 3-24 page 47),
+  // so the read, and the write built from it, go before everything else.
+  check(plan.commands[0].body == "CFGSYS" && plan.commands[0].query,
+        "the plan starts with the CFGSYS read");
+  check(plan.commands[1].body == "CFGMSG,0,0,1", "SATELLITE keeps GGA");
+  check(plan.commands[3].body == "CFGMSG,0,2,1", "SATELLITE adds GSA");
+  check(plan.commands[4].body == "CFGMSG,0,3,1", "SATELLITE adds GSV");
+  check(plan.commands[2].body == "CFGMSG,0,1,0", "SATELLITE drops GLL");
+  check(plan.commands[7].body == "CFGNAV,100,100,", "the two rates must match (UC 3.3 page 43)");
+  check(plan.commands[0].settle_ms >= GpsText::Session::ACK_TIMEOUT_MS,
+        "the read closes the $OK seam for as long as a failure does");
+  check(Unicore::system(GpsText::GNSS_GPS, 0).settle_ms >= 1000,
+        "the write gives the reset it causes a second before the next command");
   check(plan.sys_mask == (Unicore::SYS_GPS_L1CA | Unicore::SYS_BDS_B1I | Unicore::SYS_GAL_E1),
         "GPS L1CA, BDS B1I and Galileo E1 are bits 0, 4 and 12 (UC 3.3 page 45)");
   const uint8_t three = GpsText::GNSS_GPS | GpsText::GNSS_GAL | GpsText::GNSS_BDS;
@@ -634,9 +641,29 @@ bool testUnicorePlan() {
         "a dual-frequency receiver keeps GPS L5, B2a and E5a (UC 3.3 Table 3-21 page 45)");
   check(Unicore::system(GpsText::GNSS_GPS | GpsText::GNSS_BDS, 0x55155).body == "CFGSYS,h55",
         "the L5 bit of a constellation turned off goes with it");
-  check(Unicore::keptL5(GpsText::GNSS_GPS | GpsText::GNSS_QZSS, Unicore::SYS_GPS_L5)
+  check(Unicore::keptBands(GpsText::GNSS_GPS | GpsText::GNSS_QZSS, Unicore::SYS_GPS_L5)
             == Unicore::SYS_GPS_L5,
         "an L5 bit the receiver did not report is never added");
+  // B1C (bit 7) and B3I (bit 29) are BDS bands furble has no setting for; a
+  // write that keeps BDS keeps them, and one that drops BDS drops them
+  // (UC 3.3 Table 3-21 pages 45 and 46).
+  const uint32_t bds = Unicore::SYS_BDS_B1I | Unicore::SYS_BDS_B1C | (1UL << 29);
+  check(Unicore::system(GpsText::GNSS_GPS | GpsText::GNSS_BDS, bds).body == "CFGSYS,h20000091",
+        "the other BDS bands stay with BDS");
+  check(Unicore::system(GpsText::GNSS_GPS, bds).body == "CFGSYS,h1", "and go with it");
+  check(Unicore::system(GpsText::GNSS_GPS, Unicore::SYS_GPS_L1CA | (1UL << 24)).body
+            == "CFGSYS,h1000001",
+        "a bit of a constellation furble has no setting for (NavIC) is kept");
+  uint32_t parsed = 7;
+  check(!Unicore::parseSystem(lineOf("$CFGSYS, 12*14", "space"), parsed)
+            && !Unicore::parseSystem(lineOf("$CFGSYS,-1*2B", "sign"), parsed)
+            && !Unicore::parseSystem(lineOf("$CFGSYS,h-1*43", "hex sign"), parsed)
+            && !Unicore::parseSystem(lineOf("$CFGSYS,h100000000*6E", "33 bits"), parsed)
+            && !Unicore::parseSystem(lineOf("$CFGSYS,h*5F", "no digits"), parsed),
+        "a sign, a space, an empty value or more than 32 bits is not a mask");
+  check((parsed == 7) && Unicore::parseSystem(lineOf("$CFGSYS,HFFFFFFFF*7F", "max"), parsed)
+            && (parsed == 0xffffffffU),
+        "a refused value leaves the mask alone, and all 32 bits parse");
   check(Unicore::save().settle_ms >= 1000,
         "the rail stays on a second after CFGSAVE (UC 3.3 Table 3-24 page 47)");
   check(!plan.gnss_refused, "the mask is expressible");
@@ -721,6 +748,72 @@ bool testUnicorePlan() {
   check(Unicore::restart(2).body == "RESET,0,hff",
         "cold start is hFF, the one the document recommends (UC 3.2 Table 3-5 page 30)");
   check(Unicore::productInfo().body == "PDTINFO", "identification is a bare PDTINFO");
+
+  return g_Failures == before;
+}
+
+// i. The ledger behind the duty wake: what the receiver runs and what its
+// flash holds. A skipped plan must never be the failure mode.
+bool testLedger() {
+  std::cout << "test: the plan ledger trusts only continuous evidence\n";
+  const int before = g_Failures;
+  using Begin = GpsText::Ledger::Begin;
+  constexpr uint32_t F = 0x1234;
+  constexpr uint32_t G = 0x5678;
+
+  // the normal life: send, drain clean, save, cut, skip on the wake
+  GpsText::Ledger ledger;
+  check(ledger.begin(F, false) == Begin::SEND, "an unknown receiver gets the plan");
+  check(ledger.held() == 0 && !ledger.needsSave(), "nothing counts while it is going out");
+  ledger.finished(GpsText::Verdict::ACKED, false, false);
+  ledger.finished(GpsText::Verdict::UNSUPPORTED, false, true);
+  check(ledger.held() == F && ledger.needsSave(),
+        "a plan whose every command was answered definitely is held once drained");
+  ledger.saveDone();
+  check(!ledger.needsSave() && ledger.saved() == F, "a saved plan needs no second save");
+  ledger.cut(false);
+  check(ledger.held() == F, "after a cut the receiver boots from that flash");
+  check(ledger.begin(F, false) == Begin::SKIP, "so the wake skips the plan");
+
+  // blocker: a restart (or a degraded retry, a resync, a relock) forgets what
+  // the receiver runs, so the next pass sends the plan instead of skipping it,
+  // and nothing is saved on the strength of a plan the receiver may have lost
+  ledger.forget();
+  check(ledger.held() == 0 && !ledger.needsSave(), "a forgotten plan is neither held nor saved");
+  check(ledger.begin(F, false) == Begin::SEND, "and it is sent again");
+
+  // a restart before the first cut: the receiver may run its defaults, so the
+  // save must not record the plan as saved
+  GpsText::Ledger early;
+  (void)early.begin(F, false);
+  early.drained();
+  early.forget();
+  check(!early.needsSave(), "no save of a configuration the receiver may have dropped");
+  early.cut(false);
+  check(early.begin(F, false) == Begin::SEND, "and the wake after the cut resends it");
+
+  // blocker: re-entry mid-plan with the same plan keeps the queue, and a
+  // command that went unanswered keeps the plan from counting
+  GpsText::Ledger mid;
+  (void)mid.begin(F, false);
+  check(mid.begin(F, true) == Begin::KEEP, "the same plan mid-flight is left alone");
+  mid.finished(GpsText::Verdict::TIMEOUT, false, false);
+  mid.finished(GpsText::Verdict::ACKED, false, true);
+  check(mid.held() == 0 && !mid.needsSave(),
+        "a plan with an unanswered command is not held and not saved");
+  check(mid.begin(F, false) == Begin::SEND, "and it is sent again in full");
+  check(mid.begin(G, true) == Begin::SEND, "a changed plan mid-flight replaces the old one");
+  mid.finished(GpsText::Verdict::ACKED, true, true);
+  check(mid.held() == 0, "a refused CFGSYS read spoils the plan");
+
+  // a part that keeps its RAM across a cut still runs what it ran
+  GpsText::Ledger kept;
+  (void)kept.begin(F, false);
+  kept.drained();
+  kept.cut(true);
+  check(kept.held() == F, "a kept RAM keeps the plan");
+  kept.cut(false);
+  check(kept.held() == 0, "an unsaved plan is gone after a cut without it");
 
   return g_Failures == before;
 }
@@ -848,6 +941,7 @@ int main() {
   testSettle();
   testQuectelPlan();
   testUnicorePlan();
+  testLedger();
   testDemux();
 
   if (g_Failures != 0) {

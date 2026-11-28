@@ -49,7 +49,7 @@ Hard rules applied in this note:
 
 `Platform::getInstance()` calls `Power::init()` and then
 `setCPUMaxFreq(CPU_MAX_FREQ_DEFAULT_MHZ)`, which is 160 MHz, before `M5.begin()`
-(`src/FurblePlatform.cpp:35-45`, `include/FurblePlatform.h:21-24`). `app_main`
+(`src/FurblePlatform.cpp:37-47`, `include/FurblePlatform.h:22-25`). `app_main`
 applies the stored `CPU_FREQ` afterwards (`src/main.cpp:337-339`). A device
 stored at 80 MHz therefore boots at 160 MHz for the interval between
 `Platform::init()` and the stored-value apply.
@@ -57,7 +57,7 @@ stored at 80 MHz therefore boots at 160 MHz for the interval between
 `Power::configure()` always passes `min_freq_mhz = 40` and
 `light_sleep_enable = true` (`src/FurblePower.cpp:37-44`,
 `include/FurblePower.h:61`). The maximum is one of 80, 160, or 240 MHz
-(`include/FurblePlatform.h:21`, `src/FurbleSettings.cpp:681-683`), default 160.
+(`include/FurblePlatform.h:22`, `src/FurbleSettings.cpp:681-683`), default 160.
 
 `CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ=80` and `board_build.f_cpu = 80000000L`
 (`sdkconfig.m5stick-s3:2189`, `platformio.ini:10`) describe the pre-app state.
@@ -126,7 +126,7 @@ Approximate periodic wake sources per second, read from the code:
 | Source | Period | Owner | Count per second | Citation |
 |---|---|---|---|---|
 | UI loop | 5 ms | main task, priority 1 | 200 | `src/FurbleUI.cpp:10177-10218` |
-| PMIC button read | 20 ms | main task, I2C | 50 | `src/FurblePlatform.cpp:980-996`, `include/FurblePlatformPolicy.h:19-24` |
+| PMIC button read | 20 ms | main task, I2C | 50 | `src/FurblePlatform.cpp:999-1015`, `include/FurblePlatformPolicy.h:19-24` |
 | Control queue | 50 ms | control task, priority 4 | 20 | `src/FurbleControl.cpp:379-386` |
 | Target queue | 50 ms per camera | target task, priority 3 | 20 per camera, up to 180 at 9 cameras | `src/FurbleControl.cpp:100-107`, `977` |
 | GPS UART queue | 100 ms or event | GPS task, priority 3 | 10 plus UART events | `src/FurbleGPS.cpp:209-260`, `525-592` |
@@ -136,7 +136,7 @@ Approximate periodic wake sources per second, read from the code:
 | Icon refresh | 250 ms | LVGL timer | 4 while the panel is on, 0 while off | `src/FurbleUI.cpp:751`, `:1872`, `:1920` |
 | Connect liveness | 500 ms | LVGL timer | 2 while active, paused when idle | `src/FurbleUI.cpp:5216-5217`, `748-749` |
 | Console read | 100 ms | console task, priority 2 | 10, console builds only | `src/FurbleConsole.cpp:68-71`, `2848-2853` |
-| M5PM1 watchdog feed | 1000 ms | main task | 1 | `src/FurblePlatform.cpp:198-212` |
+| M5PM1 watchdog feed | 1000 ms | main task | 1 | `src/FurblePlatform.cpp:200-214` |
 | Task watchdog | 5 s | ESP-IDF | 0.2 | `sdkconfig.m5stick-s3:2283-2287` |
 
 The UI loop is the binding deadline whenever the display is off and no camera is
@@ -210,7 +210,7 @@ cost to 200 wake transitions per second.
 
 - **Change:** Make the default maximum 80 MHz, or force 80 MHz from the Battery
   Saver profile, instead of the 160 MHz default.
-- **Current behavior:** Default 160 MHz (`include/FurblePlatform.h:24`,
+- **Current behavior:** Default 160 MHz (`include/FurblePlatform.h:25`,
   `src/FurbleSettings.cpp:681-683`). DFS raises to 160 under UI and other CPU
   load.
 - **Evidence:** inferred (code-read, datasheet). S3 active current is 40.2 mA at
@@ -227,7 +227,7 @@ cost to 200 wake transitions per second.
   at 80 and 160 MHz. Record frame time, shutter round trip, and analyzer
   current. Reject if the frame time or shutter p95 regresses more than the
   agreed budget.
-- **Citation:** `include/FurblePlatform.h:21-24`, `plans/01:132-140`,
+- **Citation:** `include/FurblePlatform.h:22-25`, `plans/01:132-140`,
   `plans/98:166-172`.
 
 ### SOC-03 Apply the stored CPU frequency before the first configure
@@ -237,7 +237,7 @@ cost to 200 wake transitions per second.
   calls `Settings::init()` before `Platform::init()` (`src/main.cpp:314-315`),
   so the value is available.
 - **Current behavior:** `Platform` configures 160 MHz before `M5.begin()`, and
-  `app_main` applies the stored value later (`src/FurblePlatform.cpp:35-45`,
+  `app_main` applies the stored value later (`src/FurblePlatform.cpp:37-47`,
   `src/main.cpp:337-339`). A stored 80 MHz device runs the boot splash, IR,
   feedback, SD, and netif init at 160 MHz.
 - **Evidence:** inferred (code-read).
@@ -251,7 +251,7 @@ cost to 200 wake transitions per second.
 - **Required test:** Build all boards. Boot with stored 80, 160, and 240 and
   confirm the first `CPU maximum frequency` log line already reports the stored
   value. Run the `settings-table` and `settings-nvs-roundtrip` host tests.
-- **Citation:** `src/main.cpp:312-339`, `src/FurblePlatform.cpp:31-45`,
+- **Citation:** `src/main.cpp:312-339`, `src/FurblePlatform.cpp:33-47`,
   `plans/01:102-107`.
 
 Board file consistency note: `boards/waveshare-esp32-s3-eth.json` declares
@@ -285,7 +285,7 @@ This is a documentation and build consistency item, not a separate power lever.
   that must wake the chip or hold a level.
 - **Current behavior:** Unset (`sdkconfig.m5stick-s3:2116`). The code relies on
   pads holding through sleep: the feedback LED (`src/FurbleFeedback.cpp:14-20`),
-  the motion wake GPIO (`src/FurblePlatform.cpp:447-476`), the PMIC button and
+  the motion wake GPIO (`src/FurblePlatform.cpp:449-478`), the PMIC button and
   IRQ lines, and the GPS UART.
 - **Evidence:** inferred (kconfig). IDF says disabling all GPIO in sleep reduces current
   by about 200 to 300 uA (IDF `esp_pm/Kconfig:81-92`). That is comparable to
@@ -303,7 +303,7 @@ This is a documentation and build consistency item, not a separate power lever.
   Run a 24 hour screen-off soak and check for lost NMEA and spurious wakes.
   Measure with an analyzer at the battery boundary.
 - **Citation:** IDF `esp_pm/Kconfig:81-92`, `src/FurbleFeedback.cpp:14-20`,
-  `src/FurblePlatform.cpp:447-476`, `src/FurbleGPS.cpp:159-183`.
+  `src/FurblePlatform.cpp:449-478`, `src/FurbleGPS.cpp:159-183`.
 
 ### SOC-06 Raise `CONFIG_PM_LIGHTSLEEP_RTC_OSC_CAL_INTERVAL`
 
@@ -609,7 +609,7 @@ This is a documentation and build consistency item, not a separate power lever.
 - **Change:** When a burst prediction exists, wait until the next deadline
   instead of polling every 100 ms. Keep the floor only for states that need it.
 - **Current behavior:** `cycleWait()` starts at 100 ms and takes the minimum of
-  that and the next state deadline (`src/FurbleGPS.cpp:525-592`). In `WAITING`
+  that and the next state deadline (`src/FurbleGPS.cpp:525-596`). In `WAITING`
   and `STANDBY` with a prediction seconds away, the task still wakes 10 times
   per second.
 - **Evidence:** inferred (code-read). The function already computes the exact deadlines,
@@ -625,7 +625,7 @@ This is a documentation and build consistency item, not a separate power lever.
   `gps-standby-wake` and `gps-duty-standby-cycle` scenarios, and a hardware NMEA
   checksum-failure run with GPS duty enabled. Confirm configuration commands
   still complete and fix age stays under 30 s.
-- **Citation:** `src/FurbleGPS.cpp:525-592`, `include/FurbleGPS.h:353-354`.
+- **Citation:** `src/FurbleGPS.cpp:525-596`, `include/FurbleGPS.h:353-354`.
 
 ### OS-06 Companion service 1 s poll
 
@@ -647,7 +647,7 @@ This is a documentation and build consistency item, not a separate power lever.
   read per `PM1_POLL_MS` (20 ms), so the UI loop still calls `update()` every
   5 ms but no longer reads the PMIC on every pass.
 - **Current behavior:** `Platform::update()` reads `m_M5PM1.btnGetState()` only
-  when `pm1PollDue()` is true (`src/FurblePlatform.cpp:980-996`,
+  when `pm1PollDue()` is true (`src/FurblePlatform.cpp:999-1015`,
   `include/FurblePlatformPolicy.h:19-24`). That is at most 50 I2C transactions
   per second instead of 200. The read calls the library directly rather than
   through `m5pm1Access()`, so a read lost to a PM1 idle-sleep wake costs one
@@ -667,7 +667,7 @@ This is a documentation and build consistency item, not a separate power lever.
 - **Required test:** Button click, double click, long press, and PMIC recovery
   tests (`pmic-recovery`), plus a hardware click-latency run. Measure the
   StickS3 screen-off current with 20 and 50 ms polling.
-- **Citation:** `src/FurblePlatform.cpp:980-996`,
+- **Citation:** `src/FurblePlatform.cpp:999-1015`,
   `include/FurblePlatformPolicy.h:19-24`, `plans/26:210-216`,
   `tools/power-model/board-currents.yaml:387-390`.
 
@@ -675,7 +675,7 @@ This is a documentation and build consistency item, not a separate power lever.
 
 - **Change:** Feed every 5 s instead of every 1 s, keeping the 45 s timeout.
 - **Current behavior:** One `wdtFeed()` I2C write per second
-  (`src/FurblePlatform.cpp:198-212`, `include/FurbleWatchdog.h:12-17`).
+  (`src/FurblePlatform.cpp:200-214`, `include/FurbleWatchdog.h:12-17`).
 - **Evidence:** inferred (code-read, kconfig). The shared static assertion requires
   the timeout to be at least three feed periods, and 45 s allows 15 s
   (`include/FurbleWatchdog.h:16-17`). The PM1 I2C idle sleep timeout is not
@@ -688,7 +688,7 @@ This is a documentation and build consistency item, not a separate power lever.
 - **Effort:** Small.
 - **Required test:** `sim-watchdog`, the `watchdog-stall` scenario, and a
   hardware watchdog expiry run. Read `SLP_TO` before and after.
-- **Citation:** `src/FurblePlatform.cpp:198-212`, `include/FurbleWatchdog.h:12-17`,
+- **Citation:** `src/FurblePlatform.cpp:200-214`, `include/FurbleWatchdog.h:12-17`,
   `plans/26:210-216`, `531-539`.
 
 ### OS-09 Put the IMU into a lower power configuration
@@ -696,7 +696,7 @@ This is a documentation and build consistency item, not a separate power lever.
 - **Change:** When the IMU setting is on, configure the BMI270 for accel-only low
   power or suspend the gyro when no diagnostics page needs it.
 - **Current behavior:** `M5Unified` enables the IMU during `M5.begin()`
-  (`src/FurblePlatform.cpp:38-45`). The tree's own comment says M5Unified writes
+  (`src/FurblePlatform.cpp:40-47`). The tree's own comment says M5Unified writes
   `PWR_CONF = 0x00` and never enables advanced power save
   (`src/FurbleIMUMotionBMI270.cpp:60-70`). The gyro is only read on the
   diagnostics page (`src/FurbleUI.cpp:9063-9108`); the level and motion paths
@@ -857,7 +857,7 @@ This is a documentation and build consistency item, not a separate power lever.
 - **Change:** Review INFO logs that can fire on a recurring path and demote the
   ones that are not support-relevant.
 - **Current behavior:** The obvious recurring sites are the power lock lines
-  above, GPS configuration commands (`src/FurbleGPS.cpp:994`, `1062`), and
+  above, GPS configuration commands (`src/FurbleGPS.cpp:1003`, `1062`), and
   vendor connection progress. Shutter and focus logs are event-driven and
   useful (`src/FurbleControl.cpp:137-160`). Library logs from NimBLE and WiFi are
   at the sdkconfig default.
@@ -869,7 +869,7 @@ This is a documentation and build consistency item, not a separate power lever.
 - **Required test:** Capture the log for boot, scan, connect, shutter, GPS
   configuration, and a 10 minute idle run on the StickS3. Count lines per state
   and confirm the retained lines still tell the support story.
-- **Citation:** `src/FurbleGPS.cpp:994`, `1062`, `src/FurbleControl.cpp:137-160`,
+- **Citation:** `src/FurbleGPS.cpp:1003`, `1062`, `src/FurbleControl.cpp:137-160`,
   `sdkconfig.m5stick-s3:1975-1985`.
 
 ### LOG-03 Change the release default log level, keeping INFO available
@@ -1013,7 +1013,7 @@ These were examined and do not justify a power change on the current evidence.
 | Main XTAL powered during light sleep | With the main XTAL as the BLE low power clock, the XTAL must stay powered. Disabling it would break the connected sleep clock. The plan 07 text that calls it meaningful only for the external 32 kHz path does not match the committed S3 config, but the committed config is the functional one. | `sdkconfig.m5stick-s3:1454-1456`, `plans/07:96-114` |
 | External 32.768 kHz crystal | Not fitted on the StickS3. The 230 uA BLE light sleep mode is impossible. This was established by the boot log in plan 00. | `plans/00:186`, `tools/power-model/README.md:62-70` |
 | GPS UART clock | S3 uses `UART_SCLK_XTAL`; ESP32 uses `UART_SCLK_REF_TICK`. On the S3 the third source, XTAL_CLK, is independent of APB_CLK, so the configuration is DFS safe. On the ESP32 it is not: the UART clock can only be APB_CLK or REF_TICK, and REF_TICK is derived from APB_CLK with a per-source divider, so a CPU clock source change needs the divider reprogrammed (`SYSCON_PLL_TICK_NUM`, `SYSCON_APLL_TICK_NUM`, `SYSCON_XTAL_TICK_NUM`, `SYSCON_CK8M_TICK_NUM`). ESP-IDF keeps that divider consistent, which is why the setting stays correct, not the absence of an APB dependency. | `src/FurbleGPS.cpp:167-174`; ESP32 TRM v5.9, 19.3.2 p. 312, 7.2.4.2 and Table 7.2-5 p. 169; ESP32-S3 TRM v1.8, 26.3 and 26.4.1 p. 926, `UART_SCLK_SEL` p. 961; IDF 5.5.3 `components/esp_hw_support/port/esp32/rtc_clk.c:379`, `397`, `442` calls `clk_ll_ref_tick_set_divider` (`components/hal/esp32/include/hal/clk_tree_ll.h:679-705`) to hold REF_TICK at 1 MHz |
-| RMT IR clock | `RMT_CLK_SRC_DEFAULT` is safe, but not because the driver locks APB. It holds `ESP_PM_CPU_FREQ_MAX` without DMA and `ESP_PM_NO_LIGHT_SLEEP` with DMA (`components/esp_driver_rmt/src/rmt_common.c:230`), and the IR channel never sets `with_dma`. furble sets the CPU maximum to 160 MHz at runtime (`src/FurblePlatform.cpp:84`), where APB is 80 MHz, and the channel divisor is fixed at creation (`components/esp_driver_rmt/src/rmt_tx.c:324`) before the lock is taken (`:774`). The code always disables. On the ESP32 a channel is clocked from either the APB bus clock or REF_TICK, on the S3 from its own source. The channel RAM shape differs and explains `SOC_RMT_MEM_WORDS_PER_CHANNEL`: the ESP32 has eight channels that are each TX or RX but not both, sharing one 512 by 32-bit RAM split into eight 64-word blocks; the S3 has four dedicated TX and four dedicated RX channels sharing one 384 by 32-bit RAM split into eight 48-word blocks. | `src/FurbleIR.cpp:215-278`, `src/FurbleIR.cpp:233`, `src/CLAUDE.md:58-64`; ESP32 TRM v5.9, 30.2.1 and 30.2.2 p. 728; ESP32-S3 TRM v1.8, 37.1 and 37.2 p. 1415, 37.3.2.2 p. 1417 |
+| RMT IR clock | `RMT_CLK_SRC_DEFAULT` is safe, but not because the driver locks APB. It holds `ESP_PM_CPU_FREQ_MAX` without DMA and `ESP_PM_NO_LIGHT_SLEEP` with DMA (`components/esp_driver_rmt/src/rmt_common.c:230`), and the IR channel never sets `with_dma`. furble sets the CPU maximum to 160 MHz at runtime (`src/FurblePlatform.cpp:86`), where APB is 80 MHz, and the channel divisor is fixed at creation (`components/esp_driver_rmt/src/rmt_tx.c:324`) before the lock is taken (`:774`). The code always disables. On the ESP32 a channel is clocked from either the APB bus clock or REF_TICK, on the S3 from its own source. The channel RAM shape differs and explains `SOC_RMT_MEM_WORDS_PER_CHANNEL`: the ESP32 has eight channels that are each TX or RX but not both, sharing one 512 by 32-bit RAM split into eight 64-word blocks; the S3 has four dedicated TX and four dedicated RX channels sharing one 384 by 32-bit RAM split into eight 48-word blocks. | `src/FurbleIR.cpp:215-278`, `src/FurbleIR.cpp:233`, `src/CLAUDE.md:58-64`; ESP32 TRM v5.9, 30.2.1 and 30.2.2 p. 728; ESP32-S3 TRM v1.8, 37.1 and 37.2 p. 1415, 37.3.2.2 p. 1417 |
 | I2S speaker clock | The IDF I2S driver holds the APB lock while the channel is enabled, and `M5.Speaker.end()` closes the amplifier between patterns. | `src/FurbleFeedback.cpp:14-20`, `166-170`, `330-352` |
 | Speaker, vibration, LED | All three are bracketed on demand and shut down between events. No idle cost found. | `src/FurbleFeedback.cpp:150-170`, `320-360` |
 | IR and SD tasks | Both block on a queue with `portMAX_DELAY`; no periodic polling. | `src/FurbleIR.cpp:219`, `src/FurbleSD.cpp:818` |
