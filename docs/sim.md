@@ -528,8 +528,12 @@ refuses `PAIR066`; `gps_quectel_lc76g` reports the LC76G version string
 `LC76GABNR02A01S` instead of the default LC29H one, so the driver and the model
 both use the Q76 search-mode and navigation tables; `gps_unicore_no_flash` models a Unicore product without a
 flash, which refuses `CFGSAVE`; and `gps_unicore_silent` makes a Unicore part
-answer nothing at all, so the detection keeps the NMEA backend. The two text
-receivers are described under the virtual vendor text receivers below.
+answer nothing at all, so the detection keeps the NMEA backend. Two fault
+models are not documented parts: `gps_quectel_qzss_stuck` makes `PAIR067`
+report QZSS on whatever was written, a getter that never confirms a plan
+without it, and `gps_unicore_save_drops_sys` makes `CFGSAVE` keep everything
+but the system mask, so every rail cut brings back the factory mask. The two
+text receivers are described under the virtual vendor text receivers below.
 `gps_gnss` and `gps_psm` are byte seeds and `gps_ana` a boolean seed for the
 u-blox constellation mask, power save and AssistNow Autonomous settings.
 `rail_supply` selects what the modelled M5PM1 `PWR_SRC` register reports for the
@@ -1748,13 +1752,19 @@ model. `gps-unicore-silent-reboot` pins that the save path reads the plan back
 and refuses to save defaults, `gps-unicore-swap` that a wake that would skip
 the plan reads it back first and resends it, and `gps-unicore-retry` that a
 plan whose every command timed out is retried after a back-off in continuous
-mode. Plan 388, third follow-up.
+mode. Plan 388, third follow-up. `gps-quectel-readback-stuck` pins that a
+read-back that never matches costs two reboots and is then turned off, and
+`gps-unicore-save-drops` that a save which does not keep the checked mask is
+written twice and then no more; plan 388, fourth follow-up.
 
 The driver's own vendor text status is read through the `gps.text.` keys, which
 are not the virtual receiver's view: `gps.text.configured`, `gps.text.model`,
 `gps.text.fw`, `gps.text.platform` (the `GPS_PLATFORM` value a command carried,
 0 when none did), `gps.text.acks`, `gps.text.naks`, `gps.text.timeouts`,
-`gps.text.save` (`saved`, `refused` or `not_tried`), `gps.text.standby`
+`gps.text.save` (`saved`, `refused` or `not_tried`), `gps.text.readback`
+(`on`, or `off` once the read-back is distrusted for the session),
+`gps.text.flash` (`allowed`, or `stopped` once saves are bounded),
+`gps.text.standby`
 (`sent`, `refused` or `not_tried`), `gps.text.last` (the last operation and its
 verdict) and `gps.text.refused`, which names the planner refusals as one comma
 separated token in a fixed order: `gnss`, `rate`, `sbas`, `platform`, `standby`,

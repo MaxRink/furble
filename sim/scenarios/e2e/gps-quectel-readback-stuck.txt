@@ -1,0 +1,31 @@
+# A Quectel part whose PAIR067 always reports QZSS on (a fault model: Q76
+# 2.3.16 pages 44 and 45 print one example and do not say every part reports
+# QZSS as written). The read-back never confirms a plan without QZSS, and each
+# failed read sends the plan again, which costs a PAIR066 reboot (Q76 2.3.15
+# page 43). After two failures in a row the read-back is off for the session:
+# the plan is saved once without it and later wakes skip it, as before the
+# read-back existed. Plan 388, fourth follow-up.
+seed gps true
+seed gps_model quectel
+seed gps_power 2
+seed gps_duty 10
+seed gps_gnss 11
+seed gps_rate 2
+seed gps_quectel_qzss_stuck true
+wait 6000
+assert gps.backend quectel
+assert gps.text.readback on
+
+# Two plans, two failed reads, then the fallback saves.
+wait 30000
+assert-eventually-virtual 60000 gps.text.readback off
+assert-eventually-virtual 30000 text.saved 1
+assert text.reboots 2
+assert text.saves 3
+
+# Several duty wakes later: no further reboot and no further save.
+wait 60000
+assert text.reboots 2
+assert text.saves 3
+assert-eventually-virtual 20000 text.rate_ms 500
+exit

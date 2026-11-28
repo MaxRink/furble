@@ -51,6 +51,12 @@ class VirtualQuectel {
     bool noSearchMode = false;
     /** A backup domain keeps RAM across a rail cut, so no save is needed. */
     bool backup = false;
+    /**
+     * PAIR067 reports QZSS on whatever the search mode says. A fault model,
+     * not a documented part: a getter that never confirms a plan without QZSS,
+     * for the read-back bound (plan 388, fourth follow-up).
+     */
+    bool qzssStuck = false;
     const char *version = "LC29HAANR01A04S";
     const char *buildDate = "2022/11/04";
     const char *buildTime = "16:39:48";
@@ -167,6 +173,13 @@ class VirtualUnicore {
     bool flash = true;
     /** A receiver that answers no $CFG command at all, for a silence case. */
     bool silent = false;
+    /**
+     * CFGSAVE keeps everything but the system mask, which comes back from a
+     * rail cut at the factory value. A fault model, not a documented part: a
+     * save that does not cover what the read-back checks (plan 388, fourth
+     * follow-up).
+     */
+    bool saveDropsSys = false;
     const char *model = "UC6580";
     const char *config = "G1B1L1E1";
     const char *hw = "V1.0";

@@ -488,6 +488,14 @@ bool testQuectelPlan() {
   check(GpsText::checkMatches(plan.check, lineOf("$PAIR067,1,0,1,0,0,0*3B", "gps gal"))
             && !GpsText::checkMatches(plan.check, lineOf("$PAIR051,1000*13", "other")),
         "a reply of another name never confirms it");
+  // Only the five masked flags are read: the Reserved field after them is not
+  // the plan's, and may be empty or carry any value.
+  check(GpsText::checkMatches(plan.check, lineOf(GpsText::frame("PAIR067,1,0,1,0,0,"), "empty")),
+        "an empty Reserved field still confirms the plan");
+  check(GpsText::checkMatches(plan.check, lineOf(GpsText::frame("PAIR067,1,0,1,0,0,7"), "res 7")),
+        "a Reserved value is not compared");
+  check(!GpsText::checkMatches(plan.check, lineOf(GpsText::frame("PAIR067,1,0,1,0"), "short")),
+        "a reply without the QZSS flag confirms nothing");
   // A get is answered by $PAIR001,<id>,0 and then the value; the ack alone is
   // not the answer, a refusal is
   const GpsText::Command get = plan.check.read;
@@ -720,7 +728,11 @@ bool testUnicorePlan() {
   check(ratePlan.check.valid() && ratePlan.check.read.body == "CFGNAV",
         "without a mask the navigation rate is read back (UC 3.3 Table 3-18 page 43)");
   check(GpsText::checkMatches(ratePlan.check, lineOf("$CFGNAV,500,500,0*07", "nav")),
-        "NavRate is the second field");
+        "the plan's rates confirm it");
+  check(GpsText::checkMatches(ratePlan.check, lineOf(GpsText::frame("CFGNAV,500,1000,0"), "meas")),
+        "MeasRate, the first field, is the one compared (UC 3.3 Table 3-18 page 43)");
+  check(!GpsText::checkMatches(ratePlan.check, lineOf(GpsText::frame("CFGNAV,1000,500,0"), "nav")),
+        "NavRate alone does not confirm it");
   check(!GpsText::checkMatches(ratePlan.check, lineOf("$CFGNAV,1000,1000,0*07", "nav default")),
         "the 1 s default does not confirm a 500 ms plan");
   check(!plan.gnss_refused, "the mask is expressible");
