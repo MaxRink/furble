@@ -18,18 +18,18 @@ seed gps_duty 5
 wait 8000
 assert gps.backend quectel
 
-# The plan is the fix rate, SBAS and the search mode. The rate command and the
-# search mode both come back refused, with result 3 for the command this part
-# does not have (Q29 2.4.15 note 4 page 65).
+# The plan is the search mode first (it reboots the part), then the fix rate
+# and SBAS. The search mode and the rate both come back refused, with result 3
+# for the command this part does not have (Q29 2.4.15 note 4 page 65).
 assert-eventually 5000 gps.config.0.state NACKED
 assert_min text.naks 1
+assert-eventually 5000 gps.config.1.state NACKED
 assert text.rate_ms 1000
-assert-eventually 5000 gps.config.2.state NACKED
-assert_min text.unsupported 1
+assert_min text.unsupported 2
 
 # A refused command does not stop the rest of the plan, and a refusal the
 # receiver stated is not a refusal the planner made.
-assert-eventually 5000 gps.config.1.state ACKED
+assert-eventually 5000 gps.config.2.state ACKED
 assert gps.text.refused none
 assert_min gps.text.naks 2
 

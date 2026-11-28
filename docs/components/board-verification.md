@@ -120,7 +120,7 @@ Row `src/FurbleBoard.cpp:147`.
 | :--- | :--- | :--- | :--- | :--- |
 | 1 | Battery capacity | 200 mAh | M5CP2 "Battery 200mAh@3.7V" | VERIFIED |
 | 2 | Charging path and current | no PMIC. An external charger, battery voltage on the ADC divider at G38. No charge status, so `battery.charging` is false | M5CP2 version change 2023.12 "Removed AXP192 power management chip"; pin map `Battery Voltage Detect: G38`; UNI `_pmic = pmic_adc`, `_batAdcPin = 38`, `_adc_ratio = 2.0f` | VERIFIED |
-| 3 | Power-off mechanism and `powerOffPath` | the regulator enable is the `HOLD` pin G4, held high at boot and driven low to cut. `powerOffPath` true, `powerHoldPin` 4 | M5CP2 "set HOLD (GPIO4) to 0 during program execution to cut off power"; the boot hold is `src/FurblePlatform.cpp:177-183` and the timed-wake release `src/FurblePlatform.cpp:1085-1090` | VERIFIED |
+| 3 | Power-off mechanism and `powerOffPath` | the regulator enable is the `HOLD` pin G4, held high at boot and driven low to cut. `powerOffPath` true, `powerHoldPin` 4 | M5CP2 "set HOLD (GPIO4) to 0 during program execution to cut off power"; the boot hold is `src/FurblePlatform.cpp:177-183` and the timed-wake release `src/FurblePlatform.cpp:1086-1091` | VERIFIED |
 | 4 | RTC exists, battery backed, `rtcOnBus`, `timedWake` | BM8563 at 0x51, kept alive across a HOLD cut, `rtcOnBus` true, `timedWake` RTC_ALARM | M5CP2 `RTC BM8563` on G21/G22 and "wake the device via an IRQ signal triggered by the RTC timer" | VERIFIED |
 | 5 | Display controller and sleep-timing class | ST7789v2, one-direction class | M5CP2 "ST7789v2"; GFX maps the board to `Panel_ST7789`; [st7789.md](st7789.md) row 3 | VERIFIED |
 | 6 | Touch controller and address | none | M5CP2 pin map lists none | VERIFIED |
@@ -142,7 +142,7 @@ Row `src/FurbleBoard.cpp:151`. This is the only image with an M5PM1.
 | # | Fact | Value | Evidence | State |
 | :--- | :--- | :--- | :--- | :--- |
 | 1 | Battery capacity | 250 mAh | M5S3 `Battery Capacity 250mAh` | VERIFIED |
-| 2 | Charging path and current | M5PM1 charger, charge status on PM1 GPIO0 as `PYG0_CHG_STAT`, active low. No current register | M5S3 M5PM1 pin table `Battery Charge: PYG0_CHG_STAT`; UNI sets `M5pm1.setGPIOFunction(gpio0, gpio)` and `input`; `src/FurblePlatform.cpp:1469` reads it | VERIFIED |
+| 2 | Charging path and current | M5PM1 charger, charge status on PM1 GPIO0 as `PYG0_CHG_STAT`, active low. No current register | M5S3 M5PM1 pin table `Battery Charge: PYG0_CHG_STAT`; UNI sets `M5pm1.setGPIOFunction(gpio0, gpio)` and `input`; `src/FurblePlatform.cpp:1473` reads it | VERIFIED |
 | 3 | Power-off mechanism and `powerOffPath` | `M5PM1.shutdown()` cuts the rail. `powerOffPath` true | `src/FurblePlatform.cpp` M5PM1 shutdown path; [m5pm1.md](m5pm1.md) | VERIFIED |
 | 4 | RTC exists, battery backed, `rtcOnBus`, `timedWake` | no RTC chip, so `rtcOnBus` and `rtcBatteryBacked` false. `timedWake` PMIC_TIMER with the RTC RAM marker | M5S3 pin map lists no RTC part; UNI RTC fallback probe fails without a chip; `src/FurblePlatform.cpp` timer and marker | VERIFIED |
 | 5 | Display controller and sleep-timing class | ST7789P3, one-direction class | M5S3 specification table `Display: Model ST7789P3, Resolution 135x240`, and its ST7789P3 pin table; GFX drives it with `Panel_ST7789`; [st7789.md](st7789.md) row 3 | VERIFIED |

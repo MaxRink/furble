@@ -125,6 +125,18 @@ class VirtualQuectel {
   /** Accepted $PAIR066 writes, each of which reboots the part (Q76 2.3.15 page 43). */
   uint32_t reboots = 0;
 
+  /**
+   * Fault injection. deaf ignores every command but identification, as a part
+   * that is still booting or whose input is disturbed would. reboot() restarts
+   * the part without a rail edge: RAM comes back as the flash, or the defaults
+   * when nothing was saved. swap() puts a different unit of the same model on
+   * the port: its flash holds the defaults, and it runs them from the next
+   * power-up.
+   */
+  bool deaf = false;
+  void reboot(uint32_t now);
+  void swap(void);
+
   /** Last $PAIR650 interval that was accepted, seconds. */
   uint32_t standbyS = 0;
 
@@ -212,6 +224,11 @@ class VirtualUnicore {
   uint32_t unknown = 0;
   /** Rail cuts inside a CFGSAVE's one second window (UC 3.3 Table 3-24 page 47). */
   uint32_t earlyCuts = 0;
+
+  /** The same fault injection as VirtualQuectel. */
+  bool deaf = false;
+  void reboot(uint32_t now);
+  void swap(void);
 
  private:
   std::vector<uint8_t> handle(const std::string &line, uint32_t now);

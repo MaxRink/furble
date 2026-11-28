@@ -282,7 +282,7 @@ the next transaction is the first valid one (manual, `I2C_CFG` note 2, page
 15; M5StickS3 low-power page), and a wake that does not receive a complete
 address within 300 ms puts the part back to sleep (same note). Furble does
 retry: `m5pm1Access()` runs an access twice before it counts a failure
-(`include/FurblePlatform.h:385-409`), and `wakeM5PM1()` spends a discarded
+(`include/FurblePlatform.h:398-422`), and `wakeM5PM1()` spends a discarded
 voltage read so the retry is the real one (`src/FurblePlatform.cpp:291-296`).
 The PM1 button poll and the three `begin()` calls reach the library directly,
 so a failed button read costs one 20 ms poll, not a lost press. M5Unified also
@@ -603,7 +603,7 @@ Estimates are not measurements unless the label says `measured-local`.
   current library path, so the PM1 is not idle-sleeping between reads, and the
   manual makes idle sleep invalid while PWM is enabled and while entering
   Download mode in any case (M5PM1 Chip User Manual V1.9, pages 27 and 28).
-- Evidence: `code` (`src/FurblePlatform.cpp:1046-1062`,
+- Evidence: `code` (`src/FurblePlatform.cpp:1047-1063`,
   `include/FurblePlatformPolicy.h:19-24`, M5Unified 0.2.20
   `M5Unified.cpp:3414` and `M5Unified.hpp:647`), `datasheet` (`I2C_CFG`).
 - Estimated saving: 40 to 150 uA average (`inferred`), unchanged from the
@@ -894,7 +894,7 @@ Estimates are not measurements unless the label says `measured-local`.
   transmits, and a current measurement of the boost with and without an IR
   receiver attached.
 - Citation: M5Stack StickS3 product page EXT_5V note and pinmap; M5PM1 manual
-  V1.9 `PWR_CFG`; `src/FurbleGPS.cpp:2434` (`GPS::setRailPower`) and
+  V1.9 `PWR_CFG`; `src/FurbleGPS.cpp:2467` (`GPS::setRailPower`) and
   `:188-233`.
 
 #### RL-04 Core2: LDO2 and LDO3 rail scope

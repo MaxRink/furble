@@ -275,7 +275,7 @@ recorded in `docs/components/m5pm1.md`; M5Unified 0.2.20 `M5PM1_Class.cpp`.
 | The first I2C transaction after idle sleep fails and must be retried once | section 2 register (10) note 2, page 15 | `src/FurblePlatform.cpp:698-710` and the `m5pm1Access` wrapper | VERIFIED |
 | `WDT_CNT` 0x0A seconds, `WDT_KEY` 0x0B fed 0xA5 | section 2 registers (11) and (12), page 15 | `src/FurblePlatform.cpp:333-370` | VERIFIED |
 | `SYS_CMD` 0x0C, key 0xA in bits 7:4, 0xA1 power off | section 2 register (13), page 15 | `src/FurblePlatform.cpp` power-off path | VERIFIED |
-| `WAKE_SRC` 0x05 is read-clear only | section 2 register (6), page 13 | `src/FurblePlatform.cpp:1116-1126` | VERIFIED |
+| `WAKE_SRC` 0x05 is read-clear only | section 2 register (6), page 13 | `src/FurblePlatform.cpp:1117-1127` | VERIFIED |
 | IRQ Status 1 0x40 and Status 2 0x41 are latches, and the clear is a write through the library's `irqClearSysAll`/`irqClearGpioAll`, not a mask write | section 2 pages 19 to 21, and `CLAUDE.md` hardware traps | `src/FurblePlatform.cpp:276-286` | VERIFIED, and `M5PM1_Class.cpp` lines 187 to 197 implements the clear as a write of 0x00 to 0x40, 0x41 and 0x42 |
 
 ### TI TCA8418 (no driver)

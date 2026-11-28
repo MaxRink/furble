@@ -32,7 +32,7 @@ file. Both CASIC revisions print `$PCAS10` as a restart and nothing else.
   define `$PCAS10,rs` as "receiver restart": 0 hot, 1 warm, 2 cold and 3
   factory. The argument selects a start type, not a navigation system.
 - The driver sends it in exactly one place, `GPS::restart()`
-  (`src/FurbleGPS.cpp:1285`, the write at `:1297`), and the comment above it says
+  (`src/FurbleGPS.cpp:1303`, the write at `:1315`), and the comment above it says
   the same. It is reached from the diagnostics "Hot restart" button
   (`src/FurbleUI.cpp:10355`, mode 0) and from the simulator driver's restart
   step. No configuration path sends it, so no configuration write can be lost
@@ -56,7 +56,7 @@ agent owns. See the fold-in list at the end.
   L1, BIT3 Galileo E1, BIT4 BDS B1C, BIT5 QZSS L1, BIT6 SBAS L1C/A, BIT7 QZSS
   L1S.
 - The code sends the decimal form. `configure()` stores
-  `GPS_CONSTEL` as `m_NavxConstelVal` (`src/FurbleGPS.cpp:1640`) and builds
+  `GPS_CONSTEL` as `m_NavxConstelVal` (`src/FurbleGPS.cpp:1658`) and builds
   `"PCAS04," + std::to_string(m_NavxConstelVal)` (`:1633` and `:2815`), bounded
   by `CONSTELLATION_MAX = 7` (`include/FurbleGPS.h:394`). The roller labels in
   `include/FurbleUI.h:848` are the V4.2.0.3 enumeration.
@@ -92,7 +92,7 @@ agent owns. See the fold-in list at the end.
 - The code wrote eight arguments: `PCAS03,1,0,0,0,1,0,0,0` for the prune,
   `PCAS03,1,0,1,1,1,0,0,0` while the satellite page is open, and
   `PCAS03,1,1,1,1,1,1,1,1` to restore the default set
-  (`src/FurbleGPS.cpp:1624`, `:3129`, `:3132` and `:3135` at the audit base).
+  (`src/FurbleGPS.cpp:1642`, `:3162`, `:3165` and `:3168` at the audit base).
   Eight arguments set GGA, GLL, GSA, GSV, RMC, VTG, ZDA and ANT and leave DHV,
   LPS, reserved, reserved, UTC and GST alone.
 - So the `GPS_NMEA` prune, whose promise is "RMC and GGA only", only reached the
@@ -195,7 +195,7 @@ power save still writes `OPERATEMODE` last.
 - No timeout in the firmware is derived from 108 s. The only acquisition bound is
   `ACQUIRE_TIMEOUT_MS = 30 s` (`include/FurbleGPS.h:533`), and it is a silence
   bound, not a time-to-first-fix bound: an expired deadline only acts when no
-  checksum-valid sentence has arrived (`src/FurbleGPS.cpp:942` to `:947`), and a
+  checksum-valid sentence has arrived (`src/FurbleGPS.cpp:950` to `:955`), and a
   receiver that is working prints GGA and RMC with empty fields from the moment
   it boots. A 23 s or a 108 s fix therefore neither trips it nor needs it raised.
   Raising it to 108 s would only keep the rail on longer for a receiver that is
@@ -216,7 +216,7 @@ Modelled:
 - The B1I, B1C and GLONASS rule, in the same predicate.
 - The GNSS subsystem restart on a signal write, as a hot restart.
 - `$PCAS03` acceptance only for the exact satellite-page string
-  (`sim/fake_uart.cpp:639`) and `$PCAS12` timing (`:659`). The longer
+  (`sim/fake_uart.cpp:646`) and `$PCAS12` timing (`:666`). The longer
   `$PCAS03` body still contains that prefix, so the satellite fixture still
   answers.
 - The `$PCAS03` fallback route. The driver writes the prune only when a binary
@@ -230,7 +230,7 @@ Modelled:
 Not modelled, for the simulation alignment work:
 
 - Default baud. The modelled receiver answers at whatever rate the driver
-  programs (`receiverBaud` 0, `sim/fake_uart.cpp:137` to `:138`, `:297`), so the
+  programs (`receiverBaud` 0, `sim/fake_uart.cpp:137` to `:138`, `:304`), so the
   autobaud ladder always locks on its first step. The documented default of the
   current unit is 115200 (`Unit GPS v1.1`, `ATGM336H-6N` user manual section 1.2
   page 2), and `uartBaud` merely starts at 9600 until the driver sets it. A

@@ -461,7 +461,7 @@ bool testPlansEndToEnd() {
   l1.gnss = GpsText::GNSS_GPS;
   const Quectel::Plan l1Plan = Quectel::plan(l1);
   check(
-      q29Link.run(l1Plan.commands.back()) == GpsText::Verdict::PARAM,
+      q29Link.run(l1Plan.commands.front()) == GpsText::Verdict::PARAM,
       "the model refuses an L1 set on the dual-band part, which is why the plan does not send it");
 
   // The Unicore plan ends with a read; the write is built from its answer.
@@ -504,12 +504,90 @@ bool testPlansEndToEnd() {
   return g_Failures == before;
 }
 
+// The read-back the driver sends before a save and on a skipped wake, run
+// against the virtual receivers: a part that rebooted or was swapped since the
+// plan went out does not confirm it, so its defaults are never saved as the plan.
+bool testReadBack() {
+  std::cout << "test: a read-back catches a receiver that lost its plan\n";
+  const int before = g_Failures;
+
+  GpsText::Request request;
+  request.rate_ms = 500;
+  request.gnss = GpsText::GNSS_GPS | GpsText::GNSS_BDS | GpsText::GNSS_SBAS;
+  request.gnss_set = GpsText::GNSS_ALL;
+
+  // Unicore: apply, then a silent reboot before the save
+  const Unicore::Plan uniPlan = Unicore::plan(request);
+  Sim::VirtualUnicore unicore;
+  unicore.reset(Sim::VirtualUnicore::Options(), 0);
+  link_t<Sim::VirtualUnicore> uniLink {unicore};
+  for (const auto &command : uniPlan.commands) {
+    if ((uniLink.run(command) == GpsText::Verdict::ACKED) && command.query) {
+      uint32_t current = 0;
+      if (Unicore::parseSystem(uniLink.answer, current)) {
+        (void)uniLink.run(Unicore::system(request.gnss, current));
+      }
+    }
+  }
+  check(uniLink.run(uniPlan.check.read) == GpsText::Verdict::ACKED
+            && GpsText::checkMatches(uniPlan.check, uniLink.answer),
+        "a Unicore part that runs the plan confirms it");
+  unicore.reboot(uniLink.now);
+  check(uniLink.run(uniPlan.check.read) == GpsText::Verdict::ACKED
+            && !GpsText::checkMatches(uniPlan.check, uniLink.answer),
+        "after a silent reboot it reads back its defaults, so the save is skipped");
+
+  // Unicore: saved, then a different unit on the next power-up
+  for (const auto &command : uniPlan.commands) {
+    if ((uniLink.run(command) == GpsText::Verdict::ACKED) && command.query) {
+      uint32_t current = 0;
+      if (Unicore::parseSystem(uniLink.answer, current)) {
+        (void)uniLink.run(Unicore::system(request.gnss, current));
+      }
+    }
+  }
+  check(uniLink.run(Unicore::save()) == GpsText::Verdict::ACKED, "the plan is saved");
+  unicore.swap();
+  unicore.setPower(false, uniLink.now + 2000);
+  unicore.setPower(true, uniLink.now + 2000);
+  uniLink.now += 2000;
+  check(uniLink.run(uniPlan.check.read) == GpsText::Verdict::ACKED
+            && !GpsText::checkMatches(uniPlan.check, uniLink.answer),
+        "a swapped unit does not confirm the plan the old one saved");
+
+  // Quectel: the search mode read-back, PAIR067
+  Sim::VirtualQuectel quectel;
+  quectel.reset(Sim::VirtualQuectel::Options(), 0);
+  link_t<Sim::VirtualQuectel> qLink {quectel};
+  GpsText::Request qRequest = request;
+  qRequest.q29 = true;
+  qRequest.gnss = GpsText::GNSS_GPS | GpsText::GNSS_GAL | GpsText::GNSS_BDS;
+  const Quectel::Plan qPlan = Quectel::plan(qRequest);
+  for (const auto &command : qPlan.commands) {
+    (void)qLink.run(command);
+  }
+  check(qLink.run(qPlan.check.read) == GpsText::Verdict::ACKED
+            && GpsText::checkMatches(qPlan.check, qLink.answer),
+        "a Quectel part that runs the plan confirms it with PAIR067");
+  quectel.reboot(qLink.now);
+  check(qLink.run(qPlan.check.read) == GpsText::Verdict::ACKED
+            && !GpsText::checkMatches(qPlan.check, qLink.answer),
+        "after a silent reboot its default search mode does not");
+
+  // a deaf part does not answer the read-back at all, which is no proof either
+  quectel.deaf = true;
+  check(qLink.run(qPlan.check.read) == GpsText::Verdict::TIMEOUT,
+        "an unanswered read-back times out, and the driver resends");
+  return g_Failures == before;
+}
+
 }  // namespace
 
 int main() {
   testQuectel();
   testUnicore();
   testPlansEndToEnd();
+  testReadBack();
 
   if (g_Failures != 0) {
     std::cout << "gps text sim harness: FAIL (" << g_Failures << " of " << g_Checks << " checks)\n";

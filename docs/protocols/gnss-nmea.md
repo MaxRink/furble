@@ -16,7 +16,7 @@ and its own checksum and date validation for time.
 | Sentence | Fields furble uses | Citation |
 | :--- | :--- | :--- |
 | GGA | position, altitude, satellite count, fix quality, through TinyGPS++ | `src/FurbleGPS.cpp:5` |
-| RMC | position, speed, course, date and time, through TinyGPS++ | `src/FurbleGPS.cpp:1138-1142` |
+| RMC | position, speed, course, date and time, through TinyGPS++ | `src/FurbleGPS.cpp:1150-1154` |
 | GSV | per satellite PRN, elevation, azimuth and C/N0, reassembled across the numbered sentences of a set | `lib/furble/protocol/GpsCasic.h:85-96`, `GpsCasic.cpp:235-330` |
 | GSA | the used-satellite list, PDOP, HDOP, VDOP and fix type | `lib/furble/protocol/GpsCasic.h:100-105`, `GpsCasic.cpp:348-390` |
 
@@ -56,7 +56,7 @@ These ids are the L76K numbering appendix values
 
 Only `$GPRMC` and `$GNRMC` with a valid checksum and a six-digit date field in
 the expected position are accepted as a date source
-(`src/FurbleGPS.cpp:1138-1175`). The field position is counted, not searched, so
+(`src/FurbleGPS.cpp:1150-1193`). The field position is counted, not searched, so
 a sentence with a short field cannot shift the date into range.
 
 ## Stream separation

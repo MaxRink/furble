@@ -37,8 +37,10 @@ constexpr uint16_t ID_HOT_START = 4;       /* Q76 2.3.4 page 34 */
 constexpr uint16_t ID_WARM_START = 5;      /* Q76 2.3.5 page 35 */
 constexpr uint16_t ID_COLD_START = 6;      /* Q76 2.3.6 page 36 */
 constexpr uint16_t ID_FIX_RATE = 50;       /* Q76 2.3.9 page 38 */
+constexpr uint16_t ID_GET_FIX_RATE = 51;   /* Q76 2.3.10 page 39 */
 constexpr uint16_t ID_SENTENCE_RATE = 62;  /* Q76 2.3.12 page 40 */
 constexpr uint16_t ID_SEARCH_MODE = 66;    /* Q76 2.3.15 page 43 */
+constexpr uint16_t ID_GET_SEARCH = 67;     /* Q76 2.3.16 page 45 */
 constexpr uint16_t ID_NAV_MODE = 80;       /* Q76 2.3.23 page 50 */
 constexpr uint16_t ID_LOCK_SLEEP = 382;    /* Q76 2.3.30 page 56 */
 constexpr uint16_t ID_SBAS = 410;          /* Q76 2.3.34 page 60 */
@@ -87,7 +89,30 @@ struct Plan {
   bool rate_refused = false;     /**< the rate is outside PAIR050's range */
   std::vector<Command> commands; /**< send order */
   uint32_t fingerprint = 0;      /**< GpsText::fingerprint() of commands */
+  GpsText::Check check;          /**< the read that confirms the receiver runs it */
 };
+
+/**
+ * Wait after a PAIR066 write, which reboots the module (Q76 2.3.15 page 43),
+ * before the next command. The document states no restart time, so this is
+ * furble's own value; a command that still finds the part restarting is
+ * retried by the session.
+ */
+constexpr uint16_t SEARCH_SETTLE_MS = 1000;
+
+/**
+ * $PAIR051: read the fix interval. Answered $PAIR001,051,0 and then
+ * $PAIR051,<Time> in ms (Q76 2.3.10 page 39, Q29 2.4.10 page 58).
+ */
+Command fixRateQuery(void);
+
+/**
+ * $PAIR067: read the search mode. Answered $PAIR001,067,0 and then
+ * $PAIR067,<GPS>,<GLONASS>,<Galileo>,<BDS>,<QZSS>,<Reserved>, each 0 or, for
+ * QZSS, any non-zero value for on (Q76 2.3.16 pages 44 and 45, Q29 2.4.16
+ * page 65).
+ */
+Command searchModeQuery(void);
 
 /**
  * Is this PQTMVERNO version string a part the Q29 document covers?

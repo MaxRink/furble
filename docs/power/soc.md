@@ -126,7 +126,7 @@ Approximate periodic wake sources per second, read from the code:
 | Source | Period | Owner | Count per second | Citation |
 |---|---|---|---|---|
 | UI loop | 5 ms | main task, priority 1 | 200 | `src/FurbleUI.cpp:10177-10218` |
-| PMIC button read | 20 ms | main task, I2C | 50 | `src/FurblePlatform.cpp:999-1015`, `include/FurblePlatformPolicy.h:19-24` |
+| PMIC button read | 20 ms | main task, I2C | 50 | `src/FurblePlatform.cpp:1000-1016`, `include/FurblePlatformPolicy.h:19-24` |
 | Control queue | 50 ms | control task, priority 4 | 20 | `src/FurbleControl.cpp:379-386` |
 | Target queue | 50 ms per camera | target task, priority 3 | 20 per camera, up to 180 at 9 cameras | `src/FurbleControl.cpp:100-107`, `977` |
 | GPS UART queue | 100 ms or event | GPS task, priority 3 | 10 plus UART events | `src/FurbleGPS.cpp:209-260`, `525-592` |
@@ -647,7 +647,7 @@ This is a documentation and build consistency item, not a separate power lever.
   read per `PM1_POLL_MS` (20 ms), so the UI loop still calls `update()` every
   5 ms but no longer reads the PMIC on every pass.
 - **Current behavior:** `Platform::update()` reads `m_M5PM1.btnGetState()` only
-  when `pm1PollDue()` is true (`src/FurblePlatform.cpp:999-1015`,
+  when `pm1PollDue()` is true (`src/FurblePlatform.cpp:1000-1016`,
   `include/FurblePlatformPolicy.h:19-24`). That is at most 50 I2C transactions
   per second instead of 200. The read calls the library directly rather than
   through `m5pm1Access()`, so a read lost to a PM1 idle-sleep wake costs one
@@ -667,7 +667,7 @@ This is a documentation and build consistency item, not a separate power lever.
 - **Required test:** Button click, double click, long press, and PMIC recovery
   tests (`pmic-recovery`), plus a hardware click-latency run. Measure the
   StickS3 screen-off current with 20 and 50 ms polling.
-- **Citation:** `src/FurblePlatform.cpp:999-1015`,
+- **Citation:** `src/FurblePlatform.cpp:1000-1016`,
   `include/FurblePlatformPolicy.h:19-24`, `plans/26:210-216`,
   `tools/power-model/board-currents.yaml:387-390`.
 
@@ -857,7 +857,7 @@ This is a documentation and build consistency item, not a separate power lever.
 - **Change:** Review INFO logs that can fire on a recurring path and demote the
   ones that are not support-relevant.
 - **Current behavior:** The obvious recurring sites are the power lock lines
-  above, GPS configuration commands (`src/FurbleGPS.cpp:1003`, `1062`), and
+  above, GPS configuration commands (`src/FurbleGPS.cpp:1015`, `1062`), and
   vendor connection progress. Shutter and focus logs are event-driven and
   useful (`src/FurbleControl.cpp:137-160`). Library logs from NimBLE and WiFi are
   at the sdkconfig default.
@@ -869,7 +869,7 @@ This is a documentation and build consistency item, not a separate power lever.
 - **Required test:** Capture the log for boot, scan, connect, shutter, GPS
   configuration, and a 10 minute idle run on the StickS3. Count lines per state
   and confirm the retained lines still tell the support story.
-- **Citation:** `src/FurbleGPS.cpp:1003`, `1062`, `src/FurbleControl.cpp:137-160`,
+- **Citation:** `src/FurbleGPS.cpp:1015`, `1062`, `src/FurbleControl.cpp:137-160`,
   `sdkconfig.m5stick-s3:1975-1985`.
 
 ### LOG-03 Change the release default log level, keeping INFO available

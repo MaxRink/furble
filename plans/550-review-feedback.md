@@ -25,7 +25,7 @@ the PR author, so GitHub refuses a formal request-changes.
   13. Held by `testPlan()`, `testB1cConfigOrder()` and
   `sim/scenarios/e2e/gps-ubx-power-save-b1c.txt`.
 - Detection cannot misread an L1-only part: the plan is only built after the
-  probe (`src/FurbleGPS.cpp:1813-1824`), the probe answer overwrites the MON-VER
+  probe (`src/FurbleGPS.cpp:1831-1842`), the probe answer overwrites the MON-VER
   hint (`src/FurbleGPSUbx.cpp:163-167`), a later MON-VER cannot reopen it
   (`:547-549`), and all four keys must answer (`:499-508`). One NAK, held by
   `gps-ubx-l1-only-refuses-l5.txt:23`.
@@ -51,7 +51,7 @@ to gate is not on this page.
 Consequences on the very part this PR adds:
 
 - "Standby" is `RXM-PMREQ` software standby on a UBX receiver
-  (`src/FurbleGPS.cpp:810-832`), and IM-F10N appendix page 64 says the NEO-F10N
+  (`src/FurbleGPS.cpp:810-838`), and IM-F10N appendix page 64 says the NEO-F10N
   supports hardware backup and software standby. The gate removes a working mode.
 - Rail cycling and the duty interval are furble's own levers, and plan section 7
   says they keep working on this part because it has no PSM. The gate removes
@@ -150,7 +150,7 @@ notes 13 and 28, Tables 15 to 17 page 13, RN-M10 pages 8 and 15.
 - `sim/scenarios/e2e/gps-ubx-dual-band.txt:33-40` cannot fail: `m10.ram.<key>`
   falls back to the defaults (`sim/ubx_m10.cpp:177-190`) and the f10 preset has
   all four L5 keys at 1 (`sim/ubx_m10.cpp:111-124`). Use `m10.bbr.<key>`, which
-  returns `unset` unless an accepted VALSET stored it (`sim/fake_uart.cpp:896`).
+  returns `unset` unless an accepted VALSET stored it (`sim/fake_uart.cpp:903`).
   `gps-ubx-dual-band-glonass-refused.txt:21-22` is trivially true for the same
   reason; `naks 0` is the real assertion there.
 - The fuzz rate invariant uses `plan.gnss` rather than the effective mask

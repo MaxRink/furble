@@ -145,6 +145,13 @@ Command system(uint8_t mask, uint32_t current) {
   return entry;
 }
 
+Command navQuery(void) {
+  Command entry = command(GpsText::Op::FIX_RATE, "CFGNAV", "CFGNAV");
+  entry.query = true;
+  entry.settle_ms = QUERY_SETTLE_MS;
+  return entry;
+}
+
 Command systemQuery(void) {
   Command entry = command(GpsText::Op::GNSS, "CFGSYS", "CFGSYS");
   entry.query = true;
@@ -158,34 +165,7 @@ bool parseSystem(const GpsText::Line &line, uint32_t &mask) {
   if ((line.name != "CFGSYS") || line.fields.empty() || line.fields[0].empty()) {
     return false;
   }
-  const std::string &text = line.fields[0];
-  const bool hex = (text[0] == 'h') || (text[0] == 'H');
-  const size_t first = hex ? 1 : 0;
-  if (text.size() <= first) {
-    return false;
-  }
-  // Digit by digit rather than strtoul, which would take a sign, leading space
-  // and a value past 32 bits.
-  uint64_t value = 0;
-  for (size_t i = first; i < text.size(); i++) {
-    const char c = text[i];
-    uint32_t digit = 0;
-    if ((c >= '0') && (c <= '9')) {
-      digit = static_cast<uint32_t>(c - '0');
-    } else if (hex && (c >= 'a') && (c <= 'f')) {
-      digit = static_cast<uint32_t>(c - 'a' + 10);
-    } else if (hex && (c >= 'A') && (c <= 'F')) {
-      digit = static_cast<uint32_t>(c - 'A' + 10);
-    } else {
-      return false;
-    }
-    value = (value * (hex ? 16U : 10U)) + digit;
-    if (value > 0xffffffffULL) {
-      return false;
-    }
-  }
-  mask = static_cast<uint32_t>(value);
-  return true;
+  return GpsText::parseUnsigned(line.fields[0], mask);
 }
 
 Command dynamicModel(uint8_t model) {
@@ -270,6 +250,24 @@ Plan plan(const GpsText::Request &request) {
 
   if (request.psm != GpsText::PSM_OFF) {
     plan.psm_refused = true;
+  }
+
+  // The read-back: the L1 and SBAS bits of the constellation mask are what the
+  // write decides and the receiver's own default is unlikely to equal, so they
+  // check the plan; without one, the navigation rate (UC 3.3 Table 3-18 page
+  // 43, $CFGNAV,MeasRate,NavRate,DRNavRate). A plan with neither has nothing to
+  // read back.
+  if (plan.sys_mask != 0) {
+    plan.check.read = systemQuery();
+    plan.check.read.check = true;
+    plan.check.field = 0;
+    plan.check.mask = SYS_L1;
+    plan.check.expect = plan.sys_mask;
+  } else if (plan.rate_ms != 0) {
+    plan.check.read = navQuery();
+    plan.check.read.check = true;
+    plan.check.field = 1;
+    plan.check.expect = plan.rate_ms;
   }
 
   plan.fingerprint = GpsText::fingerprint(plan.commands, plan.sys_mask);

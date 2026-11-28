@@ -1611,6 +1611,13 @@ bool applyTransportFaultAction(const scenario_action_t &action, bool *applied) {
     return true;
   }
 
+  // A disturbance of the virtual text receiver at the wire, below the driver
+  // (docs/sim.md, plan 388 third follow-up).
+  if (action.name.rfind("gps-text-", 0) == 0) {
+    *applied = furble_sim_text_action(action.name);
+    return true;
+  }
+
   // The shared EXT 5 V output, through the production call, so the model sees
   // the same switch traffic the GPS driver produces. #493 gave that rail one
   // owner and a reference count, so the step takes the GPS holder and releases

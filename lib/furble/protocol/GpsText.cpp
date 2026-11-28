@@ -288,7 +288,12 @@ Verdict match(const Line &line, const Command &command) {
    */
   const bool bare =
       (command.dialect == Dialect::UNICORE) && ((line.name == "OK") || (line.name == "FAIL"));
-  if (!bare && (line.name != command.ack)) {
+  // A Quectel get is answered twice: $PAIR001,<id>,<result>, then the value
+  // under the command's own name (Q76 2.3.10 page 39, 2.3.16 page 45). The
+  // acknowledgement can only refuse it; the value answers it.
+  const bool getAck = (command.dialect == Dialect::QUECTEL) && command.query
+                      && (command.ack_id != 0) && (line.name == "PAIR001");
+  if (!bare && !getAck && (line.name != command.ack)) {
     return Verdict::NONE;
   }
   if (command.query && (line.name == "OK")) {
@@ -331,7 +336,8 @@ Verdict match(const Line &line, const Command &command) {
     if (pairAck) {
       switch (result) {
         case 0:
-          return Verdict::ACKED;
+          // a get is answered by the value that follows, not by its ack
+          return getAck ? Verdict::NONE : Verdict::ACKED;
         case 1:
           return Verdict::PENDING;
         case 2:
@@ -489,6 +495,57 @@ Verdict Session::accept(const Line &line) {
   }
   m_Verdict = verdict;
   return verdict;
+}
+
+bool parseUnsigned(const std::string &text, uint32_t &value) {
+  const bool hex = !text.empty() && ((text[0] == 'h') || (text[0] == 'H'));
+  const size_t first = hex ? 1 : 0;
+  if (text.size() <= first) {
+    return false;
+  }
+  // Digit by digit rather than strtoul, which would take a sign, leading space
+  // and a value past 32 bits.
+  uint64_t out = 0;
+  for (size_t i = first; i < text.size(); i++) {
+    const char c = text[i];
+    uint32_t digit = 0;
+    if ((c >= '0') && (c <= '9')) {
+      digit = static_cast<uint32_t>(c - '0');
+    } else if (hex && (c >= 'a') && (c <= 'f')) {
+      digit = static_cast<uint32_t>(c - 'a' + 10);
+    } else if (hex && (c >= 'A') && (c <= 'F')) {
+      digit = static_cast<uint32_t>(c - 'A' + 10);
+    } else {
+      return false;
+    }
+    out = (out * (hex ? 16U : 10U)) + digit;
+    if (out > 0xffffffffULL) {
+      return false;
+    }
+  }
+  value = static_cast<uint32_t>(out);
+  return true;
+}
+
+bool checkMatches(const Check &check, const Line &line) {
+  if (!check.valid() || (line.name != check.read.ack) || (line.fields.size() <= check.field)) {
+    return false;
+  }
+  uint32_t value = 0;
+  if (check.flags) {
+    for (size_t i = check.field; (i < line.fields.size()) && ((i - check.field) < 32); i++) {
+      uint32_t flag = 0;
+      if (!parseUnsigned(line.fields[i], flag)) {
+        return false;
+      }
+      if (flag != 0) {
+        value |= 1UL << (i - check.field);
+      }
+    }
+  } else if (!parseUnsigned(line.fields[check.field], value)) {
+    return false;
+  }
+  return (value & check.mask) == check.expect;
 }
 
 bool windowed(const Line &line) {
