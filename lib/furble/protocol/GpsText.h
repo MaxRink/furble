@@ -241,6 +241,103 @@ struct Command {
 uint32_t fingerprint(const std::vector<Command> &commands, uint32_t seed);
 
 /**
+ * What a receiver runs and what its flash holds, by plan fingerprint.
+ *
+ * The ledger is what lets a duty wake skip a plan and a save: both vendors tie
+ * a save to a change (Q76 2.3.44 and 2.3.45 note 1, UC 3.3 Table 3-24), and a
+ * Quectel PAIR066 or a Unicore CFGSYS reboots the part. It is only worth
+ * anything while it is true, so it trusts held only on continuous evidence:
+ * a plan counts once every command in it was answered definitely and the
+ * queue drained, and anything that may have cost the receiver its RAM (a
+ * restart, a silent receiver, a resync, a new lock) is forget(). When in
+ * doubt the plan is sent again; a skipped plan must never be the failure mode.
+ */
+class Ledger {
+ public:
+  enum class Begin : uint8_t {
+    SEND, /**< queue the plan: the receiver is not known to run it */
+    KEEP, /**< this plan is already going out, leave the queue alone */
+    SKIP, /**< the receiver runs this plan, send nothing */
+  };
+
+  /**
+   * A plan is about to be applied. busy says commands of the current plan are
+   * still queued or in flight.
+   */
+  Begin begin(uint32_t plan, bool busy) {
+    if (busy && (m_Pending != 0) && (plan == m_Pending)) {
+      return Begin::KEEP;
+    }
+    if (!busy && (m_Pending == 0) && (m_Held != 0) && (plan == m_Held)) {
+      return Begin::SKIP;
+    }
+    // From the first command on the receiver runs neither the old plan nor the
+    // new one in full.
+    m_Pending = plan;
+    m_Clean = true;
+    m_Held = 0;
+    return Begin::SEND;
+  }
+
+  /**
+   * One command of the pending plan ended. A verdict that leaves the
+   * receiver's state unknown spoils the plan; drained says the queue is empty.
+   */
+  void finished(Verdict verdict, bool spoils, bool drained) {
+    if (!settled(verdict) || spoils) {
+      m_Clean = false;
+    }
+    if (drained) {
+      this->drained();
+    }
+  }
+
+  /** The queue emptied: the pending plan is what the receiver runs, if clean. */
+  void drained(void) {
+    if (m_Pending != 0) {
+      m_Held = m_Clean ? m_Pending : 0;
+      m_Pending = 0;
+    }
+  }
+
+  /** The receiver may have lost its RAM configuration. */
+  void forget(void) {
+    m_Held = 0;
+    m_Pending = 0;
+  }
+
+  /**
+   * The rail was cut. A part that keeps its RAM across the cut (kept) still
+   * runs what it ran; any other boots from its flash.
+   */
+  void cut(bool kept) {
+    if (!kept) {
+      m_Held = m_Saved;
+    }
+    m_Pending = 0;
+  }
+
+  /** Is there a configuration the receiver runs in full and its flash lacks? */
+  bool needsSave(void) const { return (m_Pending == 0) && (m_Held != 0) && (m_Held != m_Saved); }
+
+  /** A save of the running plan succeeded. */
+  void saveDone(void) { m_Saved = m_Held; }
+
+  /** A new receiver, or a new session: nothing is known. */
+  void reset(void) { *this = Ledger(); }
+
+  uint32_t held(void) const { return m_Held; }
+  uint32_t saved(void) const { return m_Saved; }
+  uint32_t pending(void) const { return m_Pending; }
+
+ private:
+  uint32_t m_Held = 0;
+  uint32_t m_Saved = 0;
+  uint32_t m_Pending = 0;
+  bool m_Clean = true;
+};
+
+/**
  * Decide whether a reply answers a command.
  *
  * A PAIR001 ack carries the acknowledged packet id and a result code (Q76

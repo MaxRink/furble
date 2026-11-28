@@ -490,6 +490,7 @@ void validateSeed(const std::string &name, const std::string &value) {
       "gps_m10_hot",
       "gps_quectel_no_fix_rate",
       "gps_quectel_no_search_mode",
+      "gps_quectel_lc76g",
       "gps_unicore_no_flash",
       "gps_unicore_silent",
       "sd_gpx",
@@ -3192,6 +3193,7 @@ void applyScenarioSettings(void) {
   }
   furble_sim_uart_set_text_variant(scenarioSettingIsTrue("gps_quectel_no_fix_rate"),
                                    scenarioSettingIsTrue("gps_quectel_no_search_mode"),
+                                   scenarioSettingIsTrue("gps_quectel_lc76g"),
                                    scenarioSettingIsTrue("gps_unicore_no_flash"),
                                    scenarioSettingIsTrue("gps_unicore_silent"));
   const auto model = scenarioSettings.find("gps_model");

@@ -426,7 +426,7 @@ range with its basis, not a claim.
   `gps-standby-wake` and `gps-no-receiver` still pass; a new `gps loops` counter
   drops from about 10 per second to the deadline rate; the external trace shows
   higher light-sleep residency; fix cadence and `failedChecksum` are unchanged.
-- **Citation.** `src/FurbleGPS.cpp:530-593` (`cycleWait`), `:213-283` (`task`),
+- **Citation.** `src/FurbleGPS.cpp:530-597` (`cycleWait`), `:213-283` (`task`),
   `include/FurbleGPS.h:353` (`SERVICE_MS`); plan 15 review note at lines 196-199.
 
 ### G-02 Make GPS off cost nothing
@@ -505,7 +505,7 @@ range with its basis, not a claim.
   and 60 seconds, with and without a prior fix; 60 minutes with a shielded
   antenna, then uncover and record time to first fix; Fujifilm EXIF after a
   backoff; confirm the icon and GPS Data page report the state.
-- **Citation.** `$PCAS12` path in `src/FurbleGPS.cpp:623-627`, `:847-857`;
+- **Citation.** `$PCAS12` path in `src/FurbleGPS.cpp:627-631`, `:851-861`;
   `include/FurbleGPS.h:277-282`; plan 15 lines 101-118; Experiment B result in
   plan 00 line 190; `board-currents.yaml` `standby_pcas12_module`.
 
@@ -533,7 +533,7 @@ range with its basis, not a claim.
   board; stationary and moving transitions over 20 cycles; fix latency after
   each stationary duration; Fujifilm EXIF in all three states; battery A/B with
   the feature off and on.
-- **Citation.** `src/FurbleGPS.cpp:2097-2102` (`updateMotion`), `:2056-2059`
+- **Citation.** `src/FurbleGPS.cpp:2123-2128` (`updateMotion`), `:2082-2085`
   (`isStationary`); `include/FurbleIMU.h:97-100`; plans 18 and 20.
 
 ### G-06 Allow longer duty when Fix Hold is on, and find an early wake
@@ -557,7 +557,7 @@ range with its basis, not a claim.
   try `$PCAS12,0`, a bare UART byte, `$PCAS10,0` and a hot `CFG-RST` as wake
   candidates, and record which one works.
 - **Citation.** `include/FurbleGPS.h:281-282`, `:354`; `include/FurbleGPSHold.h:21-32`;
-  `src/FurbleGPS.cpp:847-871`; plan 15 lines 115-118.
+  `src/FurbleGPS.cpp:851-875`; plan 15 lines 115-118.
 
 ### G-07 Make `AID-INI` the default after the first fix
 
@@ -580,7 +580,7 @@ range with its basis, not a claim.
 - **Required test.** Cold boot with assist 0 and 1, five repeats each, measure
   TTFF and check that a stale or impossible cache is refused; confirm the NVS
   write rate.
-- **Citation.** `src/FurbleGPS.cpp:1542-1635` (`sendAidIni`), `:1450-1540`
+- **Citation.** `src/FurbleGPS.cpp:1556-1649` (`sendAidIni`), `:1464-1554`
   (cache); `include/FurbleGPS.h:370-375`; plan 32 lines 35-42.
 
 ### G-08 Measure ephemeris replay before any default change
@@ -601,7 +601,7 @@ range with its basis, not a claim.
 - **Required test.** Plan 32's owed run: capture a cache, leave the unit
   unpowered past four hours, replay, and compare TTFF with a no-replay control;
   check whether the receiver rejects expired frames itself.
-- **Citation.** `src/FurbleGPS.cpp:1637-1946`; `include/FurbleGPS.h:386-397`;
+- **Citation.** `src/FurbleGPS.cpp:1651-1972`; `include/FurbleGPS.h:386-397`;
   plan 32 lines 58-66, 186-230, 491-506.
 
 ### G-09 Measure constellation current before recommending it
@@ -621,7 +621,7 @@ range with its basis, not a claim.
 - **Effort.** S to measure, no code.
 - **Required test.** Same sky, same antenna, same position: GPS-only versus
   GPS+BDS+GLONASS, measure current, TTFF, satellites used and C/N0.
-- **Citation.** `src/FurbleGPS.cpp:1336-1363`; `include/FurbleGPS.h:273-274`;
+- **Citation.** `src/FurbleGPS.cpp:1350-1377`; `include/FurbleGPS.h:273-274`;
   plan 14 lines 95-96; AT6668 datasheet V1.4 section 4.3 page 9.
 
 ### G-10 Measure slower fix intervals before adding them
@@ -641,7 +641,7 @@ range with its basis, not a claim.
 - **Effort.** S.
 - **Required test.** Measure current at 1, 2 and 5 s with pruning, same sky;
   record `failedChecksum`, fix age and TTFF.
-- **Citation.** `include/FurbleGPS.h:270-271`; `src/FurbleGPS.cpp:1330-1334`;
+- **Citation.** `include/FurbleGPS.h:270-271`; `src/FurbleGPS.cpp:1344-1348`;
   plan 14 lines 87-89.
 
 ### G-11 Default baud should be Auto, not 9600
@@ -691,7 +691,7 @@ range with its basis, not a claim.
   geotag still work; measure current and `chars`; open the satellite page and
   confirm GSV and GSA return; power cycle and confirm the receiver returns to
   its own defaults.
-- **Citation.** `src/FurbleGPS.cpp:1321-1328`, `:2750-2773`; plan 14 lines 90-94;
+- **Citation.** `src/FurbleGPS.cpp:1335-1342`, `:2776-2799`; plan 14 lines 90-94;
   Experiment B result line 190.
 
 ### G-13 Demote per-event INFO logs on the fix path
@@ -746,7 +746,7 @@ range with its basis, not a claim.
   project already depends on.
 - **Effort.** M to L.
 - **Required test.** Not applicable if rejected.
-- **Citation.** `src/FurbleGPS.cpp:2566-2591`, `:2864-2904`; `platformio.ini:26`.
+- **Citation.** `src/FurbleGPS.cpp:2592-2617`, `:2890-2930`; `platformio.ini:26`.
 
 ### G-16 Rail cycling costs more than it saves for short cuts
 
@@ -765,7 +765,7 @@ range with its basis, not a claim.
 - **Effort.** S to remove or leave as is.
 - **Required test.** Already measured in Experiment B; repeat only if the
   ephemeris replay path changes the re-fix time.
-- **Citation.** `src/FurbleGPS.cpp:859-871`; Experiment B part 1, plan 00 line
+- **Citation.** `src/FurbleGPS.cpp:863-875`; Experiment B part 1, plan 00 line
   191; plan 15 lines 108-114; `board-currents.yaml` `cold_start_refix_s`.
 
 ### G-17 Never send `$PCAS00`
@@ -779,7 +779,7 @@ range with its basis, not a claim.
 - **Effort.** S to keep out.
 - **Required test.** Confirm a power cycle returns the receiver to its own
   defaults.
-- **Citation.** plan 14 lines 102-105; `src/FurbleGPS.cpp:988-999`.
+- **Citation.** plan 14 lines 102-105; `src/FurbleGPS.cpp:997-1008`.
 
 ### G-18 SBAS and QZSS have no control and no evidence
 
@@ -849,7 +849,7 @@ range with its basis, not a claim.
 - **Effort.** S to M.
 - **Required test.** Compare MON-HW against a known-good antenna and a
   disconnected one; confirm the antenna status bits and the jam indicator.
-- **Citation.** `src/FurbleGPS.cpp:2785-2810`; `Casic::parseMonHw`; plan 32 lines
+- **Citation.** `src/FurbleGPS.cpp:2811-2836`; `Casic::parseMonHw`; plan 32 lines
   80-83; Experiment B result line 190.
 
 ## 5. IMU opportunities
@@ -872,7 +872,7 @@ range with its basis, not a claim.
 - **Effort.** Not applicable.
 - **Required test.** Not applicable. Plan 20 gate steps 1 and 2 already exercise
   the armed path.
-- **Citation.** `src/FurblePlatform.cpp:559-594`;
+- **Citation.** `src/FurblePlatform.cpp:561-596`;
   `src/FurbleIMUMotionBMI270.cpp:255`; `src/FurbleIMUMotionMPU6886.cpp:144`.
 
 ### I-02 Put the IMU in accelerometer-only mode when the gyro has no consumer
@@ -901,7 +901,7 @@ range with its basis, not a claim.
 - **Required test.** `motion status` transitions in each mode; level accuracy on
   the S3 and one MPU6886 board; `imu live` gyro values when the page opens;
   external current with IMU off, IMU on with gyro, IMU on without gyro.
-- **Citation.** `src/FurblePlatform.cpp:41-48`; `src/FurbleIMU.cpp:59-67`;
+- **Citation.** `src/FurblePlatform.cpp:43-50`; `src/FurbleIMU.cpp:59-67`;
   `src/FurbleIMUMotionBMI270.cpp:70-74`, `:208-215`; `src/FurbleUI.cpp:6136-6137`
   (level uses accel), `:9067-9072` (live page reads gyro); BMI270 datasheet;
   MPU-6886 datasheet; `board-currents.yaml`.
@@ -971,7 +971,7 @@ range with its basis, not a claim.
 - **Effort.** S.
 - **Required test.** Measure current with IMU off after a cold boot and after an
   IMU-on session plus restart; read the chip power register to confirm suspend.
-- **Citation.** `src/FurblePlatform.cpp:41`; M5Unified IMU API (`sleep`);
+- **Citation.** `src/FurblePlatform.cpp:43`; M5Unified IMU API (`sleep`);
   BMI270 datasheet 3.5 uA suspend; MPU-6886 datasheet 6 uA sleep.
 
 ### I-06 Debounce the panel wake separately from the GPS exit
@@ -1267,10 +1267,10 @@ current saving.
 
 | Area | Anchor |
 | --- | --- |
-| GPS task, waits, enable and disable | `src/FurbleGPS.cpp:213-283`, `:314-391`, `:530-593`, `:1948-1998` |
-| GPS power cycle and standby | `src/FurbleGPS.cpp:595-935`, `:847-871` |
-| GPS configuration, NMEA and CASIC | `src/FurbleGPS.cpp:988-1063`, `:1303-1417`, `:1864-1946` |
-| GPS parsing and snapshots | `src/FurbleGPS.cpp:2566-2591`, `:2686-2713`, `:2864-2904` |
+| GPS task, waits, enable and disable | `src/FurbleGPS.cpp:213-283`, `:314-391`, `:530-597`, `:1974-2024` |
+| GPS power cycle and standby | `src/FurbleGPS.cpp:599-939`, `:851-875` |
+| GPS configuration, NMEA and CASIC | `src/FurbleGPS.cpp:997-1072`, `:1317-1431`, `:1888-1972` |
+| GPS parsing and snapshots | `src/FurbleGPS.cpp:2592-2617`, `:2712-2739`, `:2890-2930` |
 | GPS constants and cache layout | `include/FurbleGPS.h:351-409`, `:270-282` |
 | GPS hold bounds | `include/FurbleGPSHold.h:21-62` |
 | GPS degraded retry and lock gate | `include/FurbleGPSPowerCycle.h:22-104` |
@@ -1280,7 +1280,7 @@ current saving.
 | Motion API | `include/FurbleIMU.h:28-190` |
 | UI timers and motion consumer | `src/FurbleUI.cpp:415-462`, `:9681` |
 | Gesture thresholds | `include/FurbleUIGesture.h:45-53`, `src/FurbleUIGesture.cpp:70-190` |
-| Platform IMU and wake path | `src/FurblePlatform.cpp:51-58`, `:412-616`, `:685-751` |
+| Platform IMU and wake path | `src/FurblePlatform.cpp:53-60`, `:414-618`, `:687-753` |
 | Defaults | `src/FurbleSettings.cpp:545-760` |
 | Per-second logs | `src/FurbleControl.cpp:155-158`, `src/FurblePower.cpp:84-92`, `:118-130` |
 | PM and log config | `sdkconfig.m5stick-s3:2110-2120`, `:2466`, `:2491`, `:2585-2594` |

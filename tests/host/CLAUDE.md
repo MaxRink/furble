@@ -225,7 +225,11 @@ exists because `rail-account` and the e2e scenarios both kept passing when the
 cut decision there was reverted to `false`. It asserts that a refused enable
 writes nothing, that a refused cut writes nothing while the last release still
 cuts, and that an interleaved LED and rail update each keep the other's bit and
-serialize. Change those assertions when the rail policy changes.
+serialize. `boundary-platform-timed-wake` also asserts that `powerOff()` and
+`powerOffUntil()` wait out a `Platform::holdGpsRail()` deadline. Its
+`platform_shims/freertos/` double makes a tick one millisecond, and
+`vTaskDelay()` in `platform_rail_support.cpp` advances the same fake clock
+`esp_timer_get_time()` reads. Change those assertions when the rail policy changes.
 
 ## GPS receiver protocols
 
@@ -245,8 +249,9 @@ rate fields fails here. `gps-text` covers the vendor text seam
 print, prefix routing with `$PCAS` and `$GPGGA` negatives, reply parsing, every
 Quectel result code, `$OK` and `$FAIL`, the session's ack, nack, timeout, retry
 and "processing" behaviour, both planners and the demultiplexer's vendor
-pieces, the busy resend, the fingerprint, the Q29 search and navigation tables
-and the Unicore L5 keep. `gps-text-sim` drives the same seam end to end against
+pieces, the busy resend, the fingerprint and its `Ledger` (a plan counts only
+once drained clean, a forget makes it resend, a mid-plan re-entry keeps the
+queue), the Q29 search and navigation tables and the Unicore band keep. `gps-text-sim` drives the same seam end to end against
 `sim/vendor_gnss.cpp`, so a model that stops answering like the documented part
 fails there rather than only in a scenario. Both take their facts from
 plans/388, which cites the Quectel and Unicore documents by section and page.

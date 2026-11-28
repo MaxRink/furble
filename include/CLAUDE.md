@@ -142,10 +142,14 @@ Public headers for the app layer in src/, one header per module
   `m_Text` is the configuration session and `m_TextSave` a second, separate one
   for the shutdown save, because a save must not disturb a configuration
   command in flight. `backend_t::QUECTEL` and `UNICORE` join the enum, so a new
-  `switch` over it must handle all six values. `text_state_t::held` and `saved`
-  are GPS-task state like the sessions, never read from another task; they are
-  the fingerprints that keep a duty wake from saving or resending an unchanged
-  plan, and `save_hold_until` is the rail hold a `$CFGSAVE` is owed.
+  `switch` over it must handle all six values. `text_state_t::ledger` is
+  GPS-task state like the sessions, never read from another task; it is what
+  keeps a duty wake from saving or resending an unchanged plan.
+  `text_state_t::restarted` is the one field another task writes (a restart
+  from the console or the UI), an atomic the GPS task consumes.
+  `save_hold_until` is the rail hold a `$CFGSAVE` is owed, and
+  `Platform::holdGpsRail()` publishes it, as two atomics in `Platform`, to the
+  power-off paths.
 - `FurbleGPS` exposes the CASIC binary test path and AID-INI injection as
   documented public methods. Keep their wire format comments next to the API.
   `GPS::getBackend()` and `getUbxStatus()` are the UBX receiver surface.

@@ -281,6 +281,32 @@ void plainPowerOffTouchesNothing(void) {
   check(bufferIsClear(), "the buffer is untouched");
 }
 
+// A Unicore $CFGSAVE must not lose power for a second after it is sent (UC 3.3
+// Table 3-24 page 47). The GPS cut paths wait it out themselves; a power off
+// drops the rail with the rest of the device, so it has to wait as well.
+void powerOffWaitsOutTheGpsRailHold(void) {
+  resetBoot();
+  TimeKeeper::setPredictionEnabled(true);
+  TimeKeeper::setAdoptResult(true);
+  const uint32_t until = platform().tick() + 800;
+  Platform::holdGpsRail(until);
+  check(platform().powerOffUntil(60), "the timed shutdown is accepted");
+  check(static_cast<int32_t>(platform().tick() - until) >= 0,
+        "the timed shutdown waited out the GPS rail hold");
+
+  resetBoot();
+  const uint32_t plainUntil = platform().tick() + 800;
+  Platform::holdGpsRail(plainUntil);
+  platform().powerOffUntil(0);
+  check(static_cast<int32_t>(platform().tick() - plainUntil) >= 0,
+        "a plain power off waited out the GPS rail hold");
+
+  resetBoot();
+  const uint32_t start = platform().tick();
+  check(platform().powerOffUntil(60), "a shutdown with no hold is accepted");
+  check((platform().tick() - start) < 200, "and does not wait for one");
+}
+
 // The pattern the double predicts is what the test compares against, so pin the
 // two bytes that identify it. A generator that silently returned zeros would
 // make every assertion above pass for the wrong reason.
@@ -322,6 +348,7 @@ int main() {
   shutdownWithoutPredictionClearsTheRegion();
   failedRecordWriteLeavesNoStaleRecord();
   plainPowerOffTouchesNothing();
+  powerOffWaitsOutTheGpsRailHold();
   predictionPatternIsDistinct();
 
   if (g_Failures != 0) {

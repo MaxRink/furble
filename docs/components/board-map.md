@@ -127,8 +127,8 @@ slider switches rather than dims.
   `src/FurbleIMUMotionMPU6886.cpp:54-57`).
 - StickS3: the BMI270 INT1 goes to M5PM1 GPIO 4, and the PMIC drives its own IRQ
   into SoC GPIO 13 (`src/FurbleBoard.cpp:25-27`). The firmware arms GPIO 4 as a
-  wake source before light sleep (`src/FurblePlatform.cpp:677`) and clears it
-  afterwards (`src/FurblePlatform.cpp:752`).
+  wake source before light sleep (`src/FurblePlatform.cpp:679`) and clears it
+  afterwards (`src/FurblePlatform.cpp:754`).
 
 ## I2C devices
 
@@ -138,8 +138,8 @@ slider switches rather than dims.
 | CHSC6540 touch, Tough | 0x2E | M5GFX `Touch_CHSC6540`, INT on G39 | M5Stack Tough page, PinMap `Cap.Touch` |
 | BMI270 IMU | 0x68 | M5Unified internal bus | `src/FurbleIMUMotionBMI270.cpp:24` |
 | MPU6886 IMU | 0x68 | M5Unified internal bus | `src/FurbleIMUMotionMPU6886.cpp:18` |
-| BM8563 RTC | 0x51 | M5Unified internal bus, 400 kHz | `src/FurblePlatform.cpp:42-46` |
-| M5PM1 PMIC | vendor library | M5Unified internal bus | `src/FurblePlatform.cpp:136` |
+| BM8563 RTC | 0x51 | M5Unified internal bus, 400 kHz | `src/FurblePlatform.cpp:44-48` |
+| M5PM1 PMIC | vendor library | M5Unified internal bus | `src/FurblePlatform.cpp:138` |
 | AXP2101 PMIC | 0x34 | `lib/hal` `RegisterBus`, future boards only | `lib/hal/AXP2101.h:30` |
 | BQ27220 gauge | 0x55 | `lib/hal` `RegisterBus`, future boards only | `lib/hal/BQ27220.h:30` |
 | XL9555 expander | 0x20 to 0x27 | `lib/hal` `RegisterBus`, future boards only | `lib/hal/XL9555.h:27` |

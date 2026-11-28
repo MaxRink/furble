@@ -10,7 +10,6 @@
 
 #include <array>
 #include <cstdio>
-#include <cstdlib>
 
 namespace Furble {
 namespace Unicore {
@@ -98,19 +97,22 @@ uint32_t sysMask(uint8_t mask) {
   return out;
 }
 
-uint32_t keptL5(uint8_t mask, uint32_t current) {
-  uint32_t keep = 0;
+uint32_t keptBands(uint8_t mask, uint32_t current) {
+  uint32_t keep = ~SYS_FURBLE;
   if ((mask & GpsText::GNSS_GPS) != 0) {
-    keep |= SYS_GPS_L5;
+    keep |= SYS_GPS_BANDS;
   }
   if ((mask & GpsText::GNSS_BDS) != 0) {
-    keep |= SYS_BDS_B2A;
+    keep |= SYS_BDS_BANDS;
+  }
+  if ((mask & GpsText::GNSS_GLO) != 0) {
+    keep |= SYS_GLO_BANDS;
   }
   if ((mask & GpsText::GNSS_GAL) != 0) {
-    keep |= SYS_GAL_E5A;
+    keep |= SYS_GAL_BANDS;
   }
   if ((mask & GpsText::GNSS_QZSS) != 0) {
-    keep |= SYS_QZSS_L5;
+    keep |= SYS_QZSS_BANDS;
   }
   return current & keep;
 }
@@ -137,13 +139,16 @@ Command system(uint8_t mask, uint32_t current) {
   if (!gnssSupported(mask)) {
     return Command();
   }
-  return command(GpsText::Op::GNSS, "CFGSYS," + hexMask(sysMask(mask) | keptL5(mask, current)),
-                 "CFGSYS");
+  Command entry = command(GpsText::Op::GNSS,
+                          "CFGSYS," + hexMask(sysMask(mask) | keptBands(mask, current)), "CFGSYS");
+  entry.settle_ms = SYSTEM_SETTLE_MS;
+  return entry;
 }
 
 Command systemQuery(void) {
   Command entry = command(GpsText::Op::GNSS, "CFGSYS", "CFGSYS");
   entry.query = true;
+  entry.settle_ms = QUERY_SETTLE_MS;
   return entry;
 }
 
@@ -155,14 +160,29 @@ bool parseSystem(const GpsText::Line &line, uint32_t &mask) {
   }
   const std::string &text = line.fields[0];
   const bool hex = (text[0] == 'h') || (text[0] == 'H');
-  const char *digits = text.c_str() + (hex ? 1 : 0);
-  if (*digits == '\0') {
+  const size_t first = hex ? 1 : 0;
+  if (text.size() <= first) {
     return false;
   }
-  char *end = nullptr;
-  const unsigned long value = std::strtoul(digits, &end, hex ? 16 : 10);
-  if ((end == nullptr) || (*end != '\0') || (value > 0xffffffffUL)) {
-    return false;
+  // Digit by digit rather than strtoul, which would take a sign, leading space
+  // and a value past 32 bits.
+  uint64_t value = 0;
+  for (size_t i = first; i < text.size(); i++) {
+    const char c = text[i];
+    uint32_t digit = 0;
+    if ((c >= '0') && (c <= '9')) {
+      digit = static_cast<uint32_t>(c - '0');
+    } else if (hex && (c >= 'a') && (c <= 'f')) {
+      digit = static_cast<uint32_t>(c - 'a' + 10);
+    } else if (hex && (c >= 'A') && (c <= 'F')) {
+      digit = static_cast<uint32_t>(c - 'A' + 10);
+    } else {
+      return false;
+    }
+    value = (value * (hex ? 16U : 10U)) + digit;
+    if (value > 0xffffffffULL) {
+      return false;
+    }
   }
   mask = static_cast<uint32_t>(value);
   return true;
@@ -200,6 +220,22 @@ Command restart(uint8_t mode) {
 Plan plan(const GpsText::Request &request) {
   Plan plan;
 
+  if (request.gnss_set != 0) {
+    const uint8_t mask = static_cast<uint8_t>(request.gnss & GpsText::GNSS_ALL);
+    plan.gnss = mask;
+    if (gnssSupported(mask)) {
+      plan.sys_mask = sysMask(mask);
+      // The write resets the receiver (UC 3.3, page 44), so it goes first,
+      // before anything the reset could take away, and it replaces every band
+      // bit, so it waits for the receiver's own mask.
+      plan.commands.push_back(systemQuery());
+    } else {
+      plan.gnss_refused = true;
+    }
+  } else {
+    plan.gnss = request.gnss;
+  }
+
   if (request.sentences_set) {
     plan.sentences = static_cast<uint8_t>(request.sentences);
     plan.sentences_set = true;
@@ -234,21 +270,6 @@ Plan plan(const GpsText::Request &request) {
 
   if (request.psm != GpsText::PSM_OFF) {
     plan.psm_refused = true;
-  }
-
-  if (request.gnss_set != 0) {
-    const uint8_t mask = static_cast<uint8_t>(request.gnss & GpsText::GNSS_ALL);
-    plan.gnss = mask;
-    if (gnssSupported(mask)) {
-      plan.sys_mask = sysMask(mask);
-      // The write resets the receiver (UC 3.3, page 44), so it is last, and it
-      // replaces the L5 bits too, so it waits for the receiver's own mask.
-      plan.commands.push_back(systemQuery());
-    } else {
-      plan.gnss_refused = true;
-    }
-  } else {
-    plan.gnss = request.gnss;
   }
 
   plan.fingerprint = GpsText::fingerprint(plan.commands, plan.sys_mask);
