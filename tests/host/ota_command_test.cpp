@@ -399,6 +399,15 @@ void testUpdateRefusals(void) {
         "an http URL is refused before the manifest");
   check(http.source.calls == 0, "an http URL never reads a manifest");
 
+  Fixture hostless;
+  check(hostless.deliver("https://@/furble.bin").refusal == OTA::Refusal::InvalidSource,
+        "an authority of userinfo alone names no host and is refused");
+  check(hostless.deliver("https://user@/furble.bin").refusal == OTA::Refusal::InvalidSource,
+        "userinfo with an empty host is refused");
+  check(hostless.source.calls == 0, "a URL without a host never reads a manifest");
+  check(hostless.deliver("https://user@updates.example/furble.bin").accepted,
+        "userinfo in front of a host is still a URL");
+
   Fixture invalidsource;
   invalidsource.source.version = "";
   check(invalidsource.deliver(url).refusal == OTA::Refusal::SourceUnavailable,
@@ -426,6 +435,15 @@ void testDuplicateDelivery(void) {
   const auto busy = fixture.deliver(second);
   check(!busy.accepted && (busy.refusal == OTA::Refusal::Busy),
         "a different URL while busy is refused");
+
+  // A check during the transfer must not fetch a manifest or overwrite the
+  // version the running update reports.
+  const size_t manifestReads = fixture.source.calls;
+  const auto busyCheck = fixture.deliver("check " + second);
+  check(!busyCheck.accepted && (busyCheck.refusal == OTA::Refusal::Busy),
+        "a check while an update runs is refused busy");
+  check(fixture.source.calls == manifestReads, "a busy check reads no manifest");
+  check(fixture.handler.status().updateAvailable, "a busy check keeps the update available");
 }
 
 void testCompleteUpdateAndRetainedPolicy(void) {

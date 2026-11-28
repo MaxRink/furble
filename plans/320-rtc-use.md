@@ -417,3 +417,34 @@ fixture deadline against outranks the prediction and would not exercise it. The
 hardware gate stays open: C1's bench item (RTC retention through `esp_restart()`,
 a panic and a USB port-open reset) and C2's PM1 accuracy run both need the StickS3
 on the bench, and so do the four device confirmations named above.
+
+## Follow-up: timed-wake prediction at the arm instant
+
+State: fixed on master by the #531-#555 retrospective follow-up. Found by the
+retrospective review of #533.
+
+`Platform::powerOffUntil()` armed the M5PM1 timer, wrote the marker, waited for
+`SD::powerOff()` and only then called `TimeKeeper::prepareTimedWake()`. The
+prediction is the clock at that call plus the armed interval, while the timer
+fires that interval after `timerSet()`. The SD unmount can wait 3 s plus a 5 s
+extension, so the adopted clock could run up to 8 s fast while it reported the
+`2 s + 2 percent` window, and the recursion above carried that bias into every
+later cycle.
+
+The prediction now runs directly after `timerSet()` succeeds
+(`src/FurblePlatform.cpp:1171-1183`) and is written beside the marker after the
+unmount, as before. The failure paths are unchanged: a refused unmount clears
+the timer and the marker, and a missing or unwritten prediction still clears
+the record region. `include/FurbleTimeKeeper.h` now says the call belongs at
+the arm instant.
+
+Evidence: `boundary-platform-timed-wake` gained
+`predictionIsTakenAtTheArmInstant()`
+(`tests/host/boundaries/platform_timed_wake_test.cpp:271`). The SD double
+advances a virtual clock by a configurable unmount wait, and the TimeKeeper
+double records that clock and the armed timer when it is asked to predict. The
+case asserts the prediction saw the timer armed and the clock from before a
+5 s wait. Run against master's `src/FurblePlatform.cpp` it fails with "the
+prediction is taken before the SD unmount wait, at the arm instant"; with the
+fix it passes. The accuracy claim above is unchanged and still awaits the C2
+bench run.

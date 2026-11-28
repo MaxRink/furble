@@ -41,12 +41,14 @@ bool isHTTPSUrl(const char *url) {
     return false;
   }
 
+  // The host is what follows the last '@' in the authority, so `https://@/x`
+  // names no host even though its authority is not empty.
   size_t hostLength = 0;
   for (const char *cursor = authority; *cursor != '\0'; cursor++) {
     if ((*cursor == '/') || (*cursor == '?') || (*cursor == '#')) {
       break;
     }
-    hostLength++;
+    hostLength = (*cursor == '@') ? 0 : hostLength + 1;
   }
   if (hostLength == 0) {
     return false;

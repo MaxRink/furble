@@ -65,13 +65,13 @@ Verified, no change needed:
 | Check | Result | Evidence |
 | :--- | :--- | :--- |
 | GPS UART pins and direction | Hold, against the vendor code rather than the wiki's TX/RX labels. | `utilities.h:518-520`; `LoRaBoards.cpp:26`, `:766`; `src/FurbleGPS.cpp:230` puts tx before rx. |
-| No GPS enable pin, GPIO7 never driven | Holds. The row has no enable column and nothing in the image configures GPIO7. | `grep -rn "GPIO_NUM_7\b\|gpio_set_level.*7" src/` finds nothing; `src/FurbleBoard.cpp:190-199`. |
-| Rail order and values | Hold, except the two documented deviations. | `LoRaBoards.cpp:172-243` against `src/FurblePlatform.cpp:251-302`. |
-| DCDC1 protection and no write to it | Holds; this is the anti-brick guard and it is in place. | `src/FurblePlatform.cpp:219`; `lib/hal/AXP2101.cpp:142-144`. |
-| `Rail::EXT_5V` mapped to ALDO4 with a readback and one retry | Holds, and a refused cut restarts a stopped receiver instead of leaving it stopped. | `src/FurblePlatform.cpp:1549-1562`; `src/FurbleGPS.cpp:1098-1140`. |
-| Neither receiver detected | Holds. The ladder fails, `onProbeFailed` cuts the rail and reports absent, and the retry re-enables it through the rail account. | `src/FurbleGPS.cpp:600-614`, `:555-568`. |
-| Backend reselection after a reboot | Holds. `m_Backend` starts UNKNOWN each boot and a new autobaud lock resets it, so nothing persists a stale choice. | `src/FurbleGPS.cpp:575`, `:585-594`. |
-| The wrong receiver answering | Holds for the two trims in scope: the MON-VER poll only sets UBX when a u-blox answers, and everything else keeps the NMEA plus `$PCAS` path. | `src/FurbleGPS.cpp:1775-1785`. |
+| No GPS enable pin, GPIO7 never driven | Holds. The row has no enable column and nothing in the image configures GPIO7. | `grep -rn "GPIO_NUM_7\b\|gpio_set_level.*7" src/` finds nothing; `src/FurbleBoard.cpp:187-196`. |
+| Rail order and values | Hold, except the two documented deviations. | `LoRaBoards.cpp:172-243` against `src/FurblePlatform.cpp:249-300`. |
+| DCDC1 protection and no write to it | Holds; this is the anti-brick guard and it is in place. | `src/FurblePlatform.cpp:217`; `lib/hal/AXP2101.cpp:142-144`. |
+| `Rail::EXT_5V` mapped to ALDO4 with a readback and one retry | Holds, and a refused cut restarts a stopped receiver instead of leaving it stopped. | `src/FurblePlatform.cpp:1530-1543`; `src/FurbleGPS.cpp:1078-1120`. |
+| Neither receiver detected | Holds. The ladder fails, `onProbeFailed` cuts the rail and reports absent, and the retry re-enables it through the rail account. | `src/FurbleGPS.cpp:596-610`, `:555-568`. |
+| Backend reselection after a reboot | Holds. `m_Backend` starts UNKNOWN each boot and a new autobaud lock resets it, so nothing persists a stale choice. | `src/FurbleGPS.cpp:575`, `:585-590`. |
+| The wrong receiver answering | Holds for the two trims in scope: the MON-VER poll only sets UBX when a u-blox answers, and everything else keeps the NMEA plus `$PCAS` path. | `src/FurbleGPS.cpp:1739-1749`. |
 | M5 side stays in the adapter | Holds and improved. No `M5.Display` remains outside `src/FurblePlatform.cpp`, and the ratchet records the reduction: `src/FurbleUI.cpp` 82 to 50, `src/FurbleSD.cpp` 7 to 2, `src/FurbleBootScreen.cpp` 2 to 0. | `python3 tools/check_coupling_ratchet.py --base origin/master`: clean, 93 m5 calls in 10 files. |
 | The M5GFX pin actually takes the no-probe return | Holds on the source. `patches/m5gfx_board_noprobe.patch` returns the StampS3 family before the first probe, and the pin is in the env's flags. No CI step runs `check_m5gfx_pinning.py` for this environment, and `REQUIRED_PINS` does not list it, so nothing would notice if the pin were dropped. | `patches/m5gfx_board_noprobe.patch`; `tools/check_m5gfx_pinning.py:48-54`; `platformio.ini:100`. |
 | Port A is ignored by the row | Holds, and the host test pins it. M5Unified's StampS3 Port A is 15/13, which the row never reads. | `tests/host/board_profile_test.cpp:333-339`; `M5Unified.cpp:93`. |

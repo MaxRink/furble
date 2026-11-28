@@ -371,7 +371,9 @@ var FurbleProvision = (function () {
         result.deferred.push(match[1]);
         return;
       }
-      match = /^(wifi_ssid|wifi_psk|companion_password) applied$/.exec(body);
+      // An MQTT image applies the MQTT fields and names each one applied.
+      match =
+        /^(wifi_ssid|wifi_psk|companion_password|mqtt_(?:uri|username|password|base_topic)) applied$/.exec(body);
       if (match) {
         result.applied.push(match[1]);
         return;

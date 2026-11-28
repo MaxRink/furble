@@ -241,3 +241,31 @@ No radio and no browser are needed. The whole browser half runs under Node.
   the broker connection and Home Assistant discovery.
 - Confirm the companion password set this way authenticates, and that the panel
   renders no credential value.
+
+## Follow-up: MQTT fields reported as deferred on MQTT builds
+
+State: fixed on master by the #531-#555 retrospective follow-up. Found by the
+retrospective review of #537.
+
+With `FURBLE_MQTT`, `Provision::apply()` stores the four MQTT fields as
+settings 57 to 60 and counts them applied, but `cmdProvision()` still printed
+`provision: mqtt_uri parsed (not applied; backend pending #53)` for each of them
+on every build. The installer only sends MQTT fields when `BOARD_HAS_MQTT` is
+true, and its parser fails a step with a deferred field, so every MQTT
+provisioning run reported a failure for fields that had been applied.
+
+`printProvisionMqttField()` (`src/FurbleConsole.cpp:1110`) now prints
+`provision: mqtt_uri applied` and the like in an MQTT image and keeps the
+deferred line without one. `web-installer/provision.js` accepts the four
+applied names. `docs/console-commands.md` and its wiki copy describe both
+lines.
+
+Evidence: `console-commands-mqtt` is a new host target that compiles the same
+console suite with `FURBLE_MQTT=1` against an MQTT client double
+(`tests/host/console/FurbleMQTT.h`). Its provisioning case asserts the four
+applied lines, no deferred line, the `8 field(s) applied, 0 field(s) deferred`
+summary and the broker and base topic in the real Settings store; the plain
+`console-commands` target keeps the deferred assertions. The twin also covers
+the `mqtt` and `ota` commands, which no host target compiled before. The
+installer test `an MQTT image's applied MQTT fields are a success` covers the
+parser.

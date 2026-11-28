@@ -152,6 +152,17 @@ void testSchemeAndSizePolicy(void) {
 
   {
     ScriptedClient client;
+    HTTPS::Adapter adapter(client);
+    OTA::Engine engine(adapter);
+
+    check(engine.begin("https://@/furble.bin"), "an authority of userinfo alone begins");
+    runToCompletion(engine);
+    check(adapter.reason() == HTTPS::Reason::UrlNotHttps, "userinfo without a host is not a URL");
+    check(client.openCalls == 0, "userinfo without a host never reaches the client");
+  }
+
+  {
+    ScriptedClient client;
     client.imageSize = 0;
     HTTPS::Adapter adapter(client);
     OTA::Engine engine(adapter);

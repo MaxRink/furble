@@ -64,12 +64,14 @@ class Control {
      * lock voids both guarantees.
      *
      * Every request is bounded by the queue and refused when it is full. A
-     * shutter or focus release is not: it displaces the oldest waiting command
-     * instead, because the press it ends has already been delivered and no
-     * vendor driver times that hold out, so losing the release leaves the shutter
-     * held (plan 374). A queued release is never displaced, so the one command a
-     * full queue still refuses is a release that finds another release at the
-     * head of the queue (plan 546).
+     * shutter or focus release is not: it displaces the oldest waiting request
+     * instead and goes to the tail, because the press it ends has already been
+     * delivered and no vendor driver times that hold out, so losing the release
+     * leaves the shutter held (plan 374). A queued release is displaced only
+     * when the queue holds nothing but releases, and then only one that a later
+     * release of the same kind repeats, because a focus release and a shutter
+     * release are not interchangeable (plan 546). Eight releases of two kinds
+     * always repeat one, so a full queue never refuses a release.
      */
     BaseType_t sendCommand(cmd_t cmd);
 
@@ -96,6 +98,9 @@ class Control {
 
    private:
     static constexpr UBaseType_t m_QueueLength = 8;
+
+    /** sendCommand()'s full-queue path for a release. Caller holds m_Mutex. */
+    BaseType_t makeRoomForRelease(cmd_t cmd);
 
     QueueHandle_t m_Queue = NULL;
     std::atomic<uint32_t> m_InFlight {0};

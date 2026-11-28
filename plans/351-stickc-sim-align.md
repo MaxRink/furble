@@ -1,8 +1,10 @@
 # Plan 351: align the simulator with verified StickC-family facts
 
-Status: implemented on `fix/stickc-sim-align`, rebased onto master after the plan
+Status: merged on master as #555 (`8da99ca5`), after a rebase over the plan
 renumbering, the LilyGO and T-Beam ports, the simulator RTC calendar (#507) and
-the memory model work. Simulator and shared-constant work only. The one firmware
+the memory model work. It stays top-level because the receiver re-power model
+under "Still needs hardware" is open follow-up work, not only a bench gate. The
+review record is [555-review-feedback.md](555-review-feedback.md). Simulator and shared-constant work only. The one firmware
 edit replaces inline arithmetic with the shared guard and keeps the same rule, so
 no board behaves differently. Hardware questions are listed at the end and stay
 open.

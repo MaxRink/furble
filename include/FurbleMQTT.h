@@ -224,7 +224,8 @@ class MQTT {
    * the shared status store current for the console.
    */
   void publishOTAStatus(void);
-  void publishOTAUnavailable(void);
+  /** Answer a `cmd/ota` delivery in a build with no attached handler. */
+  void publishOTAUnavailable(const queued_event_t &event);
 
   bool networkReady(void) const;
   /** Internal storage the next client start must allocate beyond its floor. */
