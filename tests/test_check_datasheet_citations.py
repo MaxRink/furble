@@ -310,9 +310,11 @@ class CitationGateTest(unittest.TestCase):
     # AXP2101 registers: 46 more tokens. 33 carry a section. The other 13 are
     # the CST9217 register protocol, which no Hynitron document states, so each
     # is a vendor-code-derived row in the cst9217.md Citation gaps table.
-    self.assertEqual((checked, cited, tolerated), (81, 65, 16))
+    # Plan 394 added REG_CHARGE_VOLTAGE (REG 64, section 6.13.2.62): one more
+    # cited token.
+    self.assertEqual((checked, cited, tolerated), (82, 66, 16))
     counts = {
-      "lib/hal/AXP2101.cpp": 20,
+      "lib/hal/AXP2101.cpp": 21,
       "lib/hal/AXP2101.h": 1,
       "lib/hal/BQ25896.cpp": 10,
       "lib/hal/BQ25896.h": 1,

@@ -82,6 +82,10 @@ touch and second expander drivers are `plans/401-hal-next-board-drivers.md`.
   the vendor decoder (SensorLib `.cpp` lines 75 to 81). The read still
   acknowledges it and clears the previous sample; the cover gesture returns
   before the count check and stays a valid no-point event.
+- A charger register that resets on a PMIC power-on reset only (AXP2101
+  REG 64, section 6.13.2.62) survives every ESP32 reset, so its setter is the
+  board's to call; never round a charge target to the nearest step, refuse it
+  (plan 394).
 - When two revisions of a datasheet disagree on a register the driver writes,
   follow the newer one, record both on the page and open a row for the
   difference (AXP2101 REG 84, plan 401).
