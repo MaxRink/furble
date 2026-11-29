@@ -84,17 +84,20 @@ if(FURBLE_ETHERNET)
        esp_driver_gpio esp_driver_spi esp_eth esp_event esp_netif)
 endif()
 
-# The LilyGO family seam. The family facts and the board I/O are one feature: a
-# LilyGO image without them has no input and no panel bring-up. The profile
-# macro reaches CMake as well as the compiler so the sources and their GPIO
-# requirement are resolved only for those envs. FurbleDisplay.cpp is in the
-# shared list above because the T-Beam Supreme image builds its panel there
-# too, and every other image compiles it empty.
+# The LilyGO family seam. The family facts, the board I/O, the shared I2C
+# adapter and the AXP2101 rail-plan backend are one feature: a LilyGO image
+# without them has no input, no PMIC and no panel bring-up. The profile macro
+# reaches CMake as well as the compiler so the sources and their GPIO and I2C
+# master requirements are resolved only for the three LilyGO envs.
+# FurbleDisplay.cpp stays in the shared list above and compiles empty on every
+# other image.
 if(FURBLE_LILYGO)
   list(APPEND furble_sources
+       FurbleAxpPower.cpp
+       FurbleI2c.cpp
        FurbleLilyGo.cpp
        FurbleLilyGoDevice.cpp)
-  list(APPEND furble_private_requires esp_driver_gpio)
+  list(APPEND furble_private_requires esp_driver_gpio esp_driver_i2c)
 endif()
 # lib/hal holds the pure chip drivers (plans/322). It is a private include so
 # no public header pulls a register driver into the exported interface, and it

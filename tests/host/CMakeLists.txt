@@ -3478,6 +3478,26 @@ target_compile_definitions(lilygo_family_test PRIVATE FURBLE_LILYGO_TDECK
                              FURBLE_TEST_TDECK_PSRAM_OCTAL=${FURBLE_TDECK_PSRAM_OCTAL}
                              FURBLE_TEST_ULTRA_PSRAM_OCTAL=${FURBLE_ULTRA_PSRAM_OCTAL})
 target_compile_options(lilygo_family_test PRIVATE -Wall -Wextra -Werror)
+
+# The AXP2101 rail-plan sequencer and battery decode on the lib/hal driver,
+# against a fake register file (plans/394).
+add_executable(axp_power_test
+               axp_power_test.cpp
+               ${FURBLE_ROOT}/src/FurbleAxpPower.cpp
+               ${FURBLE_ROOT}/lib/hal/AXP2101.cpp)
+target_include_directories(axp_power_test PRIVATE ${FURBLE_ROOT}/include ${FURBLE_ROOT}/lib/hal)
+target_compile_options(axp_power_test PRIVATE -Wall -Wextra -Werror)
+
+# The shared I2C register-bus adapter against a host double of the ESP-IDF I2C
+# master driver. i2c_shims comes first so its driver/i2c_master.h wins; the
+# boundary shims supply esp_err.h, driver/gpio.h and esp_rom_sys.h.
+add_executable(i2c_adapter_test
+               i2c_adapter_test.cpp
+               ${FURBLE_ROOT}/src/FurbleI2c.cpp
+               ${FURBLE_ROOT}/lib/hal/AXP2101.cpp)
+target_include_directories(i2c_adapter_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/i2c_shims
+                           ${BOUNDARY_SHIM_DIR} ${FURBLE_ROOT}/include ${FURBLE_ROOT}/lib/hal)
+target_compile_options(i2c_adapter_test PRIVATE -Wall -Wextra -Werror)
 # The T-Beam Supreme row, from the build macro that also selects the HAL power
 # backend. No M5 board_t names the board, so this needs its own target; the
 # capability macros are compile-time, so one target per board image.
@@ -3515,6 +3535,8 @@ if(BUILD_TESTING)
   add_test(NAME board-profile-lilygo-tdeck COMMAND board_profile_lilygo_tdeck_test)
   add_test(NAME board-profile-lilygo-twatch-ultra COMMAND board_profile_lilygo_twatch_ultra_test)
   add_test(NAME lilygo-family COMMAND lilygo_family_test)
+  add_test(NAME axp-power COMMAND axp_power_test)
+  add_test(NAME i2c-adapter COMMAND i2c_adapter_test)
   add_test(NAME board-profile-tbeam COMMAND board_profile_tbeam_test)
   add_test(NAME display-probe COMMAND display_probe_test)
   add_test(NAME platform-power-off COMMAND platform_power_off_test)
