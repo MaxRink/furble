@@ -880,6 +880,37 @@ void testAxp2101Additions(void) {
 
   bus.failAt = bus.transfers() + 3;  // read 50, write 50, read 30, then the REG 30 write fails
   check(!pmic.disableTsPin(), "axp2101 TS disable reports a failed REG 30 write");
+  bus.failAt = -1;
+
+  // REG 64 bits 2:0 (revision 1.4 section 6.13.2.62): 001 4.0 V, 010 4.1 V,
+  // 011 4.2 V, 100 4.35 V, 101 4.4 V; 000 is 5.0 V and 11X reserved. Bits 7:3
+  // are kept.
+  struct CvCase {
+    uint16_t mv;
+    uint8_t code;
+  };
+  const CvCase targets[] = {
+      {4000, 0x01},
+      {4100, 0x02},
+      {4200, 0x03},
+      {4350, 0x04},
+      {4400, 0x05}
+  };
+  for (const auto &c : targets) {
+    bus.regs[0x64] = 0xF8 | 0x06;
+    check(pmic.setChargeVoltage(c.mv) && bus.regs[0x64] == (0xF8 | c.code),
+          "axp2101 REG 64 code for " + std::to_string(c.mv) + " mV");
+  }
+  bus.writes.clear();
+  check(!pmic.setChargeVoltage(5000) && !pmic.setChargeVoltage(4288) && !pmic.setChargeVoltage(4199)
+            && !pmic.setChargeVoltage(0) && bus.writes.empty(),
+        "axp2101 refuses 5.0 V and every target between steps, with no write");
+
+  // REG 30 bit 1, the TS channel, with bit 0 kept.
+  bus.regs[0x30] = 0x01;
+  bus.writes.clear();
+  check(pmic.enableTsMeasure() && bus.regs[0x30] == 0x03 && bus.writes == WriteLog {{0x30, 0x03}},
+        "axp2101 enables the TS channel and touches only REG 30");
 }
 
 void testBq25896(void) {
