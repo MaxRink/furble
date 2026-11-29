@@ -122,11 +122,13 @@ constexpr Plan PLAN = {STEPS,
                        sizeof(STEPS) / sizeof(STEPS[0]),
                        AXP2101::railBit(Rail::DCDC1),
                        500,
-                       false,
+                       4200,
+                       Furble::AxpPower::TsPin::LEAVE,
                        false,
                        3300,
                        true,
-                       Rail::ALDO4};
+                       Rail::ALDO4,
+                       3};
 
 size_t indexOf(const std::string &entry, size_t from = 0) {
   for (size_t i = from; i < g_Log.size(); ++i) {
@@ -174,6 +176,11 @@ void checkOrderAndDelays(void) {
   // Options after the rails: charge current 500 mA is REG 62 code 8 + 3 = 11
   // (section 6.13.2.60), the backup charger off (REG 18 bit 2 clear, 6.12.2).
   check((bus.regs[0x62] & 0x1F) == 11, "charge current 500 mA");
+  // REG 64 bits 2:0 = 011b, 4.2 V (revision 1.4 section 6.13.2.62), written
+  // before the charge current.
+  check((bus.regs[0x64] & 0x07) == 0x03, "charge target 4.2 V");
+  check(indexOf("write 64=03") < indexOf("write 62=0B"), "the voltage target before the current");
+  check(Furble::AxpPower::panelRailUp(PLAN, result), "the panel step read back, so its rail is up");
   check(!bus.bit(0x18, 1U << 2), "backup charger off");
   check(bus.bit(0x18, 1U << 3) && bus.bit(0x30, 1U << 0), "gauge and VBAT channel on");
   check(bus.bit(0x30, 1U << 1), "TS channel untouched when the plan keeps TS");
@@ -231,6 +238,19 @@ void checkNackMidPlan(void) {
   const auto result = Furble::AxpPower::bringUp(pmic, PLAN, true, delayMs);
   check(result.identified && !result.complete(), "a failed step makes the plan incomplete");
   check(result.failedSteps == (1UL << 4), "only step 4 is recorded");
+  // The panel gate follows the panel step alone: step 3 read back, step 4 did
+  // not, and a PMIC that never identified proves no rail at all.
+  check(Furble::AxpPower::panelRailUp(PLAN, result), "a failure elsewhere leaves the panel up");
+  Plan panelOnFailed = PLAN;
+  panelOnFailed.panelStep = 4;
+  check(!Furble::AxpPower::panelRailUp(panelOnFailed, result),
+        "a panel step that did not read back keeps the panel dark");
+  const Furble::AxpPower::Result absent = {false, 0, false};
+  check(!Furble::AxpPower::panelRailUp(PLAN, absent),
+        "an unidentified PMIC is not a powered panel");
+  Plan noPanel = PLAN;
+  noPanel.panelStep = -1;
+  check(Furble::AxpPower::panelRailUp(noPanel, absent), "a plan with no panel rail never gates it");
   int attempts = 0;
   for (const auto &entry : g_Log) {
     attempts += (entry == "nack write 96") ? 1 : 0;
@@ -255,8 +275,10 @@ void checkNackMidPlan(void) {
   const RailStep bad[] = {
       {Rail::DCDC1, 0, false, false, 0}
   };
-  const Plan badPlan = {bad,   1,          AXP2101::railBit(Rail::DCDC1), 0, false, false, 3300,
-                        false, Rail::ALDO4};
+  const Plan badPlan = {bad,         1,    AXP2101::railBit(Rail::DCDC1),
+                        0,           0,    Furble::AxpPower::TsPin::LEAVE,
+                        false,       3300, false,
+                        Rail::ALDO4, -1};
   FakeAxp guarded;
   guarded.regs[REG_DCDC] = 0x01;
   AXP2101 pmic3(guarded, badPlan.protectedRails);
@@ -267,7 +289,8 @@ void checkNackMidPlan(void) {
 
 void checkOptions(void) {
   // TS detach and the backup charger, when a plan asks for them.
-  const Plan plan = {STEPS, 0, 0, 0, true, true, 3000, false, Rail::ALDO4};
+  const Plan plan = {STEPS, 0,    0,     0,           0, Furble::AxpPower::TsPin::DETACH,
+                     true,  3000, false, Rail::ALDO4, -1};
   FakeAxp bus;
   bus.regs[0x50] = 0x0C;  // REG 50 bits 3:2 TS current source on (eFuse)
   AXP2101 pmic(bus, 0);
@@ -278,6 +301,28 @@ void checkOptions(void) {
   // REG 6A: (3000 - 2600) / 100 = 4 (section 6.13.2.67); REG 18 bit 2 set.
   check((bus.regs[0x6A] & 0x07) == 4 && bus.bit(0x18, 1U << 2), "backup cell charged at 3.0 V");
   check(bus.regs.count(0x62) == 0, "charge current 0 leaves REG 62 alone");
+  check(bus.regs.count(0x64) == 0, "charge voltage 0 leaves REG 64 alone");
+
+  // A board with a battery NTC sets the TS channel explicitly: a previous
+  // owner may have cleared REG 30 bit 1, which resets only on POR (6.13.2.29).
+  const Plan ntc = {STEPS, 0,    0,     0,           0, Furble::AxpPower::TsPin::MEASURE,
+                    false, 3300, false, Rail::ALDO4, -1};
+  FakeAxp cleared;
+  cleared.regs[0x30] = 0x01;
+  cleared.regs[0x50] = 0x0C;
+  AXP2101 pmic3(cleared, 0);
+  check(Furble::AxpPower::bringUp(pmic3, ntc, true, delayMs).complete(), "an NTC plan completes");
+  check(cleared.bit(0x30, 1U << 1), "the TS channel is enabled again");
+  check(cleared.regs[0x50] == 0x0C, "and REG 50 keeps its eFuse thermistor mode");
+
+  // A charge target that is not a REG 64 step is refused and reported.
+  const Plan offStep = {STEPS, 0,    0,     0,           4288, Furble::AxpPower::TsPin::LEAVE,
+                        false, 3300, false, Rail::ALDO4, -1};
+  FakeAxp odd;
+  AXP2101 pmic4(odd, 0);
+  check(!Furble::AxpPower::bringUp(pmic4, offStep, true, delayMs).optionsApplied
+            && odd.regs.count(0x64) == 0,
+        "4288 mV writes nothing and the options are reported incomplete");
 
   // A NACK on the drain read is reported as options not applied.
   FakeAxp lossy;

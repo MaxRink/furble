@@ -79,6 +79,8 @@ AxpBackend &axp(void) {
 }
 
 bool g_AxpReady = false;
+// False until the plan's panel step ran and read back (AxpPower::panelRailUp()).
+bool g_AxpPanelRail = false;
 uint32_t g_AxpPollMs = 0;
 
 void axpDelay(uint32_t ms) {
@@ -96,6 +98,7 @@ bool axpBringUp(void) {
   }
   const bool coldBoot = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_UNDEFINED;
   const AxpPower::Result result = AxpPower::bringUp(axp().pmic, axpPlan(), coldBoot, axpDelay);
+  g_AxpPanelRail = AxpPower::panelRailUp(axpPlan(), result);
   if (!result.identified) {
     ESP_LOGE(LOG_TAG, "AXP2101 did not answer at 0x%02x", LilyGo::facts().pmic.address);
     return false;
@@ -264,18 +267,28 @@ Platform &Platform::getInstance(void) {
 #if FURBLE_HAS_AXP2101_HAL
     // The row's PMIC plan first: the panel, the card, the speaker and the GNSS
     // hang from its rails. A failure does not abort: a remote with no working
-    // PMIC still pairs and fires, the panel is still tried, and the log is the
-    // only place the operator can see which part of the board was missing.
+    // PMIC still pairs and fires, and the log is the only place the operator
+    // can see which part of the board was missing.
     if (!axpBringUp()) {
       ESP_LOGE(LOG_TAG, "AXP2101 backend unavailable, no battery or rail control");
     }
+    // A panel whose rail is not known to be up is never started: it is left
+    // unready, as a panel that did not answer its probe is, rather than sent
+    // its init stream with no supply behind it.
+    const bool panelPowered = g_AxpPanelRail;
+    if (!panelPowered) {
+      ESP_LOGE(LOG_TAG, "LilyGO panel rail is not up (%s), the panel stays dark.",
+               LilyGo::facts().name);
+    }
+#else
+    const bool panelPowered = true;
 #endif
     // The board panel. M5.begin() ran M5GFX's autodetect against the pinned
     // display-less name, so nothing has touched the real panel yet; this opens
     // the board's own bus and controller. A failure leaves the UI without a
     // panel rather than drawing into one that did not answer, and the log says
     // which board and which controller.
-    if (!Display::begin()) {
+    if (panelPowered && !Display::begin()) {
       ESP_LOGE(LOG_TAG, "LilyGO panel did not answer (%s).", LilyGo::facts().name);
     }
     if (LilyGo::facts().speaker.dataOut >= 0) {
@@ -734,9 +747,19 @@ bool Platform::powerOff(void) {
     ESP_LOGW(LOG_TAG, "AXP2101 unavailable, power off refused");
     return false;
   }
+  // The key interrupts off and REG 49 drained first, as the vendor does before
+  // it sleeps the PMIC (LilyGo-LoRa-Series LoRaBoards.cpp:372-376, "Clear the
+  // PMU interrupt status before sleeping"). A status bit latches only while its
+  // enable is set (section 6.12.1), so the release of the press that got here
+  // cannot leave the next boot a phantom edge (AXP2101.h, powerOff()).
+  HAL::AXP2101::PowerKey drained = {};
+  (void)axp().pmic.enablePowerKeyIrq(false);
+  (void)axp().pmic.readPowerKey(drained);
   if (axp().pmic.powerOff()) {
     return true;
   }
+  // Still awake: the key is an input again.
+  (void)axp().pmic.enablePowerKeyIrq(true);
   ESP_LOGW(LOG_TAG, "AXP2101 power off refused, staying alive");
   return false;
 #else
@@ -1765,7 +1788,8 @@ void Platform::update(void) {
     g_AxpPollMs = now;
     HAL::AXP2101::PowerKey key = {};
     if (g_AxpReady && axp().pmic.readPowerKey(key)) {
-      LilyGo::Buttons::getInstance().pmicKey(key.falling, key.rising);
+      LilyGo::Buttons::getInstance().pmicKey(key.falling, key.rising, key.shortPress,
+                                             key.longPress);
       if (key.shortPress) {
         if ((now - m_PMICClickTime) < PWR_CLICK_THRESHOLD_MS) {
           m_PMICClickCount++;

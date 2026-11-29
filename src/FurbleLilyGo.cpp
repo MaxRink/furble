@@ -110,18 +110,31 @@ constexpr RailStep ULTRA_RAILS[] = {
 // - enableModule(TS_MEASURE, true) "Enable the battery NTC temperature
 //   detection function", and the V1.0 schematic routes a battery connector NTC
 //   net to the AXP2101 TS pin, so the TS pin keeps the charger's thermistor
-//   input and is not detached.
+//   input and is not detached. The vendor enables the measurement explicitly,
+//   and so does furble: REG 30 bit 1 resets on a PMIC power-on reset only
+//   (revision 1.4, 6.13.2.29), and any firmware built on XPowersLib clears it
+//   at init (XPowersAXP2101.tpp initImpl() disableTSPinMeasure()), so the bit
+//   a previous image left is not known.
+// - Charge target 4.2 V. The vendor calls setChargeVoltage(4288), which is not
+//   a REG 64 step: SensorLib v0.5.2 (93d109d3) AXP2101Charger::setChargeVoltage()
+//   accepts only 5000, 4000, 4100, 4200, 4350 and 4400 and returns false for any
+//   other value without writing, so the shipped firmware leaves the POR value,
+//   4.2 V. The cell is "1100mA (4.07 Wh)" on the product page, 3.7 V nominal,
+//   a standard Li-ion cell, for which 4.2 V is the full charge voltage. furble
+//   writes it because REG 64 survives an ESP32 reset.
 // - setButtonBatteryChargeVoltage(3300) with BTN_CHARGE enabled: VBACKUP feeds
 //   the RTC button cell ("VBACKUP 3.3V RTC Button battery" in the power table),
 //   a rechargeable cell the vendor charges.
 // - No GPS rail: BLDO1 stays on. Cutting it is a follow-up once the receiver's
 //   backup supply on VRTC ("LDO1(VRTC) GPS BackUp") is checked on a device.
+// - The panel rail is ALDO2, step 1.
 constexpr AxpPower::Plan ULTRA_PLAN = {
     ULTRA_RAILS, sizeof(ULTRA_RAILS) / sizeof(ULTRA_RAILS[0]),
     SOC_RAIL,    500,
-    false,       true,
-    3300,        false,
-    Rail::BLDO1,
+    4200,        AxpPower::TsPin::MEASURE,
+    true,        3300,
+    false,       Rail::BLDO1,
+    1,
 };
 
 // LilyGO T-Watch Ultra:
@@ -201,21 +214,30 @@ constexpr RailStep TBEAM_RAILS[] = {
 };
 
 // Charger and TS for the T-Beam, same file and commit:
-// - setChargerConstantCurr(XPOWERS_AXP2101_CHG_CUR_500MA). The cell is the
-//   user's 18650, so the vendor's value is the one to keep.
-// - The factory code never writes the TS configuration, and that is the code
-//   the board ships charging with, so furble leaves it at the eFuse value too.
-//   The core schematic puts a part "Rt" on TS whose fitted value the PDF does
-//   not state; see plans/394.
+// - setChargerConstantCurr(XPOWERS_AXP2101_CHG_CUR_500MA) (LoRaBoards.cpp:262).
+//   The cell is the user's 18650, so the vendor's value is the one to keep.
+// - setChargeTargetVoltage(XPOWERS_AXP2101_CHG_VOL_4V2) (LoRaBoards.cpp:265).
+//   furble writes it because REG 64 resets on a PMIC power-on reset only.
+// - TS detached. beginPower() calls PMU->init() (LoRaBoards.cpp:69), and the
+//   XPowersLib that repository pins runs disableTSPinMeasure() in initImpl()
+//   (lib/XPowersLib/src/XPowersAXP2101.tpp:3023, "Disable NTC temperature
+//   detection by default"). Meshtastic says the same for this board
+//   (src/Power.cpp:1325-1327: the T-Beam S3-Core "has no external TS
+//   detection, it needs to be disabled, otherwise it will cause abnormal
+//   charging"). The vendor clears only REG 30 bit 1; disableTsPin() also sets
+//   REG 50 bit 4, the fixed-input mode in which the TS voltage does not gate
+//   the charger (AXP2101 revision 1.4, sections 6.7.4.4 and 6.13.2.46).
 // - VBACKUP off (disablePowerOutput(XPOWERS_VBACKUP)): no cell is fitted, the
 //   GNSS backup is fed from the battery.
 // - ALDO4 is the GPS rail, with its own enable bit and no shared net.
+// - The panel rail is ALDO1, switched back on at step 5.
 constexpr AxpPower::Plan TBEAM_PLAN = {
     TBEAM_RAILS, sizeof(TBEAM_RAILS) / sizeof(TBEAM_RAILS[0]),
     SOC_RAIL,    500,
-    false,       false,
-    3300,        true,
-    Rail::ALDO4,
+    4200,        AxpPower::TsPin::DETACH,
+    false,       3300,
+    true,        Rail::ALDO4,
+    5,
 };
 
 // LilyGO T-Beam Supreme (ESP32-S3FN8, AXP2101, SH1106, L76K or MAX-M10S):
@@ -336,17 +358,28 @@ Nav TrackballSteps::sample(bool left, bool right, bool up, bool down) {
   return Nav::NONE;
 }
 
-PmicKeySteps::Step PmicKeySteps::sample(bool falling, bool rising) {
-  if (falling && rising) {
-    // A whole press inside one poll: the level never changed for LVGL.
-    return {m_Held, true};
-  }
-  if (falling) {
+PmicKeySteps::Step PmicKeySteps::sample(bool falling,
+                                        bool rising,
+                                        bool shortPress,
+                                        bool longPress) {
+  bool tap = false;
+  if (shortPress) {
+    // A completed click. From rest with its press in this poll it never showed
+    // LVGL a level, so it is a tap; either way the key is up now.
+    tap = falling && !m_Held;
+    m_Held = false;
+  } else if (falling && rising) {
+    // Bounce around one transition: the key ends opposite to where it began.
+    m_Held = !m_Held;
+  } else if (falling) {
     m_Held = true;
   } else if (rising) {
     m_Held = false;
   }
-  return {m_Held, false};
+  if (longPress && !rising) {
+    m_Held = true;
+  }
+  return {m_Held, tap};
 }
 
 namespace {
@@ -381,12 +414,12 @@ void Buttons::injectKey(uint8_t byte) {
   injectNav(decodeKey(byte));
 }
 
-void Buttons::pmicKey(bool falling, bool rising) {
+void Buttons::pmicKey(bool falling, bool rising, bool shortPress, bool longPress) {
   const Nav role = facts().input.pmicKeyRole;
   if (role == Nav::NONE) {
     return;
   }
-  const PmicKeySteps::Step step = m_PmicKey.sample(falling, rising);
+  const PmicKeySteps::Step step = m_PmicKey.sample(falling, rising, shortPress, longPress);
   if (step.tap) {
     injectNav(role);
   }

@@ -19,8 +19,9 @@
  * `STEP_ATTEMPTS` is recorded in `Result::failedSteps` and the plan goes on:
  * every later step is still attempted, so one lost transfer leaves every other
  * rail where the plan puts it rather than at whatever the eFuse or the last
- * owner left. The caller decides what a failed step means (the Ultra keeps its
- * panel dark when its display rail failed); the plan never stops half way.
+ * owner left. The caller decides what a failed step means: the platform keeps
+ * the panel dark when the plan's panel step failed (panelRailUp()), and the
+ * plan never stops half way.
  */
 namespace Furble {
 namespace AxpPower {
@@ -43,6 +44,13 @@ struct RailStep {
 /** The most steps one plan may carry: Result::failedSteps is one bit per step. */
 constexpr uint8_t MAX_STEPS = 32;
 
+/** What the plan does with the TS pin. */
+enum class TsPin : uint8_t {
+  LEAVE,    // write nothing: REG 30 bit 1 and REG 50 keep their reset and eFuse values
+  DETACH,   // no thermistor on TS: AXP2101::disableTsPin()
+  MEASURE,  // a battery NTC on TS: AXP2101::enableTsMeasure()
+};
+
 /** A board's AXP2101 power path. */
 struct Plan {
   const RailStep *steps;
@@ -53,9 +61,11 @@ struct Plan {
   // Constant charge current, 100 to 1000 mA (AXP2101::setChargeCurrent()). 0
   // leaves the eFuse value.
   uint16_t chargeCurrentMa;
-  // Detach the TS pin from the charger. Only a board with no thermistor on TS
-  // sets this (AXP2101::disableTsPin()).
-  bool detachTsPin;
+  // Constant voltage charge target, one of the REG 64 steps
+  // (AXP2101::setChargeVoltage()). 0 leaves the register, which resets only on
+  // a PMIC power-on reset, so a board that charges a cell sets it.
+  uint16_t chargeMillivolts;
+  TsPin ts;
   // The VBACKUP button-cell charger, written either way, and its termination
   // voltage when on (AXP2101::setBackupCharge()).
   bool backupCharge;
@@ -63,6 +73,9 @@ struct Plan {
   // The rail the GNSS receiver hangs from, when the board can cut it.
   bool hasGpsRail;
   Rail gpsRail;
+  // The step that switches the panel's rail on, -1 when the panel has no PMIC
+  // rail. The platform leaves the panel dark when that step did not read back.
+  int8_t panelStep;
 };
 
 /** Identity read attempts at bring-up, and the gap between them. */
@@ -84,6 +97,13 @@ struct Result {
   bool complete(void) const { return identified && (failedSteps == 0) && optionsApplied; }
 };
 
+/**
+ * True when the panel's rail is known to be on: the plan names no panel step,
+ * or the PMIC identified and the panel step ran and read back. A PMIC that did
+ * not identify leaves the rail unknown, which is not "on".
+ */
+bool panelRailUp(const Plan &plan, const Result &result);
+
 using DelayMs = void (*)(uint32_t ms);
 
 /**
@@ -91,8 +111,9 @@ using DelayMs = void (*)(uint32_t ms);
  *
  * Nothing is written when the identity read fails. The options run after the
  * rails in this order: the battery voltage channel and gauge
- * (enableBatteryMonitor()), the TS pin when the plan detaches it, the charge
- * current when the plan sets one, the backup charger, then the power key
+ * (enableBatteryMonitor()), the TS pin as the plan says, the charge voltage
+ * and then the charge current when the plan sets them, the backup charger, then
+ * the power key
  * interrupt and one discarded readPowerKey(). That last read is the latch
  * clear: REG 49 holds the press that powered the board on, or the release
  * after the previous soft power off, and a first poll would otherwise report
