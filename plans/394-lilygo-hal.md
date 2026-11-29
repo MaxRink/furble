@@ -67,7 +67,18 @@ path is finished.
 - The default clock source on the ESP32-S3 is XTAL
   (`soc/esp32s3/include/soc/clk_tree_defs.h` `I2C_CLK_SRC_DEFAULT =
   SOC_MOD_CLK_XTAL`) `[library: IDF 5.5.3]`, so DFS never moves SCL and the
-  driver takes no PM lock. The CLAUDE.md DFS rule is met.
+  driver needs no `ESP_PM_APB_FREQ_MAX` lock. It does take a power management
+  lock: for the XTAL source it creates one `ESP_PM_NO_LIGHT_SLEEP` lock per
+  bus (`components/esp_driver_i2c/i2c_common.c:287` and `:310`) and holds it from the
+  start of each transfer to its end (`components/esp_driver_i2c/i2c_master.c:690` and `:734`, released
+  on the error path too). That is acceptable against the CLAUDE.md DFS and
+  light-sleep traps: the trap is an APB-clocked peripheral under DFS, which
+  XTAL avoids, and the light-sleep lock is the protection the clock needs, not
+  a cost to remove, because light sleep gates the source mid-transfer. The
+  lock lives at most one transfer, bounded by `TIMEOUT_MS` (20 ms). The 50 Hz
+  key poll is two short transfers, a few hundred microseconds a poll at
+  400 kHz, so it blocks light sleep for well under 2 percent of the time; the
+  measured figure is a bench item.
 - The header names no ESP-IDF type, so the coupling ratchet's public-header scan
   stays flat and a host test reads it.
 
@@ -113,8 +124,9 @@ stays as the panel tier the UI and the display class key on. Removed:
 
 `include/FurbleAxpPower.h` and `src/FurbleAxpPower.cpp` are pure: a rail plan is
 an ordered list of `RailStep {rail, millivolts, on, coldBootOnly, settleMs}`
-plus the options `{protectedRails, chargeCurrentMa, detachTsPin, backupCharge,
-backupMillivolts, hasGpsRail, gpsRail}`.
+plus the options `{protectedRails, chargeCurrentMa, chargeMillivolts, ts,
+backupCharge, backupMillivolts, hasGpsRail, gpsRail, panelStep}`. `ts` is
+`TsPin::LEAVE`, `DETACH` (`disableTsPin()`) or `MEASURE` (`enableTsMeasure()`).
 
 `bringUp()`:
 
@@ -127,9 +139,11 @@ backupMillivolts, hasGpsRail, gpsRail}`.
    is "the plan minus the failed steps": no step is left half way between the
    eFuse state and the plan's, because every later step is still applied.
 3. Applies the options: `enableBatteryMonitor()` (REG 30 bit 0, REG 18 bit 3),
-   `disableTsPin()` when the plan says so, the charge current when the plan
-   sets one, the backup charger either way, the power key interrupts, and one
-   discarded `readPowerKey()`.
+   the TS choice, the charge voltage target (REG 64) and then the charge
+   current (REG 62) when the plan sets them, the backup charger either way, the
+   power key interrupts, and one discarded `readPowerKey()`. A charge target
+   that is not a REG 64 step is refused with no write and reported as options
+   not applied.
 
 The last read is the latch clear R6 found missing. REG 49 bits 3:0 are RW1C with
 a "System Reset" reset type (AXP2101 datasheet revision 1.4, 6.13.2.44)
@@ -142,21 +156,44 @@ PMIC bus and a driver with the plan's protected mask), the readiness flag, the
 50 Hz key poll and the platform entry points: `readBattery()` and
 `getBatteryStatus()` through `AxpPower::readBattery()`, `powerOff()` through the
 soft power off, and the GPS rail through the plan's `gpsRail` with read-back.
+`powerOff()` first disables the key interrupts and drains REG 49, as the
+vendor does before it sleeps the PMIC (LS1 `disablePeripherals()`,
+LoRaBoards.cpp lines 372 to 376, "Clear the PMU interrupt status before
+sleeping"): a status bit latches only while its enable is set (DS 6.12.1), so
+the release of the press that powered the board off cannot leave the next boot
+a phantom edge. A refused power off re-enables the key.
 The key poll feeds `LilyGo::Buttons::pmicKey()` and the click count
 `getPWRClickCount()` reports.
 
 The PMIC plan runs before `Display::begin()` on both boards, so the panel rail
-is up before the panel's first command. A PMIC that does not identify is logged
-and the panel is still tried (the T-Beam's existing policy): the Ultra's panel
-then draws into a dark rail rather than the image refusing to start.
+is up before the panel's first command. `Plan::panelStep` names the step that
+switches the panel's rail on (ALDO2, step 1, on the Ultra; ALDO1, step 5, on
+the T-Beam), and `AxpPower::panelRailUp()` is true only when the PMIC
+identified and that step read back. When it is false the platform logs it and
+never calls `Display::begin()`, so the display stays unready exactly as when
+the SH1106 probe gets no answer; the rest of the image (BLE, the remote, the
+battery) runs. A row with no PMIC (the T-Deck) is not gated.
 
 ### The power key as an input
 
-`LilyGo::PmicKeySteps` turns the per-poll REG 49 edge latches into a level and
-taps: a falling edge starts a hold, a rising edge ends it, and both in one poll
-are a whole press LVGL never saw as a level, so it is a tap and the level is
-unchanged. The short and long press latches are not used for navigation; the UI
-times a hold itself (`LEFT_LONG_PRESS_MS`, 800 ms), as on every other board.
+`LilyGo::PmicKeySteps` turns the per-poll REG 49 latches into a level and taps.
+The AXP2101 has no key level register (DS 6.13.2.1 and 6.13.2.17 carry none),
+so the level is rebuilt from the latches:
+
+- the short press latch is a completed click, which the vendor's own key loop
+  treats as "pressed" (LS1 `loopPMU()`, `isPekeyShortPressIrq()`): with a
+  falling edge in the same poll from rest it is a tap, and the key ends up;
+- both edges with no short press latch are contact bounce around one
+  transition, so the level flips: a bouncing press that ends down is held, and
+  the UI still gets its 800 ms hold;
+- a falling edge alone starts a hold and a rising edge alone ends it;
+- the long press latch without a rising edge holds, so a hold the edges lost
+  comes back once the PMIC's own long-press time passes.
+
+The UI still times the hold itself (`LEFT_LONG_PRESS_MS`, 800 ms), as on every
+other board. A release and a new press inside one 20 ms poll with no short
+latch reads as a release, the one case this cannot tell apart; it is marked
+`ponytail:` in the header.
 
 The Ultra mapping follows what the UI needs. BOOT is SELECT (the brief). The UI
 has two directions and a back gesture that lives only on the LEFT role
@@ -204,12 +241,26 @@ Options:
   battery capacity" `[vendor: LG1]`; the cell is 1100 mAh (plan 387 S11), so
   half is 550 mA. REG 62 steps by 100 mA above 200 mA, 01011b = 500 mA
   `[datasheet: DS 6.13.2.60]`, the step at or below both.
-- TS kept. The vendor enables `TS_MEASURE`, "the battery NTC temperature
-  detection function" `[vendor: LG1]`, and the schematic routes an NTC net from
-  the battery connector to the AXP2101 TS pin `[vendor: LG2]`, so a thermistor is
-  fitted and `disableTsPin()` would remove the charger's temperature guard.
-  REG 30 bit 1 resets to 1 and REG 50's TS function comes from eFuse
-  `[datasheet: DS 6.13.2.29, 6.13.2.46]`; furble writes neither.
+- Charge target 4.2 V, written. The vendor calls `setChargeVoltage(4288)`
+  `[vendor: LG1]`, but SensorLib v0.5.2 (`93d109d330a3b212b0a61236bbfcb1959df66f06`,
+  `src/pmic/xpowers/axp2101/AXP2101Charger.cpp` `AXP2101Charger::setChargeVoltage()`),
+  the library LilyGoLib pins, accepts only 5000, 4000, 4100, 4200, 4350 and
+  4400 and returns false for anything else without writing, so the shipped
+  firmware leaves REG 64 at its POR value, 011b = 4.2 V `[datasheet: DS
+  6.13.2.62]`. The product page gives the cell as "1100mA (4.07 Wh)" (plan 387
+  S11), 3.7 V nominal, a standard Li-ion cell whose full charge is 4.2 V
+  `[inferred]`; no cell datasheet is published, so 4.2 V is also the
+  conservative choice. REG 64 resets on a PMIC POR only, so a previous
+  firmware's value survives an ESP32 reset, which is why it is written.
+- TS kept and measured. The vendor enables `TS_MEASURE`, "the battery NTC
+  temperature detection function" `[vendor: LG1]`, and the schematic routes an
+  NTC net from the battery connector to the AXP2101 TS pin `[vendor: LG2]`, so
+  a thermistor is fitted and `disableTsPin()` would remove the charger's
+  temperature guard. furble calls `enableTsMeasure()`, REG 30 bit 1, because
+  that bit resets on a PMIC POR only `[datasheet: DS 6.13.2.29]` and any
+  XPowersLib-based firmware clears it at init (XPowersLib `initImpl()`
+  `disableTSPinMeasure()`). REG 50's TS function select and current source come
+  from eFuse and stay as they are, as the vendor leaves them.
 - Backup charger on at 3300 mV: `setButtonBatteryChargeVoltage(3300)` and
   `BTN_CHARGE` enabled, "VBACKUP 3.3V RTC Button battery" `[vendor: LG1]`. REG 18
   bit 2 resets to 0 `[datasheet: DS 6.13.2.14]`, so this is a write, not a
@@ -243,13 +294,21 @@ Options:
 - Charge current 500 mA, `setChargerConstantCurr(XPOWERS_AXP2101_CHG_CUR_500MA)`
   `[vendor: LS1]`. The cell is the user's 18650, so the vendor's value is kept.
   The previous image left REG 62 at its eFuse value.
-- TS left at its eFuse value. LS1's `beginPower()` never writes the TS
-  configuration (no `disableTSPinMeasure` anywhere in the file at that commit),
-  and that is the code the board ships and charges with. R1 S11 said the vendor
-  `LoRaBoards.cpp` detaches TS; at this commit it does not. The core schematic
-  places a part `Rt` on the TS pin whose fitted value the PDF text does not give
-  `[vendor: LS2]`, so whether a fixed resistor stands in for an NTC is
-  **UNVERIFIED**; leaving TS alone matches the shipped firmware either way.
+- Charge target 4.2 V, `setChargeTargetVoltage(XPOWERS_AXP2101_CHG_VOL_4V2)`
+  `[vendor: LS1, LoRaBoards.cpp line 265]`, written for the same POR reason.
+- TS detached. `beginPower()` calls `PMU->init()` `[vendor: LS1, line 69]`, and
+  the XPowersLib the repository pins runs `disableTSPinMeasure()` from
+  `initImpl()` (`lib/XPowersLib/src/XPowersAXP2101.tpp` line 3023, "Disable NTC
+  temperature detection by default") `[vendor: LS1]`. Meshtastic says the same
+  for this board: "TBeam1.1 /T-Beam S3-Core has no external TS detection, it
+  needs to be disabled, otherwise it will cause abnormal charging"
+  (`src/Power.cpp` lines 1325 to 1327) `[library: Meshtastic]`. The first
+  version of this plan read only `beginPower()` and missed the call inside
+  `init()`. The vendor clears REG 30 bit 1 alone; `disableTsPin()` also sets
+  REG 50 bit 4, the external fixed-input mode in which the TS voltage does not
+  gate the charger, and turns the TS current source off `[datasheet: DS 6.7.4.4,
+  6.13.2.46]`. That is the stronger form of the same decision: the datasheet
+  protects the battery temperature only with REG 50 bit 4 at 0.
 - Backup charger off, `disablePowerOutput(XPOWERS_VBACKUP)` `[vendor: LS1]`.
 - GPS rail ALDO4.
 
@@ -261,18 +320,18 @@ owner that cleared them.
 
 ## Deviations from the brief
 
-- **The panel is still tried when the PMIC does not identify.** The Ultra's old
-  `powerOn()` refused the panel when any rail failed. The plan now runs from the
-  platform before `Display::begin()`, and a failed PMIC is logged and does not
-  stop the panel, as on the T-Beam. `powerOn()` still returns false, and the
-  panel stays off, when the Ultra's XL9555 panel enable does not take (two
-  attempts).
+- **The panel is gated on its rail, not on the whole plan.** The Ultra's old
+  `powerOn()` refused the panel when any rail failed; now only the panel step
+  counts (`panelRailUp()`), on the T-Beam too, which used to try the OLED with
+  no PMIC. `powerOn()` still returns false, and the panel stays off, when the
+  Ultra's XL9555 panel enable does not take (two attempts).
 - **M5.BtnPWR is no longer fed on the T-Beam.** Nothing on a LilyGO input path
   reads it; the power key reaches the UI through `Buttons`, and the long press is
   timed there. `getPWRClickCount()` still counts short presses.
-- **The power key's own short and long press latches are not the gesture.** The
-  UI's 800 ms hold is the long press, as on every other board; the AXP2101's
-  long-press time is eFuse-set and furble does not program it.
+- **The power key's own short and long press latches help, but are not the
+  gesture.** They rebuild the level the edges cannot carry alone; the UI's
+  800 ms hold is still the long press, as on every other board, and the
+  AXP2101's long-press time is eFuse-set and furble does not program it.
 - **`FURBLE_PANEL_128X64` stays.** It selects the SH1106 class at compile time,
   so the other two panel classes are not linked into the T-Beam image; the pins
   and the geometry it uses come from the row.
@@ -287,12 +346,20 @@ owner that cleared them.
   between the right transfers, cold-boot-only steps, the probe gate that writes
   nothing, a NACK mid-plan (the failed step tried twice, recorded, and every
   later step still applied), a transient NACK absorbed, a protected-rail step
-  refused, the options and their order, the REG 49 drain after the interrupt
-  enable, the GPS rail read-back and the battery decode.
+  refused, the options and their order (REG 64 before REG 62, TS detach,
+  TS measure, an off-step charge target refused), the REG 49 drain after the
+  interrupt enable, `panelRailUp()` for a panel step that read back, one that
+  did not, an unidentified PMIC and a plan with no panel step, the GPS rail
+  read-back and the battery decode.
+- `hal-drivers`: `setChargeVoltage()` for every REG 64 step with bits 7:3 kept,
+  5.0 V and off-step targets refused with no write, and `enableTsMeasure()`
+  touching REG 30 alone.
 - `lilygo-family`, `lilygo-family-twatch-ultra`, `lilygo-family-tbeam`: every
   facts row including the T-Beam's, both rail plans stated from the vendor,
-  every pin against each image's PSRAM mode, the power key decoder and the
-  `Buttons` role each image's row names.
+  every pin against each image's PSRAM mode, the TS mode, charge target and
+  panel step of both plans, the power key decoder (a click in one poll, a
+  bouncing press that ends held, a bouncing release, the long press latch, a
+  late short latch) and the `Buttons` role each image's row names.
 - `board-profile-lilygo-twatch-ultra`: the Ultra row's battery caps and both
   power-off columns. `board-profile-tbeam` keeps its row.
 - Simulator: the Ultra's `hardware_model` row now carries the AXP2101 gauge, VBUS
@@ -300,46 +367,51 @@ owner that cleared them.
 
 ## Verification
 
-Run on this branch, macOS, 2026-11-29:
+Run on this branch, macOS, 2026-11-29, after the review fixes:
 
-- Host: `ctest` 242 of 242 pass, including the five new targets.
-  `tools/run_sanitized_host_tests.sh --clean` passes 238 of 238 under ASan and
-  UBSan.
-- Mutation check on `axp-power`: making a failed step stop the plan, and
-  dropping the REG 49 drain, each fail the test (five assertions between them).
-- Firmware, every env clean-built with `check_size_budget.py` and
-  `stack_budget.py` passing:
+- Host: `ctest` 242 of 242 pass, including the five new targets;
+  `hal-drivers` is 443 checks. `tools/run_sanitized_host_tests.sh --clean`
+  passes 238 of 238 under ASan and UBSan.
+- Mutation checks: making a failed step stop the plan, and dropping the REG 49
+  drain, fail `axp-power` (five assertions between them); reading a bounced
+  press as a tap again fails five `lilygo-family` assertions; a panel gate
+  that ignores the failed step fails `axp-power`.
+- Firmware, the six LilyGO envs clean-built with `check_size_budget.py` and
+  `stack_budget.py` passing, then `pio run -t clean`:
 
   | Env | Flash | DRAM | IRAM |
   | :--- | ---: | ---: | ---: |
-  | `lilygo-tbeam-supreme` | 1,904,192 / 3,145,728 | 46,772 / 48,128 | 112,640 / 113,664 |
-  | `lilygo-tbeam-supreme-debug` | 2,315,776 / 3,145,728 | 51,876 / 53,248 | 132,096 / 133,120 |
-  | `lilygo-twatch-ultra` | 1,918,224 / 6,291,456 | 47,188 / 49,152 | 112,384 / 115,712 |
-  | `lilygo-twatch-ultra-debug` | 2,332,944 / 6,291,456 | 52,300 / 54,272 | 132,096 / 136,192 |
-  | `lilygo-tdeck` | 1,920,208 / 6,291,456 | 47,472 / 49,152 | 114,944 / 115,712 |
+  | `lilygo-tbeam-supreme` | 1,904,592 / 3,145,728 | 46,772 / 48,128 | 112,640 / 113,664 |
+  | `lilygo-tbeam-supreme-debug` | 2,319,728 / 3,145,728 | 51,876 / 53,248 | 132,096 / 133,120 |
+  | `lilygo-twatch-ultra` | 1,918,656 / 6,291,456 | 47,188 / 49,152 | 112,384 / 115,712 |
+  | `lilygo-twatch-ultra-debug` | 2,333,392 / 6,291,456 | 52,300 / 54,272 | 132,096 / 136,192 |
+  | `lilygo-tdeck` | 1,921,616 / 6,291,456 | 47,472 / 49,152 | 114,944 / 115,712 |
   | `lilygo-tdeck-debug` | 2,338,336 / 6,291,456 | 52,716 / 54,272 | 135,168 / 136,192 |
-  | `m5stick-s3` | 1,898,928 / 3,145,728 | 46,792 / 48,128 | 114,944 / 115,712 |
-  | `m5stack-core2` | 1,946,880 / 6,291,456 | 56,080 / 57,344 | 121,036 / 121,856 |
 
-  The T-Beam ELF carries `i2c_new_master_bus` and `i2c_acquire_bus_handle` and
-  no `i2c_driver_install` or `check_i2c_driver_conflict`, so the legacy and new
-  I2C drivers are never linked together.
+  `m5stick-s3` (1,898,928 bytes) and `m5stack-core2` (1,946,880 bytes) passed
+  both budgets before the review fixes; every review change in shared sources
+  sits under `FURBLE_LILYGO_BOARD` or `FURBLE_HAS_AXP2101_HAL`. No LilyGO ELF
+  carries `i2c_driver_install` or `check_i2c_driver_conflict`, so the legacy
+  and new I2C drivers are never linked together.
 - Simulator, the three LilyGO binaries with `SDL_VIDEODRIVER=dummy`:
   `board-row-tdeck`, `tdeck-keyboard-nav`, `tdeck-gps-sd` (with
-  `FURBLE_SIM_SD=1`), `board-row-twatch-ultra`, `tbeam-supreme-l76k` and
-  `tbeam-supreme-m10s` pass. They stay uncertified in the manifest, because no
-  CI job builds a LilyGO simulator.
-- `tools/check_doc_citations.py`: 0 errors.
+  `FURBLE_SIM_SD=1`, its declared capability), `board-row-twatch-ultra`,
+  `tbeam-supreme-l76k` and `tbeam-supreme-m10s` pass. They stay uncertified in
+  the manifest, because no CI job builds a LilyGO simulator.
+- `tools/check_datasheet_citations.py` and `tools/check_doc_citations.py`: 0
+  errors. `tools/pre_review.py --base origin/master`: 14 gates pass.
 - No device has run any of it.
 
 ## UNVERIFIED
 
 1. The T-Beam core schematic part `Rt` on the TS pin: fitted or not, and its
-   value. The image leaves TS at eFuse, as the factory code does.
-2. The Ultra's charge termination voltage. The vendor calls
-   `setChargeVoltage(4288)`, which is not one of REG 64's codes; the driver has
-   no setter and the image leaves the reset value (4.2 V, revision 1.4 REG 64).
-   A 4.35 V cell would then stop short of full, which is the safe side.
+   value. The image detaches TS, as the vendor's init and Meshtastic do, so a
+   fixed resistor there no longer matters to the charger.
+2. The Ultra cell's chemistry. No cell datasheet is published; 3.7 V nominal
+   from the product page's 1100 mAh and 4.07 Wh points to a 4.2 V Li-ion cell,
+   and 4.2 V is what the shipped firmware charges to, because its 4288 mV call
+   writes nothing. If the cell were a 4.35 V part it would stop short of full,
+   which is the safe side.
 3. Whether a button cell is actually fitted on the Ultra. The vendor charges it,
    so the image does; a bench look confirms it.
 4. The AXP2101 power-key timings (on, off and the hardware power-off hold) on
@@ -366,4 +438,26 @@ Run on this branch, macOS, 2026-11-29:
   ("LDO1(VRTC) GPS BackUp" `[vendor: LG1]`) is confirmed on a device.
 - Powering the Ultra's ALDO3, ALDO4 and DLDO1 and the T-Beam's ALDO3, which only
   matters once furble drives the radio, the sensors or the NFC reader.
-- Programming the AXP2101 power-key timings and the charge voltage (REG 64).
+- Programming the AXP2101 power-key timings.
+- The rest of the stale `src/FurblePlatform.cpp` line citations. About 100
+  documents cite lines that were already wrong on master before this branch;
+  the remap tool moves them with this diff but cannot make them right. Only the
+  `docs/components/m5pm1.md` rows the review named (1, 3 and 12) are pointed at
+  their code here; the rest belong to the separate master citation resync.
+
+## Review record
+
+An independent review of `4afd1acd..87eb9835` confirmed both rail plans, the
+500 mA codes, the Ultra TS decision, the threading and the bus ownership, and
+found no blocker. Its findings, each checked against the cited source and
+fixed on this branch:
+
+| Id | Finding | Resolution |
+| :--- | :--- | :--- |
+| S1 | The vendor does detach TS on the T-Beam: `PMU->init()` runs XPowersLib `initImpl()` `disableTSPinMeasure()`, and Meshtastic records abnormal charging otherwise | Fixed. `TBEAM_PLAN.ts` is `TsPin::DETACH`; the plan comment, this plan and the plan 390 follow-up are corrected. Verified in the review's copies of `XPowersAXP2101.tpp` line 3023 and Meshtastic `Power.cpp` lines 1325 to 1327, and in LS1 `LoRaBoards.cpp` line 69 |
+| S2 | Nothing read `failedSteps`, though the header said the Ultra keeps its panel dark | Fixed. `Plan::panelStep` and `panelRailUp()` gate `Display::begin()`; `axp-power` and `lilygo-family` pin it |
+| S3 | REG 64 resets on a PMIC POR only, so a previous firmware's charge target survives | Fixed. `AXP2101::setChargeVoltage()` (REG 64, DS 6.13.2.62) with `hal-drivers` cases and `Plan::chargeMillivolts`; 4.2 V on both boards. The Ultra's vendor value 4288 is not a step and SensorLib writes nothing for it, so 4.2 V is both the shipped and the cell-safe value. The Ultra's TS measurement is set explicitly by `enableTsMeasure()`. UNVERIFIED 2 is restated |
+| N1 | The adapter claimed it takes no power management lock | Fixed in `include/FurbleI2c.h` and above: the driver holds `ESP_PM_NO_LIGHT_SLEEP` per transfer, which is what an XTAL-clocked transfer needs and does not touch the DFS trap |
+| N2 | Both edges in one poll read as a tap with the level released, so a bouncing press lost its hold | Fixed. The short and long press latches rebuild the level, with five new decoder cases |
+| N3 | The remap shifted many `src/FurblePlatform.cpp` citations that were already stale | The `docs/components/m5pm1.md` rows 1, 3 and 12 point at `updatePowerConfig()`, `m5pm1Access()` and `unlockDownloadRecovery()`; the rest are left for the master resync, listed under Not in this PR |
+| N4 | `powerOff()` did not drain REG 49 or disable the key interrupt before the cut | Fixed, citing LS1 `disablePeripherals()` |

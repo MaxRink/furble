@@ -411,6 +411,11 @@ rail plan are `LilyGo::Facts` columns picked by `FURBLE_LILYGO_ROW`, and
 `FURBLE_HAS_AXP2101_HAL` names no pin. The AXP2101 now gets the vendor's 500 mA
 charge current, its battery monitor enable, and a drain of the power-key latch
 after the interrupt enable, which R6 found missing. The BOOT and power key
-inputs are the LilyGO `Buttons` roles with plan 390's mapping. The TS pin stays
-at its eFuse value, as the factory code leaves it. See
-[394](394-lilygo-hal.md).
+inputs are the LilyGO `Buttons` roles with plan 390's mapping. The TS pin is
+detached from the charger: the vendor's `PMU->init()` (LoRaBoards.cpp:69) runs
+the pinned XPowersLib `initImpl()`, which calls `disableTSPinMeasure()`
+(lib/XPowersLib/src/XPowersAXP2101.tpp:3023), and Meshtastic `src/Power.cpp`
+lines 1325 to 1327 record abnormal charging on this board otherwise. The
+charge target is written at the vendor's 4.2 V (LoRaBoards.cpp:265), the key
+latch is drained again before power off, and the OLED is started only when its
+ALDO1 step read back. See [394](394-lilygo-hal.md).

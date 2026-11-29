@@ -42,9 +42,12 @@ no-probe return, and `Board::compiledProfile()` answers with the T-Beam row
 rather than with whatever M5Unified reports. Its facts row names the AXP2101 on
 the board's own I2C bus 1 (SDA 42, SCL 41), which the `lib/hal` register driver
 reaches through the shared I2C adapter, and the rail plan it runs: the vendor's
-order with the SX1262 and the M.2 rails left off, a 500 mA charge current, the
-TS pin at its eFuse setting as the factory code leaves it, and the power-key
-latch cleared at boot so a press before the boot is not a click. The OLED runs
+order with the SX1262 and the M.2 rails left off, a 500 mA charge current to
+4.2 V, the TS pin detached from the charger because the board has no battery
+thermistor (the vendor's PMIC library and Meshtastic both disable it, and
+Meshtastic records abnormal charging otherwise), and the power-key latch
+cleared at boot and before every power off, so a press before the boot is not
+a click. The panel is started only when its ALDO1 rail reads back on. The OLED runs
 through M5GFX's `Panel_SH110x` on bus 0 (SDA 17, SCL 18) with its address
 probed at 0x3C and then 0x3D, and is drawn at its real 128x64 geometry with
 24 px menu icons. BOOT is the left role and a press of the power key selects;
@@ -63,7 +66,9 @@ item in [plan 390](../plans/390-tbeam-supreme-port.md), not a measured result.
 The LilyGO T-Watch Ultra runs the same AXP2101 backend from its own row: ALDO1
 (microSD), ALDO2 (panel), BLDO1 (GNSS) and BLDO2 (speaker) at 3.3 V in the
 vendor's order, the unused DCDC2 to DCDC5 and CPUSLDO off, a 500 mA charge
-current for its 1100 mAh cell, the TS pin kept on the cell's thermistor and the
+current to 4.2 V for its 3.7 V nominal 1100 mAh cell, the TS pin kept on the
+cell's thermistor with its measurement enabled, the panel started only when its
+ALDO2 rail reads back on, and the
 RTC button cell charged at 3.3 V, as LilyGoLib does. The battery level is the
 AXP2101 E-gauge, so it reads only with a cell fitted and the gauge on. Its
 gestures:
