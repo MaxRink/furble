@@ -80,15 +80,6 @@ constexpr uint_fast8_t SIM_SCALE = 1;
 class SimPanel: public lgfx::LGFX_Device {
  public:
   SimPanel(void) {
-#if FURBLE_PANEL_128X64
-    // The T-Beam's panel is a fixed 128x64 module with no facts row: its
-    // geometry is the constant the driver programs.
-    auto cfg = m_Panel.config();
-    cfg.panel_width = TBEAM_PANEL_WIDTH;
-    cfg.panel_height = TBEAM_PANEL_HEIGHT;
-    cfg.memory_width = TBEAM_PANEL_WIDTH;
-    cfg.memory_height = TBEAM_PANEL_HEIGHT;
-#else
     const Facts &f = facts();
     auto cfg = m_Panel.config();
     // The SDL panel has no controller to program, so it models the driven
@@ -98,7 +89,6 @@ class SimPanel: public lgfx::LGFX_Device {
     cfg.panel_height = drivenHeight(f.panel);
     cfg.memory_width = drivenWidth(f.panel);
     cfg.memory_height = drivenHeight(f.panel);
-#endif
     // The controller's address-window offset has no meaning in a frame buffer
     // the SDL panel draws from its origin.
     cfg.offset_x = 0;
@@ -307,27 +297,18 @@ class QspiPanel: public lgfx::LGFX_Device {
 #endif  // !FURBLE_PANEL_128X64
 
 #if FURBLE_PANEL_128X64
-// LilyGO T-Beam Supreme: a 1.3 inch 128x64 SH1106 on the board's own I2C bus 0
-// at SDA 17 and SCL 18, with the 7-bit address strapped by R51 and R52 per
-// radio band. The magnetometer shares the bus and also answers 0x3C on some
-// variants, which is why both addresses are probed and the decision is the
-// header's choosePanelAddress().
-constexpr int8_t TBEAM_SDA = 17;
-constexpr int8_t TBEAM_SCL = 18;
-constexpr int8_t TBEAM_I2C_PORT = 0;
-constexpr uint32_t TBEAM_I2C_FREQ = 400000;
-constexpr uint8_t TBEAM_ADDRESS_PRIMARY = 0x3C;
+// A 128x64 SH1106 on the row's I2C bus (the T-Beam Supreme's bus 0 at SDA 17
+// and SCL 18), with the 7-bit address strapped per radio band. The
+// magnetometer shares the bus and also answers 0x3C on some variants, which is
+// why both addresses are probed and the decision is the header's
+// choosePanelAddress(). The geometry and the column offset are the row's
+// PanelWiring (src/FurbleLilyGo.cpp cites the offset); the init stream is the
+// 128x64 module's, so a row with another size is refused at start().
+constexpr uint32_t SH1106_I2C_FREQ = 400000;
+constexpr uint8_t SH1106_ADDRESS_PRIMARY = 0x3C;
 // The init list leaves contrast at 0x00, and the UI applies the stored
 // brightness only once it exists, so begin() leaves the panel visible.
-constexpr uint8_t TBEAM_BOOT_CONTRAST = 128;
-// The SH1106 has 132 columns of RAM for a 128 pixel window, and the 128x64
-// module shows columns 2 to 129. Both display drivers the vendor's factory code
-// names for this board use 2: U8g2 u8x8_d_ssd1306_128x64_noname.c
-// u8x8_sh1106_128x64_noname_display_info default_x_offset, and ThingPulse
-// SH1106Wire.h, which sends lower column address 0x02 per page
-// (LilyGo-LoRa-Series examples/Factory/utilities.h DISPLAY_MODEL and
-// DISPLAY_MODEL_SSD_LIB). A bench look confirms it.
-constexpr uint8_t TBEAM_OFFSET_X = 2;
+constexpr uint8_t SH1106_BOOT_CONTRAST = 128;
 
 /**
  * The 128x64 module, as a class derived from M5GFX's SH110x driver.
@@ -340,12 +321,13 @@ constexpr uint8_t TBEAM_OFFSET_X = 2;
 class Sh1106Panel64: public lgfx::Panel_SH110x {
  public:
   Sh1106Panel64(void) {
-    _cfg.panel_width = TBEAM_PANEL_WIDTH;
-    _cfg.panel_height = TBEAM_PANEL_HEIGHT;
-    _cfg.memory_width = TBEAM_PANEL_WIDTH;
-    _cfg.memory_height = TBEAM_PANEL_HEIGHT;
-    _cfg.offset_x = TBEAM_OFFSET_X;
-    _cfg.offset_y = 0;
+    const PanelWiring &panel = facts().panel;
+    _cfg.panel_width = panel.width;
+    _cfg.panel_height = panel.height;
+    _cfg.memory_width = panel.width;
+    _cfg.memory_height = panel.height;
+    _cfg.offset_x = panel.offsetX;
+    _cfg.offset_y = panel.offsetY;
   }
 
  protected:
@@ -355,17 +337,18 @@ class Sh1106Panel64: public lgfx::Panel_SH110x {
   }
 };
 
-/** The T-Beam's SH1106 over the board's own I2C bus. */
+/** The SH1106 over the row's I2C bus. */
 class Sh1106Panel: public lgfx::LGFX_Device {
  public:
   Sh1106Panel(void) {
+    const I2c::Bus &bus = facts().i2c.bus;
     auto cfg = m_Bus.config();
-    cfg.freq_write = TBEAM_I2C_FREQ;
-    cfg.freq_read = TBEAM_I2C_FREQ;
-    cfg.pin_scl = TBEAM_SCL;
-    cfg.pin_sda = TBEAM_SDA;
-    cfg.i2c_port = TBEAM_I2C_PORT;
-    cfg.i2c_addr = TBEAM_ADDRESS_PRIMARY;
+    cfg.freq_write = SH1106_I2C_FREQ;
+    cfg.freq_read = SH1106_I2C_FREQ;
+    cfg.pin_scl = bus.scl;
+    cfg.pin_sda = bus.sda;
+    cfg.i2c_port = bus.port;
+    cfg.i2c_addr = SH1106_ADDRESS_PRIMARY;
     // SH110x command and data control bytes, the M5GFX defaults.
     cfg.prefix_cmd = 0x00;
     cfg.prefix_data = 0x40;
@@ -382,7 +365,13 @@ class Sh1106Panel: public lgfx::LGFX_Device {
    * succeeds. A NACK on both leaves the display unready.
    */
   bool start(void) {
-    if (!lgfx::i2c::init(TBEAM_I2C_PORT, TBEAM_SDA, TBEAM_SCL).has_value()) {
+    const Facts &f = facts();
+    // The init stream programs a 64-row multiplex, so it fits one module size.
+    if ((f.panel.kind != PanelKind::SH1106_I2C) || (f.panel.width != TBEAM_PANEL_WIDTH)
+        || (f.panel.height != TBEAM_PANEL_HEIGHT)) {
+      return false;
+    }
+    if (!lgfx::i2c::init(f.i2c.bus.port, f.i2c.bus.sda, f.i2c.bus.scl).has_value()) {
       return false;
     }
     const uint8_t address = Detail::probePanel(probe);
@@ -395,7 +384,7 @@ class Sh1106Panel: public lgfx::LGFX_Device {
     if (!lgfx::LGFX_Device::init_without_reset(false)) {
       return false;
     }
-    setBrightness(TBEAM_BOOT_CONTRAST);
+    setBrightness(SH1106_BOOT_CONTRAST);
     return true;
   }
 
@@ -404,12 +393,12 @@ class Sh1106Panel: public lgfx::LGFX_Device {
 
  private:
   static bool probe(uint8_t address) {
+    const uint8_t port = facts().i2c.bus.port;
     return Detail::probeAddress(
-        [address]() {
-          return lgfx::i2c::beginTransaction(TBEAM_I2C_PORT, address, TBEAM_I2C_FREQ, false)
-              .has_value();
+        [port, address]() {
+          return lgfx::i2c::beginTransaction(port, address, SH1106_I2C_FREQ, false).has_value();
         },
-        []() { return lgfx::i2c::endTransaction(TBEAM_I2C_PORT).has_value(); });
+        [port]() { return lgfx::i2c::endTransaction(port).has_value(); });
   }
 };
 #endif  // FURBLE_PANEL_128X64
@@ -438,13 +427,13 @@ bool begin(void) {
   if (s_Ready) {
     return true;
   }
-#if !defined(FURBLE_SIM) && !FURBLE_PANEL_128X64
-  // The board's peripheral gate and PMIC rails come up before the panel: on the
-  // T-Watch Ultra the panel supply is switched by the XL9555 output that
-  // powerOn() sets, and on the T-Deck the panel sits behind GPIO10, which
-  // powerOn() raises and lets settle. The T-Beam
-  // has no such gate: Platform::init() brings its AXP2101 rails up first and
-  // the OLED sits on ALDO1, which is never cut at runtime.
+#if !defined(FURBLE_SIM)
+  // The board's peripheral gates come up before the panel, after the platform
+  // ran the row's PMIC plan: on the T-Watch Ultra the panel supply is switched
+  // by the XL9555 output that powerOn() sets, and on the T-Deck the panel sits
+  // behind GPIO10, which powerOn() raises and lets settle. The T-Beam has no
+  // gate, so powerOn() has nothing to do there: its OLED sits on ALDO1, which
+  // the plan brings up and never cuts at runtime.
   if (!powerOn()) {
     return false;
   }

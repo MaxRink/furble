@@ -3,17 +3,18 @@
 #include "FurbleBoardCaps.h"
 
 /*
- * The board I/O side of the LilyGO seam: the input pins, the keyboard bus and
- * the rail bring-up. src/FurbleLilyGo.cpp keeps the family facts and the pure
- * decoders so the host test can pin them without a bus or a GPIO.
+ * The board I/O side of the LilyGO seam: the input pins, the keyboard and
+ * expander on the shared I2C adapter, and the peripheral gates. The PMIC and
+ * its rail plan belong to the platform (src/FurblePlatform.cpp), which runs the
+ * row's plan before the panel comes up. src/FurbleLilyGo.cpp keeps the family
+ * facts and the pure decoders so the host test can pin them without a bus or a
+ * GPIO.
  *
  * Nothing here runs on an M5 board, and nothing here runs in a host test: the
  * whole file is behind the LilyGO capability macro plus the simulator arm,
  * which is why it may include the driver headers.
  */
 #if FURBLE_LILYGO_BOARD
-
-#include <cstring>
 
 #if defined(FURBLE_SIM) || defined(FURBLE_LILYGO_NO_DEVICE_IO)
 
@@ -29,8 +30,10 @@ bool Buttons::begin(void) {
   m_Pending = 0;
   m_Releasing = 0;
   m_Held = 0;
+  m_PmicLevel = 0;
   m_Samples = 0;
   m_Trackball.reset();
+  m_PmicKey.reset();
   return true;
 }
 
@@ -50,14 +53,13 @@ bool powerOn(void) {
 #include <driver/gpio.h>
 #include <lgfx/v1/platforms/common.hpp>
 
-#include "AXP2101.h"
+#include "FurbleI2c.h"
 #include "XL9555.h"
 
 namespace Furble {
 namespace LilyGo {
 namespace {
 
-constexpr uint32_t I2C_FREQ = 400000;
 // The keyboard is polled, because nothing tells the host a key is waiting: the
 // schematic's C3_INT net to GPIO46 is never driven by the shipped keyboard
 // firmware (T-Deck examples/Keyboard_ESP32C3/Keyboard_ESP32C3.ino has no
@@ -71,15 +73,24 @@ constexpr uint32_t KEYBOARD_POLL_SAMPLES = 4;
 // panel resets with its supply, which GPIO10 switches on. The panel's first
 // command must not arrive inside that window.
 constexpr uint32_t PERIPHERAL_SETTLE_MS = 120;
-// The AXP2101 identity read gets three attempts, as on the T-Beam: one lost
-// transaction must not cost the panel its rails for the whole session.
-constexpr uint8_t PMIC_PROBE_ATTEMPTS = 3;
-constexpr uint32_t PMIC_PROBE_RETRY_MS = 2;
 // The T-Deck keyboard controller runs its bus at 100 kHz: the vendor's
 // Keyboard_T_Deck_Master example calls Wire.begin(SDA, SCL) and its slave
 // firmware calls Wire.begin(0x55, SDA, SCL, 100000UL). A faster clock is a
 // bench check, not a guess to make here.
 constexpr uint32_t KEYBOARD_I2C_FREQ = 100000;
+// The XL9555 and the AXP2101 share the Ultra's bus at 400 kHz, the rate the
+// lgfx adapters this replaced used for both.
+constexpr uint32_t EXPANDER_I2C_FREQ = 400000;
+
+I2c::Device &keyboardDevice(void) {
+  static I2c::Device device(facts().i2c.bus, facts().i2c.keyboardAddress, KEYBOARD_I2C_FREQ);
+  return device;
+}
+
+I2c::Device &expanderDevice(void) {
+  static I2c::Device device(facts().i2c.bus, facts().i2c.expanderAddress, EXPANDER_I2C_FREQ);
+  return device;
+}
 
 void configureInputPin(int8_t pin) {
   if (pin < 0) {
@@ -102,116 +113,21 @@ bool readPin(int8_t pin) {
 }
 
 /**
- * The AXP2101 and the XL9555 on the T-Watch Ultra's I2C bus.
- *
- * Uses the pure register drivers in lib/hal, which carry the datasheet
- * citations, and the same lgfx I2C transport the panel uses. Only the rails
- * this port draws from are switched: ALDO2 (display), ALDO1 (SD card), BLDO2
- * (speaker amplifier) and BLDO1 (GNSS), plus VRTC which has no enable bit and
- * keeps the receiver's backup alive. LDO/DLDO rails furble does not use are
- * left as the vendor firmware leaves them.
+ * Raise the expander output that enables the panel supply. The expander is
+ * on the board bus, so one lost transfer gets a second attempt before the panel
+ * is given up for the session.
  */
-class AxpBus: public HAL::RegisterBus {
- public:
-  explicit AxpBus(uint8_t port) : m_Port(port) {}
-
-  bool read(uint8_t reg, uint8_t *data, size_t length) override {
-    if ((data == nullptr) || (length == 0)) {
-      return false;
-    }
-    return lgfx::i2c::readRegister(m_Port, HAL::AXP2101::ADDRESS, reg, data, length, I2C_FREQ)
-        .has_value();
+bool enablePanelSupply(const Facts &f) {
+  if ((f.i2c.expanderAddress == 0) || (f.i2c.expanderPanelPin < 0)) {
+    return true;
   }
-
-  bool write(uint8_t reg, const uint8_t *data, size_t length) override {
-    if ((data == nullptr) || (length == 0) || (length >= (sizeof(m_Packet) - 1))) {
-      return false;
-    }
-    m_Packet[0] = reg;
-    memcpy(&m_Packet[1], data, length);
-    return lgfx::i2c::transactionWrite(m_Port, HAL::AXP2101::ADDRESS, m_Packet,
-                                       static_cast<uint8_t>(length + 1), I2C_FREQ)
-        .has_value();
-  }
-
- private:
-  uint8_t m_Port;
-  uint8_t m_Packet[8] = {};
-};
-
-class ExpanderBus: public HAL::RegisterBus {
- public:
-  explicit ExpanderBus(uint8_t port) : m_Port(port) {}
-
-  bool read(uint8_t reg, uint8_t *data, size_t length) override {
-    if ((data == nullptr) || (length == 0)) {
-      return false;
-    }
-    return lgfx::i2c::readRegister(m_Port, HAL::XL9555::ADDRESS_BASE, reg, data, length, I2C_FREQ)
-        .has_value();
-  }
-
-  bool write(uint8_t reg, const uint8_t *data, size_t length) override {
-    if ((data == nullptr) || (length == 0) || (length >= (sizeof(m_Packet) - 1))) {
-      return false;
-    }
-    m_Packet[0] = reg;
-    memcpy(&m_Packet[1], data, length);
-    return lgfx::i2c::transactionWrite(m_Port, HAL::XL9555::ADDRESS_BASE, m_Packet,
-                                       static_cast<uint8_t>(length + 1), I2C_FREQ)
-        .has_value();
-  }
-
- private:
-  uint8_t m_Port;
-  uint8_t m_Packet[8] = {};
-};
-
-/** XL9555 pin 7 is the panel supply enable (LilyGoLib EXPANDS_DISP_EN). */
-constexpr uint8_t EXPANDER_DISPLAY_ENABLE = 7;
-
-bool bringUpUltra(void) {
-  const Facts &facts = factsFor(BoardId::TWATCH_ULTRA);
-  if (!lgfx::i2c::init(facts.i2c.port, facts.i2c.sda, facts.i2c.scl).has_value()) {
+  I2c::Device &bus = expanderDevice();
+  if (!bus.open()) {
     return false;
   }
-
-  AxpBus axp_bus(facts.i2c.port);
-  // No rail is protected here: this is board bring-up, not a power backend
-  // that hands rails to a holder, so the mask that would keep one on is empty.
-  HAL::AXP2101 pmic(axp_bus, 0);
-  bool identified = false;
-  for (uint8_t attempt = 0; (attempt < PMIC_PROBE_ATTEMPTS) && !identified; ++attempt) {
-    identified = pmic.probe();
-    if (!identified) {
-      lgfx::delay(PMIC_PROBE_RETRY_MS);
-    }
-  }
-  if (!identified) {
-    return false;
-  }
-
-  struct RailPlan {
-    HAL::AXP2101::Rail rail;
-    uint16_t millivolts;
-  };
-  // LilyGoLib docs/hardware/lilygo-t-watch-ultra.md, "Power Management
-  // Channels": ALDO1 SD, ALDO2 display, BLDO1 GNSS, BLDO2 speaker.
-  static constexpr RailPlan RAILS[] = {
-      {HAL::AXP2101::Rail::ALDO2, 3300},
-      {HAL::AXP2101::Rail::ALDO1, 3300},
-      {HAL::AXP2101::Rail::BLDO2, 3300},
-      {HAL::AXP2101::Rail::BLDO1, 3300},
-  };
-  for (const RailPlan &plan : RAILS) {
-    if (!pmic.setLdoVoltage(plan.rail, plan.millivolts) || !pmic.setRail(plan.rail, true)) {
-      return false;
-    }
-  }
-
-  ExpanderBus expander_bus(facts.i2c.port);
-  HAL::XL9555 expander(expander_bus);
-  return expander.setOutput(EXPANDER_DISPLAY_ENABLE, true);
+  HAL::XL9555 expander(bus);
+  const auto pin = static_cast<uint8_t>(f.i2c.expanderPanelPin);
+  return expander.setOutput(pin, true) || expander.setOutput(pin, true);
 }
 
 void driveHigh(int8_t pin) {
@@ -227,15 +143,12 @@ void driveHigh(int8_t pin) {
 
 bool powerOn(void) {
   const Facts &f = facts();
-  // The supplies first, the gate or the PMIC rails, so a select is never
-  // driven into an unpowered part.
-  bool powered = true;
+  // The supplies first, the gate or the expander enable (the PMIC rails ran
+  // already), so a select is never driven into an unpowered part.
   if (f.peripheralPower >= 0) {
     driveHigh(f.peripheralPower);
   }
-  if (f.panel.kind == PanelKind::CO5300_QSPI) {
-    powered = bringUpUltra();
-  }
+  const bool powered = enablePanelSupply(f);
   // Every other device on a shared SPI bus is deselected before anything is
   // clocked on it, as the vendor does right after the supply.
   for (const int8_t pin : f.idleHigh) {
@@ -260,23 +173,20 @@ bool Buttons::begin(void) {
   m_Pending = 0;
   m_Releasing = 0;
   m_Held = 0;
+  m_PmicLevel = 0;
   m_Samples = 0;
   m_Trackball.reset();
+  m_PmicKey.reset();
 
   if (f.i2c.keyboardAddress == 0) {
     return true;
   }
-  if (!lgfx::i2c::init(f.i2c.port, f.i2c.sda, f.i2c.scl).has_value()) {
-    return false;
-  }
   // The controller needs time to bring its matrix up after the peripheral rail
   // comes on; the vendor's own master example waits 500 ms before its first
-  // read and treats a NACK as "keyboard offline". One probe here reports the
-  // same thing without stalling the UI.
+  // read and treats a NACK as "keyboard offline". One read here reports the
+  // same thing without stalling the UI, and the UI retries begin().
   uint8_t pending = 0;
-  return lgfx::i2c::transactionRead(f.i2c.port, f.i2c.keyboardAddress, &pending, 1,
-                                    KEYBOARD_I2C_FREQ)
-      .has_value();
+  return keyboardDevice().open() && keyboardDevice().receive(&pending, 1);
 }
 
 void Buttons::sample(void) {
@@ -294,15 +204,28 @@ void Buttons::sample(void) {
   if (step != Nav::NONE) {
     injectNav(step);
   }
-  if (readPin(f.input.trackballClick) || readPin(f.input.sideButton)) {
+  if (readPin(f.input.trackballClick)) {
     levels |= 0x04;
+  }
+  if (readPin(f.input.sideButton)) {
+    switch (f.input.sideButtonRole) {
+      case Nav::LEFT:
+        levels |= 0x01;
+        break;
+      case Nav::RIGHT:
+        levels |= 0x02;
+        break;
+      case Nav::SELECT:
+        levels |= 0x04;
+        break;
+      case Nav::NONE:
+        break;
+    }
   }
 
   if ((f.i2c.keyboardAddress != 0) && ((m_Samples % KEYBOARD_POLL_SAMPLES) == 0)) {
     uint8_t key = 0;
-    if (lgfx::i2c::transactionRead(f.i2c.port, f.i2c.keyboardAddress, &key, 1, KEYBOARD_I2C_FREQ)
-            .has_value()
-        && (key != 0)) {
+    if (keyboardDevice().receive(&key, 1) && (key != 0)) {
       // Queued, never latched for one sample: LVGL reads the input devices every
       // 33 ms and this sampler runs every 5 ms, so a key that lived for a
       // single sample would be lost about six times in seven.

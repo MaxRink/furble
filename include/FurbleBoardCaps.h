@@ -35,15 +35,27 @@
 #define FURBLE_HAS_GPS_BURST_LOCK 0
 #endif
 
-// A board image built for one LilyGO product.
+// A board image built for one LilyGO product, and which one.
 //
 // M5Unified does not detect these boards, so the profile row comes from the
 // build macro (Board::compiledProfile()), the panel is Furble's own
-// lgfx::LGFX_Device (include/FurbleDisplay.h) and the input devices are
-// Furble's own (include/FurbleLilyGo.h). The LilyGO facts for the family live
-// in include/FurbleLilyGo.h; a new LilyGO board adds a row there and one arm
-// here. See plans/387-lilygo-family-port.md.
-#if defined(FURBLE_LILYGO_TDECK) || defined(FURBLE_LILYGO_TWATCH_ULTRA)
+// lgfx::LGFX_Device (include/FurbleDisplay.h), the input devices are Furble's
+// own and the PMIC is driven through lib/hal (include/FurbleLilyGo.h). Every
+// board fact lives in that header's facts row, which FURBLE_LILYGO_ROW picks:
+// the value is a LilyGo::BoardId, -1 on every other image. This is the one
+// place a LilyGO board macro is read; a new LilyGO board adds a facts row and
+// one arm here. See plans/387-lilygo-family-port.md and plans/394-lilygo-hal.md.
+#if defined(FURBLE_LILYGO_TDECK)
+#define FURBLE_LILYGO_ROW 0
+#elif defined(FURBLE_LILYGO_TWATCH_ULTRA)
+#define FURBLE_LILYGO_ROW 1
+#elif defined(FURBLE_LILYGO_TBEAM_SUPREME)
+#define FURBLE_LILYGO_ROW 2
+#else
+#define FURBLE_LILYGO_ROW -1
+#endif
+
+#if FURBLE_LILYGO_ROW >= 0
 #define FURBLE_LILYGO_BOARD 1
 #else
 #define FURBLE_LILYGO_BOARD 0
@@ -51,8 +63,7 @@
 
 // The console runs on the ESP32-S3 USB Serial/JTAG port, not on UART0. Every
 // LilyGO board here is an ESP32-S3 with the native USB port.
-#if defined(FURBLE_M5STICKS3) || FURBLE_LILYGO_BOARD || defined(FURBLE_USB_CONSOLE) \
-    || defined(FURBLE_LILYGO_TBEAM_SUPREME)
+#if defined(FURBLE_M5STICKS3) || FURBLE_LILYGO_BOARD || defined(FURBLE_USB_CONSOLE)
 #define FURBLE_HAS_USB_SERIAL_JTAG_CONSOLE 1
 #else
 #define FURBLE_HAS_USB_SERIAL_JTAG_CONSOLE 0
@@ -67,12 +78,13 @@
 #define FURBLE_HAS_SD 1
 #endif
 
-// Software-readable VBUS. The Waveshare ESP32-S3-ETH exposes none, and neither
-// LilyGO board here wires a charger status input to the SoC: the T-Deck's
-// charger drives a charge LED and the T-Watch Ultra's AXP2101 reports charging
-// over I2C, which this port does not read yet. A zero column keeps M5Unified's
-// undriven judgement out of the battery display.
-#if defined(FURBLE_WAVESHARE_S3_ETH) || FURBLE_LILYGO_BOARD || defined(FURBLE_LILYGO_TBEAM_SUPREME)
+// Software-readable VBUS voltage. The Waveshare ESP32-S3-ETH exposes none, and
+// no LilyGO board here measures it: the T-Deck's charger drives a charge LED
+// only, and the AXP2101 on the T-Watch Ultra and the T-Beam Supreme reports a
+// VBUS-good status bit, not a voltage, which getBatteryStatus() reports through
+// its own path. A zero column keeps M5Unified's undriven judgement out of the
+// battery display.
+#if defined(FURBLE_WAVESHARE_S3_ETH) || FURBLE_LILYGO_BOARD
 #define FURBLE_HAS_VBUS_SENSE 0
 #else
 #define FURBLE_HAS_VBUS_SENSE 1
@@ -81,9 +93,9 @@
 // An internal I2C bus with devices M5Unified can identify. The Waveshare has
 // none: the pins M5Unified would use for one are the camera header and W5500
 // pins, so opening In_I2C there manufactures bus traffic on a pin that is not
-// a bus. Neither LilyGO image opens M5Unified's In_I2C: the T-Deck keyboard and
-// the T-Watch Ultra PMIC/expander sit on their own buses, driven here.
-#if defined(FURBLE_WAVESHARE_S3_ETH) || FURBLE_LILYGO_BOARD || defined(FURBLE_LILYGO_TBEAM_SUPREME)
+// a bus. No LilyGO image opens M5Unified's In_I2C: the T-Deck keyboard, the
+// PMICs, the expander and the T-Beam OLED sit on the buses the facts row names.
+#if defined(FURBLE_WAVESHARE_S3_ETH) || FURBLE_LILYGO_BOARD
 #define FURBLE_HAS_INTERNAL_I2C 0
 #else
 #define FURBLE_HAS_INTERNAL_I2C 1
@@ -134,10 +146,12 @@
 #define FURBLE_PANEL_PAIRED_WINDOW 0
 #endif
 
-// The AXP2101 through lib/hal and its RegisterBus adapter, instead of the board
-// support library's own path. The T-Beam image also builds its panel here, so
-// it shares the LilyGO display path without being a LilyGO-PMIC board.
-#if defined(FURBLE_LILYGO_TBEAM_SUPREME)
+// The AXP2101 through lib/hal on the shared I2C adapter (include/FurbleI2c.h),
+// driven by the facts row's rail plan (include/FurbleAxpPower.h): battery level,
+// voltage and charge state, the GPS rail, the power key and soft power off. The
+// T-Watch Ultra and the T-Beam Supreme; the bus, the rails and the options are
+// the row's, never this macro's.
+#if defined(FURBLE_LILYGO_TWATCH_ULTRA) || defined(FURBLE_LILYGO_TBEAM_SUPREME)
 #define FURBLE_HAS_AXP2101_HAL 1
 #else
 #define FURBLE_HAS_AXP2101_HAL 0
@@ -156,12 +170,9 @@
 // instead of M5Unified's M5.Display, because M5Unified detects nothing it can
 // drive. Every display call site keys on this one capability: the UI, the boot
 // screen, the SD service and the platform.
-#define FURBLE_HAS_OWN_PANEL (FURBLE_LILYGO_BOARD || FURBLE_PANEL_128X64)
+#define FURBLE_HAS_OWN_PANEL FURBLE_LILYGO_BOARD
 
 // A portrait Stick panel, 80 or 135 pixels wide, or the T-Beam's 128x64 OLED.
 #define FURBLE_PANEL_NARROW (FURBLE_PANEL_80X160 || FURBLE_PANEL_135X240 || FURBLE_PANEL_128X64)
-
-// Any panel with room for the wide layouts. At most one large class is 1.
-#define FURBLE_PANEL_LARGE (FURBLE_PANEL_320X240 || FURBLE_PANEL_410X502)
 
 #endif

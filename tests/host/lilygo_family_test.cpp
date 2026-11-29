@@ -1,19 +1,28 @@
-// Pins the LilyGO family facts, the keyboard decoder and the trackball step
-// decoder, and checks every facts pin against the PSRAM mode of its image.
+// Pins the LilyGO family facts, the AXP2101 rail plans, the keyboard decoder,
+// the trackball and power key step decoders, and checks every facts pin against
+// the PSRAM mode of its image.
 //
 // The facts are wiring: a wrong pin here is a port that drives another chip's
 // bus. Every value is from a LilyGO document, with the URL and retrieval date
-// in plans/387-lilygo-family-port.md, and the test states them from the vendor,
-// never from the table it is checking. The decoders are the keyboard protocol,
-// which the vendor's keyboard firmware source defines: one character per press,
-// 0x0D for Enter, 0x08 for Backspace and 0x00 for nothing.
+// in plans/387-lilygo-family-port.md, plans/390-tbeam-supreme-port.md and
+// plans/394-lilygo-hal.md, and the test states them from the vendor, never from
+// the table it is checking. The decoders are the keyboard protocol, which the
+// vendor's keyboard firmware source defines: one character per press, 0x0D for
+// Enter, 0x08 for Backspace and 0x00 for nothing.
+//
+// The same source builds once per LilyGO image (lilygo-family,
+// lilygo-family-twatch-ultra, lilygo-family-tbeam), because facts() and the
+// power key role answer from the build macro.
 
 #include <cstring>
 #include <iostream>
 #include <string>
 
+#include "FurbleBoardCaps.h"
 #include "FurbleLilyGo.h"
 
+using Furble::AxpPower::Plan;
+using Furble::AxpPower::RailStep;
 using Furble::LilyGo::BoardId;
 using Furble::LilyGo::Nav;
 using Furble::LilyGo::PanelKind;
@@ -59,15 +68,17 @@ void checkTdeck(void) {
 
   // I2C SDA 18, SCL 8; keyboard controller at 0x55 (Keyboard_ESP32C3.ino
   // I2C_DEV_ADDR); no PMIC and no IO expander on this board.
-  check(f.i2c.sda == 18 && f.i2c.scl == 8, n + " I2C pins");
+  check(f.i2c.bus.sda == 18 && f.i2c.bus.scl == 8 && f.i2c.bus.port == 0, n + " I2C pins");
   check(f.i2c.keyboardAddress == 0x55, n + " keyboard controller address");
-  check(f.i2c.pmicAddress == 0 && f.i2c.expanderAddress == 0, n + " no PMIC or expander");
+  check(f.i2c.expanderAddress == 0 && f.i2c.expanderPanelPin == -1, n + " no IO expander");
+  check(f.pmic.address == 0 && f.pmic.plan == nullptr, n + " no PMIC");
 
   // Trackball right 2, up 3, left 1, down 15, click 0; no side button.
   check(f.input.trackballRight == 2 && f.input.trackballUp == 3, n + " trackball right/up");
   check(f.input.trackballLeft == 1 && f.input.trackballDown == 15, n + " trackball left/down");
   check(f.input.trackballClick == 0, n + " trackball center shares GPIO0");
-  check(f.input.sideButton == -1, n + " has no side button");
+  check(f.input.sideButton == -1 && f.input.sideButtonRole == Nav::NONE, n + " has no side button");
+  check(f.input.pmicKeyRole == Nav::NONE, n + " has no PMIC power key");
 
   // MAX98357A: BCLK 7, WS 5, data out 6.
   check(f.speaker.bck == 7 && f.speaker.ws == 5 && f.speaker.dataOut == 6, n + " I2S speaker pins");
@@ -125,17 +136,24 @@ void checkUltra(void) {
   check(f.panel.offsetX + f.panel.width - 1 == 431, n + " the last column is 431");
   check(!f.panel.invert, n + " AMOLED is not inverted");
 
-  // I2C SDA 3, SCL 2; AXP2101 at 0x34 and XL9555 at 0x20; no I2C keyboard.
-  check(f.i2c.sda == 3 && f.i2c.scl == 2, n + " I2C pins");
-  check(f.i2c.pmicAddress == 0x34, n + " AXP2101 address");
-  check(f.i2c.expanderAddress == 0x20, n + " XL9555 address");
+  // I2C SDA 3, SCL 2; AXP2101 at 0x34 and XL9555 at 0x20 (V1.0 schematic p. 3
+  // "I2C Address:0x20"), pin 7 the panel supply (LilyGoLib EXPANDS_DISP_EN); no
+  // I2C keyboard. The PMIC is on the same bus.
+  check(f.i2c.bus.sda == 3 && f.i2c.bus.scl == 2 && f.i2c.bus.port == 0, n + " I2C pins");
+  check(f.i2c.expanderAddress == 0x20 && f.i2c.expanderPanelPin == 7, n + " XL9555 address");
   check(f.i2c.keyboardAddress == 0, n + " no I2C key matrix");
+  check(f.pmic.bus.sda == 3 && f.pmic.bus.scl == 2 && f.pmic.bus.port == 0,
+        n + " the AXP2101 shares the board bus");
+  check(f.pmic.address == 0x34 && f.pmic.plan != nullptr, n + " AXP2101 at 0x34 with a plan");
 
-  // No trackball; BOOT on GPIO0 is the only user switch.
+  // No trackball. BOOT on GPIO0 is SELECT and the power key is LEFT, so the
+  // watch can move focus and the long press on LEFT is back.
   check(f.input.trackballLeft == -1 && f.input.trackballRight == -1 && f.input.trackballUp == -1
             && f.input.trackballDown == -1 && f.input.trackballClick == -1,
         n + " has no trackball");
-  check(f.input.sideButton == 0, n + " side button is BOOT on GPIO0");
+  check(f.input.sideButton == 0 && f.input.sideButtonRole == Nav::SELECT,
+        n + " side button is BOOT on GPIO0, the select role");
+  check(f.input.pmicKeyRole == Nav::LEFT, n + " the AXP2101 power key is the left role");
 
   // MAX98357A: BCLK 9, WS 10, data out 11.
   check(f.speaker.bck == 9 && f.speaker.ws == 10 && f.speaker.dataOut == 11,
@@ -148,6 +166,168 @@ void checkUltra(void) {
   // LilyGoUltra::initShareSPIPins() drives high.
   check(f.idleHigh[0] == 4 && f.idleHigh[1] == 36 && f.idleHigh[2] == 21,
         n + " holds the NFC, LoRa and SD selects high");
+}
+
+void checkTbeam(void) {
+  const auto &f = Furble::LilyGo::factsFor(BoardId::TBEAM_SUPREME);
+  const std::string n = "T-Beam Supreme";
+  check(f.id == BoardId::TBEAM_SUPREME, n + " row id");
+  check(std::strcmp(f.name, "T-Beam S") == 0, n + " name");
+  check(f.spi.sck == -1 && f.qspi.sck == -1, n + " no SPI or quad-SPI panel bus");
+
+  // SH1106 128x64 with a 2 column offset: U8g2 u8x8_sh1106_128x64_noname
+  // default_x_offset 2 and ThingPulse SH1106Wire.h lower column 0x02.
+  check(f.panel.kind == PanelKind::SH1106_I2C, n + " SH1106 over I2C");
+  check(f.panel.cs == -1 && f.panel.dc == -1 && f.panel.rst == -1 && f.panel.backlight == -1,
+        n + " an I2C OLED has no select, D/C, reset or backlight line");
+  check(f.panel.width == 128 && f.panel.height == 64 && f.panel.rotation == 0,
+        n + " 128x64 at rotation 0");
+  check(f.panel.offsetX == 2 && f.panel.offsetY == 0, n + " columns 2 to 129 of the SH1106 RAM");
+
+  // LilyGo-LoRa-Series examples/Factory/utilities.h T_BEAM_S3_SUPREME: the OLED
+  // on I2C_SDA 17 / I2C_SCL 18, the PMIC on I2C1_SDA 42 / I2C1_SCL 41.
+  check(f.i2c.bus.sda == 17 && f.i2c.bus.scl == 18 && f.i2c.bus.port == 0, n + " OLED bus 0");
+  check(f.i2c.keyboardAddress == 0 && f.i2c.expanderAddress == 0, n + " no keyboard or expander");
+  check(f.pmic.bus.sda == 42 && f.pmic.bus.scl == 41 && f.pmic.bus.port == 1,
+        n + " AXP2101 on bus 1");
+  check(f.pmic.address == 0x34 && f.pmic.plan != nullptr, n + " AXP2101 at 0x34 with a plan");
+  check(f.pmic.bus.port != f.i2c.bus.port,
+        n + " the PMIC bus is not the OLED's, which M5GFX drives through lgfx::i2c");
+
+  // BOOT_PIN 0 is LEFT and the power key SELECT, the plan 390 mapping.
+  check(f.input.sideButton == 0 && f.input.sideButtonRole == Nav::LEFT, n + " BOOT is left");
+  check(f.input.pmicKeyRole == Nav::SELECT, n + " the power key is select");
+  check(f.input.trackballClick == -1, n + " has no trackball");
+  check(f.speaker.dataOut == -1, n + " has no speaker");
+  check(f.peripheralPower == -1 && f.batteryAdc == -1, n + " no gate, no divider");
+}
+
+bool sameStep(const RailStep &s,
+              Furble::AxpPower::Rail rail,
+              uint16_t mv,
+              bool on,
+              bool cold,
+              uint16_t settle) {
+  return (s.rail == rail) && (s.millivolts == mv) && (s.on == on) && (s.coldBootOnly == cold)
+         && (s.settleMs == settle);
+}
+
+// The rail plans, stated from the vendor bring-up code at the pinned commits in
+// plans/394 rather than from the table under test.
+void checkPlans(void) {
+  using Furble::AxpPower::Rail;
+  using Furble::HAL::AXP2101;
+
+  // T-Watch Ultra, LilyGoLib 1189726f src/LilyGoWatchUltra.cpp initPMU().
+  {
+    const Plan &p = *Furble::LilyGo::factsFor(BoardId::TWATCH_ULTRA).pmic.plan;
+    const std::string n = "T-Watch Ultra plan";
+    const RailStep *s = p.steps;
+    check(p.count == 9, n + " nine steps");
+    check(sameStep(s[0], Rail::ALDO1, 3300, true, false, 0), n + " ALDO1 3.3 V microSD first");
+    check(sameStep(s[1], Rail::ALDO2, 3300, true, false, 0), n + " ALDO2 3.3 V panel");
+    check(sameStep(s[2], Rail::BLDO1, 3300, true, false, 0), n + " BLDO1 3.3 V GNSS");
+    check(sameStep(s[3], Rail::BLDO2, 3300, true, false, 0), n + " BLDO2 3.3 V speaker");
+    check(sameStep(s[4], Rail::DCDC2, 0, false, false, 0)
+              && sameStep(s[5], Rail::DCDC3, 0, false, false, 0)
+              && sameStep(s[6], Rail::DCDC4, 0, false, false, 0)
+              && sameStep(s[7], Rail::DCDC5, 0, false, false, 0)
+              && sameStep(s[8], Rail::CPUSLDO, 0, false, false, 0),
+          n + " DCDC2 to DCDC5 and CPUSLDO off, the vendor's unused channels");
+    check(p.protectedRails == AXP2101::railBit(Rail::DCDC1), n + " DCDC1 feeds the SoC");
+    // DEVICE_CHARGE_CURRENT_RECOMMEND 512 mA, at or below half the 1100 mAh
+    // cell; the AXP2101's 100 mA step at or below it is 500 mA.
+    check(p.chargeCurrentMa == 500, n + " 500 mA charge current");
+    check(!p.detachTsPin, n + " keeps TS: the vendor enables its NTC measurement");
+    check(p.backupCharge && p.backupMillivolts == 3300,
+          n + " charges the RTC button cell at 3.3 V as the vendor does");
+    check(!p.hasGpsRail, n + " does not cut the GNSS rail yet");
+  }
+
+  // T-Beam Supreme, LilyGo-LoRa-Series 5f537f17 examples/Factory/LoRaBoards.cpp
+  // beginPower(), T_BEAM_S3_SUPREME, with the ALDO3 and DCDC3/4/5 deviations.
+  {
+    const Plan &p = *Furble::LilyGo::factsFor(BoardId::TBEAM_SUPREME).pmic.plan;
+    const std::string n = "T-Beam plan";
+    const RailStep *s = p.steps;
+    check(p.count == 15, n + " fifteen steps");
+    check(sameStep(s[0], Rail::ALDO4, 3300, true, false, 0), n + " ALDO4 3.3 V GNSS first");
+    check(sameStep(s[1], Rail::ALDO3, 0, false, false, 0), n + " ALDO3 (SX1262) left off");
+    check(sameStep(s[2], Rail::ALDO1, 0, false, true, 0)
+              && sameStep(s[3], Rail::ALDO2, 0, false, true, 0)
+              && sameStep(s[4], Rail::BLDO1, 0, false, true, 250),
+          n + " the cold-boot bus reset cuts ALDO1, ALDO2, BLDO1 and waits 250 ms");
+    check(sameStep(s[5], Rail::ALDO1, 3300, true, false, 0)
+              && sameStep(s[6], Rail::ALDO2, 3300, true, false, 0)
+              && sameStep(s[7], Rail::BLDO1, 3300, true, false, 0)
+              && sameStep(s[8], Rail::BLDO2, 3300, true, false, 0),
+          n + " then ALDO1, ALDO2, BLDO1 and BLDO2 at 3.3 V");
+    for (uint8_t i = 9; i < p.count; ++i) {
+      check(!s[i].on && !s[i].coldBootOnly, n + " step " + std::to_string(i) + " is an off step");
+    }
+    check(s[9].rail == Rail::DCDC3 && s[10].rail == Rail::DCDC4 && s[11].rail == Rail::DCDC5
+              && s[12].rail == Rail::DCDC2 && s[13].rail == Rail::DLDO1
+              && s[14].rail == Rail::DLDO2,
+          n + " M.2 DCDC3/4/5 off (deviation), DCDC2, DLDO1 and DLDO2 off");
+    check(p.protectedRails == AXP2101::railBit(Rail::DCDC1), n + " DCDC1 feeds the SoC");
+    check(p.chargeCurrentMa == 500, n + " XPOWERS_AXP2101_CHG_CUR_500MA");
+    check(!p.detachTsPin, n + " leaves TS as the factory code does");
+    check(!p.backupCharge, n + " VBACKUP off, no cell fitted");
+    check(p.hasGpsRail && p.gpsRail == Rail::ALDO4, n + " ALDO4 is the GPS rail");
+  }
+
+  // No plan may switch off a protected rail: the driver refuses, so the step
+  // would fail on every boot.
+  for (const BoardId id : {BoardId::TWATCH_ULTRA, BoardId::TBEAM_SUPREME}) {
+    const Plan &p = *Furble::LilyGo::factsFor(id).pmic.plan;
+    check(p.count <= Furble::AxpPower::MAX_STEPS, "a plan fits the failed-step mask");
+    for (uint8_t i = 0; i < p.count; ++i) {
+      check(p.steps[i].on || ((p.protectedRails & AXP2101::railBit(p.steps[i].rail)) == 0),
+            "no plan step cuts a protected rail");
+    }
+  }
+}
+
+void checkPmicKey(void) {
+  using Furble::LilyGo::PmicKeySteps;
+  PmicKeySteps key;
+  auto step = key.sample(false, false);
+  check(!step.held && !step.tap, "an empty poll is no press");
+  step = key.sample(true, false);
+  check(step.held && !step.tap, "a falling edge starts a hold");
+  step = key.sample(false, false);
+  check(step.held && !step.tap, "a hold lasts across empty polls");
+  step = key.sample(false, true);
+  check(!step.held && !step.tap, "a rising edge ends the hold, and is not a second press");
+  step = key.sample(true, true);
+  check(!step.held && step.tap, "both edges from rest are one tap, the level stays released");
+  key.sample(true, false);
+  step = key.sample(true, true);
+  check(step.held && step.tap, "a release and a new press while held is a tap, still held");
+  key.reset();
+  step = key.sample(false, true);
+  check(!step.held && !step.tap,
+        "after a reset a lone release (the boot press let go) reports nothing");
+
+  // Through Buttons, on the role this image's row names.
+  auto &buttons = Furble::LilyGo::Buttons::getInstance();
+  buttons.begin();
+  const Nav role = Furble::LilyGo::facts().input.pmicKeyRole;
+  buttons.pmicKey(true, true);
+  if (role == Nav::NONE) {
+    check(!buttons.anyPressed(), "a row with no power key role ignores the key");
+    return;
+  }
+  check(buttons.pressed(role), "a tap reads as the row's role");
+  check(!buttons.pressed(role), "and releases on the next read");
+  buttons.pmicKey(true, false);
+  for (int i = 0; i < 3; ++i) {
+    buttons.pmicKey(false, false);
+    check(buttons.pressed(role), "a held key stays pressed, so the UI can time a long press");
+  }
+  buttons.pmicKey(false, true);
+  check(!buttons.pressed(role), "the release ends the hold");
+  check(!buttons.anyPressed(), "nothing is left pressed");
 }
 
 // GPIO26 to GPIO32 are the memory SPI lines (ESP-IDF 5.5
@@ -172,8 +352,10 @@ void checkPinsAgainstPsram(BoardId id, bool octal, const std::string &n) {
                       f.panel.dc,
                       f.panel.rst,
                       f.panel.backlight,
-                      f.i2c.sda,
-                      f.i2c.scl,
+                      f.i2c.bus.sda,
+                      f.i2c.bus.scl,
+                      f.pmic.bus.sda,
+                      f.pmic.bus.scl,
                       f.input.trackballRight,
                       f.input.trackballUp,
                       f.input.trackballLeft,
@@ -300,11 +482,16 @@ void checkButtonLatch(void) {
 }  // namespace
 
 int main() {
+  check(Furble::LilyGo::facts().id == static_cast<BoardId>(FURBLE_LILYGO_ROW),
+        "facts() answers the row the build names");
   checkTdeck();
   checkUltra();
+  checkTbeam();
+  checkPlans();
   // The PSRAM mode each image's committed sdkconfig selects, read by CMake.
   checkPinsAgainstPsram(BoardId::TDECK, FURBLE_TEST_TDECK_PSRAM_OCTAL != 0, "T-Deck");
   checkPinsAgainstPsram(BoardId::TWATCH_ULTRA, FURBLE_TEST_ULTRA_PSRAM_OCTAL != 0, "T-Watch Ultra");
+  checkPinsAgainstPsram(BoardId::TBEAM_SUPREME, FURBLE_TEST_TBEAM_PSRAM_OCTAL != 0, "T-Beam");
   check(FURBLE_TEST_TDECK_PSRAM_OCTAL == 1,
         "the T-Deck's WROOM-1 N16R8 has octal PSRAM (WROOM-1 datasheet v1.8 ordering table)");
   check(FURBLE_TEST_ULTRA_PSRAM_OCTAL == 0,
@@ -312,6 +499,7 @@ int main() {
   checkDecoders();
   checkTrackball();
   checkButtonLatch();
+  checkPmicKey();
 
   if (g_Failures == 0) {
     std::cout << "lilygo-family: PASS\n";
