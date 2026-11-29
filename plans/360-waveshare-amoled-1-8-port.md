@@ -215,7 +215,7 @@ Three facts the port must respect and one it must measure.
 2. Sleep. M5GFX writes `0x10` with no delay on sleep in and `0x11` plus 150 ms
    on sleep out [library: G1 `Panel_AMOLED::setSleep`]. furble already owns a
    120 ms dwell in both directions (`include/FurbleUI.h:1136`,
-   `src/FurbleUI.cpp:1895-1896`), and Arduino's CO5300 header states 120 ms for
+   `src/FurbleUI.cpp:1889-1890`), and Arduino's CO5300 header states 120 ms for
    both transitions [vendor code: W2
    `examples/arduino-v2/libraries/GFX_Library_for_Arduino/src/display/Arduino_CO5300.h`,
    `CO5300_SLPIN_DELAY` and `CO5300_SLPOUT_DELAY`]. The existing single rule
@@ -309,7 +309,7 @@ charging opt-in rule and it applies unchanged.
 
 | Function | On the board | Furble path today | Verdict |
 | :--- | :--- | :--- | :--- |
-| RTC | PCF85063ATL at 0x51, own crystal, `VCC-RTC` rail, `RTC_INT` net, backup pads [vendor: W1, schematic: W3] | `M5.Rtc` is M5Unified's `RTC_Class`, which is the PCF8563 register map (M5Unified 0.2.20 `M5Unified.hpp:229`, with `RTC8563_Class` kept as an alias at `:80`), and `Platform` drives PCF8563 registers directly (`src/FurblePlatform.cpp:50-80`); `TimeKeeper` gates on `Board::profile().rtcBatteryBacked` (`src/FurbleTimeKeeper.cpp:319`) | A new driver, or none. The time registers of the two NXP parts are laid out the same way, so a read may work through the existing path, but the alarm registers are not, and **UNVERIFIED** either way because the PCF85063A data sheet was not opened. No alarm means no timed wake. |
+| RTC | PCF85063ATL at 0x51, own crystal, `VCC-RTC` rail, `RTC_INT` net, backup pads [vendor: W1, schematic: W3] | `M5.Rtc` is M5Unified's `RTC_Class`, which is the PCF8563 register map (M5Unified 0.2.20 `M5Unified.hpp:229`, with `RTC8563_Class` kept as an alias at `:80`), and `Platform` drives PCF8563 registers directly (`src/FurblePlatform.cpp:53-65`); `TimeKeeper` gates on `Board::profile().rtcBatteryBacked` (`src/FurbleTimeKeeper.cpp:319`) | A new driver, or none. The time registers of the two NXP parts are laid out the same way, so a read may work through the existing path, but the alarm registers are not, and **UNVERIFIED** either way because the PCF85063A data sheet was not opened. No alarm means no timed wake. |
 | IMU | QMI8658C at 0x6B with `QMI_INT1` and `QMI_INT2` nets [schematic: W3] | `M5.Imu` plus a BMI270 and an MPU6886 backend (`src/FurbleIMU.cpp:58`, `:196-201`) | No driver. Spirit level, motion wake and shake gesture are absent until one lands. The INT nets do reach the SoC but their pins are **UNVERIFIED**. |
 | SD | TF slot, 1 bit SDMMC on 2/1/3, card enable on expander output 7 [vendor code: W2 `examples/arduino-v2/examples/14_LVGL_SD_Test/14_LVGL_SD_Test.ino`] | `FurbleSD` shares the panel's SPI bus (`src/FurbleSD.cpp:755`, `:986`) | Exists on the board and cannot be driven. It needs an SDMMC host path and an expander write before init. `FURBLE_HAS_SD` stays 0 until then. |
 | IR | No emitter and no receiver. The `PA_CTRL` net on GPIO 46 is the speaker amplifier | Row `irPin` (`src/FurbleIR.cpp:160`) | `irPin` -1 |

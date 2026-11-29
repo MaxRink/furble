@@ -188,16 +188,16 @@ remediation batches. The batch is named in each GATED-ON tag.
   every tick replaces a new command, which keeps the request from being
   dropped when the command queue is full.
   Watchdog feeder decision: the PM1 feed stays on the UI task
-  (`src/FurblePlatform.cpp:352-359`). Moving the fan-out removes the only
+  (`src/FurblePlatform.cpp:259-275`). Moving the fan-out removes the only
   multi-second UI-task block this item named, so a second feeder would hide
   the next such block rather than prevent it. PM1 liveness as its own item
   stays in batch 7, unchanged.
 - Single cancel-callback registration. Low. Register the cancel event callback
   once at UI build time instead of per connect. Source: plan 96 B10,
-  `src/FurbleUI.cpp:1952-1953`. READY-NOW.
+  `src/FurbleUI.cpp:1946-1947`. READY-NOW.
   State: already fixed before this tranche, b90d5666 (#114). The handler is
   registered once when the connect message box is built
-  (`src/FurbleUI.cpp:9558`), and the cancel-single-disconnect simulator
+  (`src/FurbleUI.cpp:9543`), and the cancel-single-disconnect simulator
   scenario pins one disconnect per click.
 - Small library correctness. Low. gattRead returns true on failed reads;
   FujifilmSecure scan-end race loses a success; Scan::onResult unlocked
@@ -242,7 +242,7 @@ remediation batches. The batch is named in each GATED-ON tag.
 - PR #38 multi-connect row identity plus the fork/master diagnostics-page fix.
   Medium. Rows should store camera identity and re-resolve each tick; pause the
   diagnostics timer with the reconnect box. Source: plan 96 B8,
-  `src/FurbleUI.cpp:3758-3760`. GATED-ON: feat/25-multiconnect-ui (#38).
+  `src/FurbleUI.cpp:3743-3745`. GATED-ON: feat/25-multiconnect-ui (#38).
   State: already fixed before this tranche by #62 and #63. The Cameras rows are
   built from `Control::getTargetCameras()`, which hands out strong camera
   references, and the tick re-resolves them (`UI::camerasUpdate`), so a retired
@@ -474,7 +474,7 @@ remediation batches. The batch is named in each GATED-ON tag.
 - PM1 watchdog liveness. High leverage, structural. The watchdog is fed only
   from UI::task, so any long UI block becomes a hard reset. Consider a small
   dedicated feeder that feeds only while a UI heartbeat advances. Source: plan
-  96 B9, `src/FurblePlatform.cpp:352-359`. READY-NOW. Fork-only mechanism, see
+  96 B9, `src/FurblePlatform.cpp:259-275`. READY-NOW. Fork-only mechanism, see
   the upstream section.
   State: still open, and the reason is unchanged from the batch 3 tranche. The
   feed is rate limited in `Platform::watchdogFeed()` and called from the UI task
@@ -549,7 +549,7 @@ Scan of src, include, lib on fork/master.
   the plethora of hardcoded values here`. Source: `src/FurbleUI.cpp:1550`.
   READY-NOW.
 - FurbleUI.cpp:1686 cancel-button clipping. Low. `@todo cancel button bottom is
-  clipped, weird`. Source: `src/FurbleUI.cpp:1686`. READY-NOW.
+  clipped, weird`. Source: `src/FurbleUI.cpp:1688`. READY-NOW.
 - FujifilmBasic.cpp:116 disabled registration wait. Informational. The old
   `#if 0` registration-wait block is the historical false-connected root that
   plan 75 and plan 96 A1 address. Source: `lib/furble/FujifilmBasic.cpp:116`.

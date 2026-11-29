@@ -205,7 +205,7 @@ On device, M5StickS3 with GPS/BDS Unit v1.1 over USB:
    period and the receiver returns to full rate.
 7. Measure time from motion to first valid fix after each stationary duration:
    1 minute, 10 minutes, 60 minutes. Record all three.
-8. Confirm the GPS Data page (`src/FurbleUI.cpp:1561-1722`) shows a sensible age
+8. Confirm the GPS Data page (`src/FurbleUI.cpp:1561-1717`) shows a sensible age
    value in both states and does not show garbage while stationary.
 
 Camera checks, Fujifilm only:

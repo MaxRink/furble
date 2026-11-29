@@ -66,7 +66,10 @@ and checks them against `tools/size_budget.json` and `tools/stack_budget.json`.
 merges `sdkconfig.debug`, the stack protector, the PSRAM memtest and the flash
 coredump. A LilyGO sdkconfig's PSRAM mode is a board fact: `lilygo-family` and
 `board-profile-lilygo-*` read it and fail a facts or row pin on the memory SPI
-lines that mode takes.
+lines that mode takes. All three pass `-DFURBLE_LILYGO=1` to CMake, which links
+the facts, the shared I2C adapter on `esp_driver_i2c` and the AXP2101 rail-plan
+backend; `lilygo-family-*`, `axp-power` and `i2c-adapter` are their host tests
+(plan 394).
 
 Firmware prereleases use a `v*` tag followed by a published GitHub prerelease.
 The tag starts the Pages installer build; publishing the release starts the
@@ -183,7 +186,7 @@ that names no file in this checkout, a line past the end of its file, and a
 citation that names a symbol which is not on the cited line and not inside that
 symbol's definition. The symbol half is deliberately narrow: it reads a symbol
 only from the inline code span the citation annotates, so `legendSelectable()`
-followed by `(src/FurbleUI.cpp:11484)` is checked, while a symbol mentioned
+followed by `(src/FurbleUI.cpp:11469)` is checked, while a symbol mentioned
 earlier in the sentence is not. Citations into a tree this checkout does not
 contain (ESP-IDF, M5GFX, LVGL, esptool, newlib) are declared in
 `tools/doc_citations.json` with a reason and counted as external, not verified.

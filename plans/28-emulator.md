@@ -136,7 +136,7 @@ include path, with no edit to any shipping file:
 
 - `include/FurblePlatform.h:4` includes `M5PM1.h` unconditionally, and the
   class holds an `M5PM1 m_M5PM1` member. A stub `M5PM1.h` with the four methods
-  used at `src/FurblePlatform.cpp:34-37` and `src/FurblePlatform.cpp:85` costs
+  used at `src/FurblePlatform.cpp:38-40` and `src/FurblePlatform.cpp:85` costs
   about 20 lines.
 - `include/FurbleGPS.h:4` includes `driver/uart.h` and holds a
   `uart_port_t m_UART`. A stub `driver/uart.h` with the typedef and
@@ -189,9 +189,9 @@ What it does not model, and this is where furble dies:
 
 - No I2C controller. `esp32.c` instantiates `TYPE_ESP32_I2C`. `esp32s3.c` only
   carries a comment referring to the ESP32 function. So `M5.In_I2C` has nothing
-  behind it. `src/FurblePlatform.cpp:34` calls `m_M5PM1.begin(&M5.In_I2C)` on
+  behind it. `src/FurblePlatform.cpp:38` calls `m_M5PM1.begin(&M5.In_I2C)` on
   the S3, and M5Unified's own board detection leans on I2C probing. `M5.begin()`
-  at `src/FurblePlatform.cpp:26` will not produce a StickS3.
+  at `src/FurblePlatform.cpp:30` will not produce a StickS3.
 - No SPI2 or SPI3 master. Only `spi1` exists, and it is there for the flash.
   There is no way to drive an ST7789. The virtual RGB panel is the only display,
   and it is a device that does not exist on real silicon, so using it means

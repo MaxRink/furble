@@ -30,15 +30,34 @@ Public headers for the app layer in src/, one header per module
   `choosePanelAddress()`), its 128x64 init stream and the paired-window rounder
   `roundToPairs()`. A new drawing entry point goes here rather than a new
   direct `M5.Display` call.
-- `FurbleLilyGo.h` is the LilyGO family facts table (T-Deck, T-Watch Ultra) and
-  the input seam. `Facts::idleHigh` lists the shared-bus chip selects
-  `powerOn()` drives high, `QspiBus::host` puts the Ultra's panel on SPI3_HOST so
-  its card keeps SPI2_HOST, and an odd `PanelWiring::rotation` is valid only for
-  a controller with a row/column exchange bit, which the CO5300 lacks.
+- `FurbleLilyGo.h` is the LilyGO family facts table (T-Deck, T-Watch Ultra,
+  T-Beam Supreme) and the input seam. `facts()` answers the row
+  `FURBLE_LILYGO_ROW` names, and `FurbleBoardCaps.h` is the only file that reads
+  a LilyGO board macro. A row carries its board I2C bus, its PMIC bus, address
+  and `AxpPower::Plan`, and the UI role of its side button and of the AXP2101
+  power key; `PmicKeySteps` turns the key's REG 49 edge latches into a level and
+  taps, which the platform feeds through `Buttons::pmicKey()`.
+  `Facts::idleHigh` lists the shared-bus chip selects `powerOn()` drives high,
+  `QspiBus::host` puts the Ultra's panel on SPI3_HOST so its card keeps
+  SPI2_HOST, and an odd `PanelWiring::rotation` is valid only for a controller
+  with a row/column exchange bit, which the CO5300 lacks.
   `TrackballSteps` is the trackball's edge decoder: a line level is never a
   press, and `EDGES_PER_STEP` is the calibration knob. Every facts and row pin is
   checked against the image's PSRAM mode by `lilygo-family` and
   `board-profile-lilygo-*`, which read the committed sdkconfig.
+- `FurbleI2c.h` is the one I2C register-bus adapter (`I2c::Device`) on the
+  ESP-IDF I2C master driver. One attempt per call, every transfer bounded by
+  `TIMEOUT_MS`, the outcome in `lastResult()`; the caller owns retries. One bus
+  per port, created by the first device and joined by the rest, and a device
+  naming other pins on a used port is refused. It names no ESP-IDF type, so the
+  public-header ratchet stays flat. `i2c-adapter` drives it against a host
+  double of `driver/i2c_master.h` in `tests/host/i2c_shims`.
+- `FurbleAxpPower.h` is the AXP2101 backend a facts row drives: an ordered rail
+  plan, the charger, TS and backup-cell options and the GPS rail.
+  `AxpPower::bringUp()` writes nothing to a part that did not identify, tries
+  each step twice with a read-back, records a failed step and still runs every
+  later one, then runs the options and drains the power key latch. It is pure;
+  `axp-power` drives it on a fake register file.
 - `FurbleControl.h` atomic state changes must document the acquire/release
   contract in this file and preserve the existing mutex-protected transitions.
 - `FurbleControl` reconnect mode, backoff, attempt, and hint fields are

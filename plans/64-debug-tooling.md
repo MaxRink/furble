@@ -173,7 +173,7 @@ lock.no_light_sleep.owner.gps: 17
 ...
 ```
 
-Then calls `Platform::dumpPMLocks()` (`src/FurblePlatform.cpp:724-730`), the
+Then calls `Platform::dumpPMLocks()` (`src/FurblePlatform.cpp:627-633`), the
 existing `esp_pm_dump_locks(stdout)` wrapper wired to the plan 05 button. With
 `CONFIG_PM_PROFILING=y` that same call grows `Total_count`, `Time(us)` and
 `Time(%)` per lock, plus the mode stats table: time and percentage per DFS
@@ -201,7 +201,7 @@ calibration input for plan 63, the sim power model (in flight, not on fork
 master yet; this plan is its on-device twin).
 
 Data source: the PR02 EWMA. Today the filter lives in the UI task,
-`UI::batteryUpdate` (`src/FurbleUI.cpp:11845-11934`), alpha 1/4 on level and
+`UI::batteryUpdate` (`src/FurbleUI.cpp:11830-11919`), alpha 1/4 on level and
 voltage, 1/12 on current, sampled every 5 s, units percent, mV, mA with
 charging positive (`include/FurblePlatform.h:35-40`). Move the filter state
 and update step into `Platform` as a `sampleBattery()` helper the existing UI
@@ -223,9 +223,9 @@ emits lines with no new task and no timer callback doing I/O.
 ### Diagnostics page
 
 The plan 05 Power state page (`UI::addPowerStateMenu`,
-`src/FurbleUI.cpp:3437`) gains one row per furble lock: held count, total
+`src/FurbleUI.cpp:3422`) gains one row per furble lock: held count, total
 acquires, total held time, fed from `Power::getStats` by the existing shared
-1 s diagnostics timer (`UI::diagnosticsUpdate`, `src/FurbleUI.cpp:3265`).
+1 s diagnostics timer (`UI::diagnosticsUpdate`, `src/FurbleUI.cpp:3250`).
 Rows follow the `addInfoRow` pattern and the changed-check rule. The IDF
 residency table stays console-only, as the page's existing caveat label
 already says.
@@ -305,7 +305,7 @@ One new read-only page, Diagnostics, Performance: heap free, minimum and
 largest block for internal plus SPIRAM, and FPS when sysmon is compiled in.
 Built on the plan 05 scaffold: `m_PerformanceStr` key in `UI::m_Menu`, an
 `addPerformanceMenu` mirroring `addPowerStateMenu`
-(`src/FurbleUI.cpp:3437-3467`), labels in `diagnostics_t`, page added to the
+(`src/FurbleUI.cpp:3422-3452`), labels in `diagnostics_t`, page added to the
 timer resume check (`src/FurbleUI.cpp:1272-1279`), changed-check guarded
 updates. Task stats stay console-only; a per-task table has no place on an
 80x160 screen.

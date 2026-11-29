@@ -126,11 +126,11 @@ The M5Stack StickC Plus2 buzzer documentation page confirms the same thing from
 the other side: the Plus2 buzzer driver is `Speaker_Class` from M5Unified.
 
 `cfg.internal_spk` is currently hardcoded `false` at
-`src/FurblePlatform.cpp:23`. It has to become the loaded setting, which means
+`src/FurblePlatform.cpp:27`. It has to become the loaded setting, which means
 `Settings::init()` must run before `Platform::init()`. That reorder is already
 specified and justified in PR16, so this PR depends on it rather than repeating
 it. Changing `FB_OUTPUT` between Off and a sound mode needs a restart, same as
-the IMU toggle and the Theme page precedent at `src/FurbleUI.cpp:2113-2122`.
+the IMU toggle and the Theme page precedent at `src/FurbleUI.cpp:2107-2118`.
 
 ### Amplifier power and the IR receiver conflict
 
@@ -200,7 +200,7 @@ Call sites:
 - Shutter: the remote page handlers at `src/FurbleUI.cpp:510-629` and the
   intervalometer `STATE_SHUTTER_OPEN` case at `src/FurbleUI.cpp:1210-1217`.
 - Countdown: `m_IntervalPageRefresh` already runs every 333 ms and computes
-  `remaining` from `m_IntervalNext` at `src/FurbleUI.cpp:1954-1964`. Fire the
+  `remaining` from `m_IntervalNext` at `src/FurbleUI.cpp:1948-1958`. Fire the
   countdown beep when `remaining` crosses each of 3000, 2000 and 1000 ms. Track
   the last announced second so a 333 ms timer does not beep three times per
   second.

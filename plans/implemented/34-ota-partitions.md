@@ -426,8 +426,8 @@ boot:
    settings, which is a failure even if it does not crash.
 2. **Platform initialised.** `Platform::init()` (`src/main.cpp:442`) returned and
    `Platform::getInstance().m_Init` is true, meaning `M5.begin()` completed at
-   `src/FurblePlatform.cpp:22`. On the StickS3 this also covers the M5PM1 PMIC
-   bring-up at `src/FurblePlatform.cpp:34-38`.
+   `src/FurblePlatform.cpp:25`. On the StickS3 this also covers the M5PM1 PMIC
+   bring-up at `src/FurblePlatform.cpp:38-43`.
 3. **BLE host up.** `Device::init()` (`src/main.cpp:484`) returned and the NimBLE
    stack reports initialised. This is the one that catches a broken NimBLE
    component update.
@@ -437,7 +437,7 @@ boot:
    queue means the control task is not draining, which means the shutter will
    not work.
 5. **UI loop ticking**, in a GUI build. `UI::task`
-   (`src/FurbleUI.cpp:13759-13828`) has completed at least 100 iterations, which
+   (`src/FurbleUI.cpp:13744-13813`) has completed at least 100 iterations, which
    at the 5 ms `LOOP_ACTIVE_MS` delay is about half a second of a live LVGL handler.
    In a `FURBLE_NO_DISPLAY` build from `plans/33-wifi-hub.md`, substitute the
    headless loop.
