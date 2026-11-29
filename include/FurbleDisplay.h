@@ -150,6 +150,18 @@ constexpr Extent resolveExtent(bool ready,
   return {fallbackWidth > 0 ? fallbackWidth : 1, fallbackHeight > 0 ? fallbackHeight : 1};
 }
 
+/**
+ * Whether Display::begin() may start the panel.
+ *
+ * The panel may start only when its supply rail is known up (or the board has
+ * no switched panel rail). A failed rail step leaves the panel unpowered, so
+ * begin() must return before it calls powerOn() and enables the XL9555 panel
+ * output or sends the controller's init stream.
+ */
+constexpr bool panelStartAllowed(bool railReady) {
+  return railReady;
+}
+
 }  // namespace Detail
 
 }  // namespace Display
@@ -189,15 +201,27 @@ namespace Display {
 lgfx::LGFX_Device &screen(void);
 
 /**
+ * Record whether the board's panel supply rail is known up.
+ *
+ * Platform::init() calls this with the facts row's panel rail answer before
+ * begin(). A false value makes begin() return false before powerOn() can
+ * enable the XL9555 panel supply or start the controller. It defaults to true
+ * for the simulator, which has no PMIC model.
+ */
+void setPanelRailReady(bool ready);
+
+/** True when the panel rail is known up and begin() may touch the panel. */
+bool panelRailReady(void);
+
+/**
  * Bring the board panel up.
  *
- * Returns false when the panel did not answer. Drawing then stays off the bus
- * rather than into a device that is not there, which is what the caller needs
- * to decide between a blank screen and a retry.
+ * Returns false when the panel rail is not up or the panel did not answer.
+ * Drawing then stays off the bus rather than into a device that is not there.
  */
 bool begin(void);
 
-/** True after a panel answered. */
+/** True after a panel answered on a powered rail. */
 bool ready(void);
 
 /** Panel width in pixels, 0 before begin(). */

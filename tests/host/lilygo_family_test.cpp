@@ -238,7 +238,14 @@ void checkPlans(void) {
     // DEVICE_CHARGE_CURRENT_RECOMMEND 512 mA, at or below half the 1100 mAh
     // cell; the AXP2101's 100 mA step at or below it is 500 mA.
     check(p.chargeCurrentMa == 500, n + " 500 mA charge current");
-    check(!p.detachTsPin, n + " keeps TS: the vendor enables its NTC measurement");
+    check(p.ts == Furble::AxpPower::TsPin::MEASURE,
+          n + " measures TS: the vendor enables its NTC (enableModule(TS_MEASURE))");
+    // setChargeVoltage(4288) is no REG 64 step, so the vendor's call writes
+    // nothing and the cell charges at the 4.2 V POR value; the cell is 3.7 V
+    // nominal ("1100mA (4.07 Wh)").
+    check(p.chargeMillivolts == 4200, n + " 4.2 V charge target");
+    check(p.panelStep == 1 && p.steps[1].rail == Rail::ALDO2 && p.steps[1].on,
+          n + " the panel gate is the ALDO2 on step");
     check(p.backupCharge && p.backupMillivolts == 3300,
           n + " charges the RTC button cell at 3.3 V as the vendor does");
     check(!p.hasGpsRail, n + " does not cut the GNSS rail yet");
@@ -271,7 +278,12 @@ void checkPlans(void) {
           n + " M.2 DCDC3/4/5 off (deviation), DCDC2, DLDO1 and DLDO2 off");
     check(p.protectedRails == AXP2101::railBit(Rail::DCDC1), n + " DCDC1 feeds the SoC");
     check(p.chargeCurrentMa == 500, n + " XPOWERS_AXP2101_CHG_CUR_500MA");
-    check(!p.detachTsPin, n + " leaves TS as the factory code does");
+    // PMU->init() runs XPowersLib initImpl() disableTSPinMeasure(); Meshtastic
+    // Power.cpp says the T-Beam S3 charges abnormally with TS enabled.
+    check(p.ts == Furble::AxpPower::TsPin::DETACH, n + " detaches TS, no thermistor fitted");
+    check(p.chargeMillivolts == 4200, n + " XPOWERS_AXP2101_CHG_VOL_4V2");
+    check(p.panelStep == 5 && p.steps[5].rail == Rail::ALDO1 && p.steps[5].on,
+          n + " the panel gate is the ALDO1 on step after the bus reset");
     check(!p.backupCharge, n + " VBACKUP off, no cell fitted");
     check(p.hasGpsRail && p.gpsRail == Rail::ALDO4, n + " ALDO4 is the GPS rail");
   }
@@ -291,21 +303,35 @@ void checkPlans(void) {
 void checkPmicKey(void) {
   using Furble::LilyGo::PmicKeySteps;
   PmicKeySteps key;
-  auto step = key.sample(false, false);
+  // sample(falling, rising, shortPress, longPress).
+  auto step = key.sample(false, false, false, false);
   check(!step.held && !step.tap, "an empty poll is no press");
-  step = key.sample(true, false);
+  step = key.sample(true, false, false, false);
   check(step.held && !step.tap, "a falling edge starts a hold");
-  step = key.sample(false, false);
+  step = key.sample(false, false, false, false);
   check(step.held && !step.tap, "a hold lasts across empty polls");
-  step = key.sample(false, true);
-  check(!step.held && !step.tap, "a rising edge ends the hold, and is not a second press");
-  step = key.sample(true, true);
-  check(!step.held && step.tap, "both edges from rest are one tap, the level stays released");
-  key.sample(true, false);
-  step = key.sample(true, true);
-  check(step.held && step.tap, "a release and a new press while held is a tap, still held");
+  step = key.sample(false, true, true, false);
+  check(!step.held && !step.tap, "a short click's release ends the hold, not a second press");
+  step = key.sample(true, true, true, false);
+  check(!step.held && step.tap, "a whole click inside one poll is one tap, left released");
+  // A bouncing press: both edges in one poll and no completed click. The key
+  // ended down, so the hold the UI times its 800 ms back on survives.
+  step = key.sample(true, true, false, false);
+  check(step.held && !step.tap, "a press that bounced and ended down is held");
+  step = key.sample(false, false, false, false);
+  check(step.held, "and stays held across quiet polls");
+  step = key.sample(true, true, false, false);
+  check(!step.held && !step.tap, "a release that bounced and ended up lets go");
+  // The long press latch means the PMIC still sees the key down.
+  step = key.sample(false, false, false, true);
+  check(step.held && !step.tap, "the long press latch restores a hold the edges lost");
+  step = key.sample(false, true, false, true);
+  check(!step.held, "a long press latch with its release is a release");
+  // A late short latch after its release has been seen is not a new tap.
+  step = key.sample(false, false, true, false);
+  check(!step.held && !step.tap, "a short latch with no falling edge never taps");
   key.reset();
-  step = key.sample(false, true);
+  step = key.sample(false, true, false, false);
   check(!step.held && !step.tap,
         "after a reset a lone release (the boot press let go) reports nothing");
 
@@ -313,19 +339,19 @@ void checkPmicKey(void) {
   auto &buttons = Furble::LilyGo::Buttons::getInstance();
   buttons.begin();
   const Nav role = Furble::LilyGo::facts().input.pmicKeyRole;
-  buttons.pmicKey(true, true);
+  buttons.pmicKey(true, true, true, false);
   if (role == Nav::NONE) {
     check(!buttons.anyPressed(), "a row with no power key role ignores the key");
     return;
   }
   check(buttons.pressed(role), "a tap reads as the row's role");
   check(!buttons.pressed(role), "and releases on the next read");
-  buttons.pmicKey(true, false);
+  buttons.pmicKey(true, true, false, false);
   for (int i = 0; i < 3; ++i) {
-    buttons.pmicKey(false, false);
-    check(buttons.pressed(role), "a held key stays pressed, so the UI can time a long press");
+    buttons.pmicKey(false, false, false, false);
+    check(buttons.pressed(role), "a bounced press stays pressed, so the UI can time a long press");
   }
-  buttons.pmicKey(false, true);
+  buttons.pmicKey(false, true, false, false);
   check(!buttons.pressed(role), "the release ends the hold");
   check(!buttons.anyPressed(), "nothing is left pressed");
 }

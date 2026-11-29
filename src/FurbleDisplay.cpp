@@ -416,14 +416,26 @@ SpiPanel g_Panel;
 #endif
 
 bool s_Ready = false;
+bool s_RailReady = true;
 
 }  // namespace
+
+void setPanelRailReady(bool ready) {
+  s_RailReady = ready;
+}
+
+bool panelRailReady(void) {
+  return s_RailReady;
+}
 
 lgfx::LGFX_Device &screen(void) {
   return g_Panel;
 }
 
 bool begin(void) {
+  if (!Detail::panelStartAllowed(s_RailReady)) {
+    return false;
+  }
   if (s_Ready) {
     return true;
   }
@@ -433,8 +445,10 @@ bool begin(void) {
   // by the XL9555 output that powerOn() sets, and on the T-Deck the panel sits
   // behind GPIO10, which powerOn() raises and lets settle. The T-Beam has no
   // gate, so powerOn() has nothing to do there: its OLED sits on ALDO1, which
-  // the plan brings up and never cuts at runtime.
-  if (!powerOn()) {
+  // the plan brings up and never cuts at runtime. powerOn() also refuses when
+  // the rail is not up, so no expander output is enabled into an unpowered
+  // panel.
+  if (!powerOn(s_RailReady)) {
     return false;
   }
 #endif
@@ -447,7 +461,7 @@ bool begin(void) {
 }
 
 bool ready(void) {
-  return s_Ready;
+  return s_RailReady && s_Ready;
 }
 
 int32_t width(void) {

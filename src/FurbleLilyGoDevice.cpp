@@ -43,8 +43,8 @@ void Buttons::sample(void) {
   ++m_Samples;
 }
 
-bool powerOn(void) {
-  return true;
+bool powerOn(bool panelRailReady) {
+  return panelRailReady;
 }
 
 }  // namespace LilyGo
@@ -145,7 +145,13 @@ void driveHigh(int8_t pin) {
 
 }  // namespace
 
-bool powerOn(void) {
+bool powerOn(bool panelRailReady) {
+  // A failed PMIC panel-rail step leaves the panel unpowered. Refuse before any
+  // side effect, so the XL9555 panel enable and the selects are not driven
+  // into a part with no supply behind it.
+  if (!panelRailReady) {
+    return false;
+  }
   const Facts &f = facts();
   // The supplies first, the gate or the expander enable (the PMIC rails ran
   // already), so a select is never driven into an unpowered part.

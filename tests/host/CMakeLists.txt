@@ -3483,34 +3483,36 @@ furble_psram_octal(FURBLE_TBEAM_PSRAM_OCTAL lilygo-tbeam-supreme)
 # boards, so Board::compiledProfile() answers from the build macro. The
 # capability macros are compile-time, so each board image gets its own target
 # that compiles the same test source against that row.
-function(add_lilygo_board_profile_target target macro octal)
+function(add_lilygo_board_profile_target target octal)
   add_executable(${target}
                  board_profile_test.cpp
                  ${BOUNDARY_DIR}/m5_stub.cpp
                  ${FURBLE_ROOT}/src/FurbleBoard.cpp)
   target_include_directories(${target} PRIVATE ${BOUNDARY_SHIM_DIR}
                              ${FURBLE_ROOT}/include)
-  target_compile_definitions(${target} PRIVATE ${macro} FURBLE_TEST_PSRAM_OCTAL=${octal})
+  target_compile_definitions(${target} PRIVATE FURBLE_TEST_PSRAM_OCTAL=${octal})
   target_compile_options(${target} PRIVATE -Wall -Wextra -Werror)
 endfunction()
 
-add_lilygo_board_profile_target(board_profile_lilygo_tdeck_test FURBLE_LILYGO_TDECK
-                                ${FURBLE_TDECK_PSRAM_OCTAL})
+add_lilygo_board_profile_target(board_profile_lilygo_tdeck_test ${FURBLE_TDECK_PSRAM_OCTAL})
+target_compile_definitions(board_profile_lilygo_tdeck_test PRIVATE FURBLE_LILYGO_TDECK)
 add_lilygo_board_profile_target(board_profile_lilygo_twatch_ultra_test
-                                FURBLE_LILYGO_TWATCH_ULTRA ${FURBLE_ULTRA_PSRAM_OCTAL})
+                                ${FURBLE_ULTRA_PSRAM_OCTAL})
+target_compile_definitions(board_profile_lilygo_twatch_ultra_test PRIVATE
+                           FURBLE_LILYGO_TWATCH_ULTRA)
 
 # The family facts, the AXP2101 rail plans and the pure input decoders. No bus,
 # no GPIO: the decoders are what the UI's roles are built from, so they are
 # pinned without hardware. One target per LilyGO image, because facts() and the
 # power key role answer from the build macro.
-function(add_lilygo_family_target target macro)
+function(add_lilygo_family_target target)
   add_executable(${target}
                  lilygo_family_test.cpp
                  ${FURBLE_ROOT}/src/FurbleLilyGo.cpp
                  ${FURBLE_ROOT}/src/FurbleLilyGoDevice.cpp)
   target_include_directories(${target} PRIVATE ${BOUNDARY_SHIM_DIR}
                              ${FURBLE_ROOT}/include ${FURBLE_ROOT}/lib/hal)
-  target_compile_definitions(${target} PRIVATE ${macro}
+  target_compile_definitions(${target} PRIVATE
                                FURBLE_LILYGO_NO_DEVICE_IO
                                FURBLE_TEST_TDECK_PSRAM_OCTAL=${FURBLE_TDECK_PSRAM_OCTAL}
                                FURBLE_TEST_ULTRA_PSRAM_OCTAL=${FURBLE_ULTRA_PSRAM_OCTAL}
@@ -3518,9 +3520,31 @@ function(add_lilygo_family_target target macro)
   target_compile_options(${target} PRIVATE -Wall -Wextra -Werror)
 endfunction()
 
-add_lilygo_family_target(lilygo_family_test FURBLE_LILYGO_TDECK)
-add_lilygo_family_target(lilygo_family_twatch_ultra_test FURBLE_LILYGO_TWATCH_ULTRA)
-add_lilygo_family_target(lilygo_family_tbeam_test FURBLE_LILYGO_TBEAM_SUPREME)
+add_lilygo_family_target(lilygo_family_test)
+target_compile_definitions(lilygo_family_test PRIVATE FURBLE_LILYGO_TDECK)
+add_lilygo_family_target(lilygo_family_twatch_ultra_test)
+target_compile_definitions(lilygo_family_twatch_ultra_test PRIVATE FURBLE_LILYGO_TWATCH_ULTRA)
+add_lilygo_family_target(lilygo_family_tbeam_test)
+target_compile_definitions(lilygo_family_tbeam_test PRIVATE FURBLE_LILYGO_TBEAM_SUPREME)
+
+# The production LilyGO device I/O on the T-Watch Ultra: the panel rail gate in
+# powerOn() and the XL9555 panel enable it protects. The real FurbleI2c adapter
+# runs against a host double of driver/i2c_master.h; the GPIO and lgfx time
+# helpers are minimal stubs.
+add_executable(lilygo_power_test
+               lilygo_power_test.cpp
+               ${FURBLE_ROOT}/src/FurbleLilyGo.cpp
+               ${FURBLE_ROOT}/src/FurbleLilyGoDevice.cpp
+               ${FURBLE_ROOT}/src/FurbleI2c.cpp
+               ${FURBLE_ROOT}/lib/hal/XL9555.cpp)
+target_include_directories(lilygo_power_test BEFORE PRIVATE
+                           ${CMAKE_CURRENT_SOURCE_DIR}/lilygo_power_stubs
+                           ${CMAKE_CURRENT_SOURCE_DIR}/i2c_shims
+                           ${BOUNDARY_SHIM_DIR}
+                           ${FURBLE_ROOT}/include
+                           ${FURBLE_ROOT}/lib/hal)
+target_compile_definitions(lilygo_power_test PRIVATE FURBLE_LILYGO_TWATCH_ULTRA)
+target_compile_options(lilygo_power_test PRIVATE -Wall -Wextra -Werror)
 
 # The AXP2101 rail-plan sequencer and battery decode on the lib/hal driver,
 # against a fake register file (plans/394).
@@ -3614,6 +3638,7 @@ if(BUILD_TESTING)
   add_test(NAME lilygo-family COMMAND lilygo_family_test)
   add_test(NAME lilygo-family-twatch-ultra COMMAND lilygo_family_twatch_ultra_test)
   add_test(NAME lilygo-family-tbeam COMMAND lilygo_family_tbeam_test)
+  add_test(NAME lilygo-power COMMAND lilygo_power_test)
   add_test(NAME axp-power COMMAND axp_power_test)
   add_test(NAME i2c-adapter COMMAND i2c_adapter_test)
   add_test(NAME board-profile-tbeam COMMAND board_profile_tbeam_test)

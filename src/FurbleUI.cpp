@@ -556,11 +556,12 @@ UI::UI(const interval_t &interval)
   imageHandlers->buf_free_cb = imageBufferFree;
 #endif
 
-#if FURBLE_HAS_OWN_PANEL
-  // The panel is a board device on a LilyGO image, not M5Unified's, so the UI
-  // is the last place that can guarantee it is up: the firmware brings it up in
-  // Platform::init() and the simulator's platform does not, and a UI sized from
-  // an unopened panel gets zero width. begin() is idempotent.
+#if FURBLE_HAS_OWN_PANEL && defined(FURBLE_SIM)
+  // Only the simulator brings the panel up here: its platform does not, and a
+  // UI sized from an unopened panel gets zero width. Firmware Platform::init()
+  // owns the one bring-up and leaves the panel unready when its rail step
+  // failed; retrying Display::begin() from the UI would call powerOn() and
+  // could enable the XL9555 panel supply and send init into an unpowered panel.
   if (!Display::ready() && !Display::begin()) {
     ESP_LOGW(LOG_TAG, "display panel did not answer; keeping panel bus idle");
   }

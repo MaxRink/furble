@@ -294,11 +294,24 @@ class TrackballSteps {
  *
  * The platform polls the latches at 50 Hz and each read clears them
  * (AXP2101::readPowerKey()), so one poll can carry a falling edge, a rising
- * edge, or both. A falling edge alone starts a hold and a rising edge alone
- * ends it. Both in one poll is a whole press that LVGL never saw as a level,
- * so it is a tap and the level stays where it was: a press and a release from
- * rest, or a release and a new press while held. The short and long press
- * latches are not used: the UI times a hold itself, as on every other board.
+ * edge, both, and the short or long press latch. The PMIC has no key level
+ * register, so the level is rebuilt from those:
+ *
+ * - The short press latch is a completed click: the key went down and came
+ *   back up before the long press time. The vendor factory code treats it as
+ *   "pressed" (LilyGo-LoRa-Series LoRaBoards.cpp loopPMU(),
+ *   isPekeyShortPressIrq()). With a falling edge in the same poll from rest it
+ *   is a tap; in every case the key ends released.
+ * - Both edges with no short press latch are contact bounce around one
+ *   transition, so the level ends opposite to where it started: a bouncing
+ *   press holds, a bouncing release lets go.
+ * - A falling edge alone starts a hold and a rising edge alone ends it.
+ * - The long press latch means the PMIC still sees the key down past its long
+ *   press time, so a poll that carries it without a rising edge holds.
+ *
+ * ponytail: a release and a new press inside one 20 ms poll, with no short
+ * latch, reads as a release; the next long press latch or edge restores it.
+ * The UI times its 800 ms hold itself, as on every other board.
  */
 class PmicKeySteps {
  public:
@@ -307,8 +320,8 @@ class PmicKeySteps {
     bool tap;
   };
 
-  /** Feed one poll's edge latches. */
-  Step sample(bool falling, bool rising);
+  /** Feed one poll's latches. */
+  Step sample(bool falling, bool rising, bool shortPress, bool longPress);
 
   void reset(void) { m_Held = false; }
 
@@ -382,7 +395,7 @@ class Buttons {
    * and its poll rate and calls this; the role is the row's pmicKeyRole, and a
    * row whose role is NONE ignores the key.
    */
-  void pmicKey(bool falling, bool rising);
+  void pmicKey(bool falling, bool rising, bool shortPress, bool longPress);
 
   /**
    * Test and simulator seam: hold or release a navigation role.
@@ -415,11 +428,13 @@ class Buttons {
  * The T-Deck needs its peripheral gate, then its idle chip selects high and a
  * settle before the panel's first command. The T-Watch Ultra needs the XL9555
  * output that enables the panel supply; its AXP2101 rails are the row's plan,
- * which the platform runs first. Returns false when a device the board needs
- * did not answer; the caller keeps the panel off rather than drawing into a
- * dark screen.
+ * which the platform runs first. When `panelRailReady` is false, returns false
+ * before enabling the panel supply or driving any select, so a failed panel
+ * rail step leaves the panel unpowered. Returns false when a device the board
+ * needs did not answer; the caller keeps the panel off rather than drawing
+ * into a dark screen.
  */
-bool powerOn(void);
+bool powerOn(bool panelRailReady);
 
 }  // namespace LilyGo
 }  // namespace Furble
