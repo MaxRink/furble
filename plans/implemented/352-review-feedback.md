@@ -56,7 +56,7 @@ hunk. No problem.
 Status: no defect.
 
 - The macro is 0 only under `FURBLE_WAVESHARE_S3_ETH`
-  (`include/FurbleBoardCaps.h:60-67`). `esp32-s3-headless` does not define that
+  (`include/FurbleBoardCaps.h:71-78`). `esp32-s3-headless` does not define that
   macro and keeps 1; the Waveshare release and debug envs inherit it from the
   release flags.
 - The Waveshare ESP32-S3-ETH vendor resource list has the ESP32-S3R8, 16 MB

@@ -87,7 +87,7 @@ Settings
    └─ Sleep Threshold  (spinner, seconds, hidden with the switch)
 ```
 
-`Timer` is the existing `m_IntervalometerStr` menu at `src/FurbleUI.cpp:1772`.
+`Timer` is the existing `m_IntervalometerStr` menu at `src/FurbleUI.cpp:1766`.
 No new submenu.
 
 Hide both entries at runtime when `Platform::canTimedWake()` is false, using the
@@ -144,9 +144,9 @@ Take NVS as the portable path, and use RTC RAM on StickS3 as an optimisation onl
 if the flash write proves to cost measurable time or power. Keep one interface so
 the state machine does not care which is used.
 
-Clear the resume state on Stop (`src/FurbleUI.cpp:1815-1830`), on
-`STATE_FINISHED` (`src/FurbleUI.cpp:7889`), and whenever the user starts a
-new run from the Start button (`src/FurbleUI.cpp:1791-1803`). Stale resume state
+Clear the resume state on Stop (`src/FurbleUI.cpp:1809-1824`), on
+`STATE_FINISHED` (`src/FurbleUI.cpp:7874`), and whenever the user starts a
+new run from the Start button (`src/FurbleUI.cpp:1785-1797`). Stale resume state
 that survives into an unrelated boot must not silently start shooting.
 
 Sleep, StickS3:

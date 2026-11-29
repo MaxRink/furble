@@ -43,7 +43,7 @@ The root CLAUDE.md lists the short form of these. The detail lives here.
   `IR::createChannel()` never sets `with_dma`, so the zero-initialised struct
   keeps it false (`src/FurbleIR.cpp:230-238`), and furble raises the PM CPU
   maximum itself, 160 MHz by default (`include/FurblePlatform.h:25-28`,
-  `src/FurblePlatform.cpp:95`). The sdkconfig boot default of 80 MHz is not what
+  `src/FurblePlatform.cpp:215`). The sdkconfig boot default of 80 MHz is not what
   pins APB. `ESP_PM_CPU_FREQ_MAX` maps to `PM_MODE_CPU_MAX` (ESP-IDF
   `components/esp_pm/pm_impl.c:230-234`), which holds the CPU at its 160 MHz
   maximum, where APB runs at 80 MHz. That matters because the channel divisor is
@@ -58,7 +58,7 @@ The root CLAUDE.md lists the short form of these. The detail lives here.
   carrier would drift away from the fixed divisor.
 - Display sleep. The display releases `ESP_PM_APB_FREQ_MAX` while the panel
   sleeps and must reacquire it before `M5.Display.wakeup()`
-  (`src/FurbleUI.cpp:1879`, `:1900`). The panel dwell rule is per panel: both
+  (`src/FurbleUI.cpp:1873`, `:1894`). The panel dwell rule is per panel: both
   ways on the ILI934x, one way on the ST7789 and the ST7796. ILI9342C needs
   120 ms in both directions, SLPOUT to the next SLPIN (V101 section 8.2.11,
   page 100) and SLPIN to the next SLPOUT (section 8.2.12, page 101), and the
@@ -71,12 +71,12 @@ The root CLAUDE.md lists the short form of these. The detail lives here.
   `LGFX_Device::sleep()` and `wakeup()` only add a brightness write
   (`src/lgfx/v1/LGFXBase.hpp:1436-1437`), so both 120 ms waits are furble's.
   `UI::sleepDisplay()` refuses to sleep within 120 ms of the last wake
-  (`src/FurbleUI.cpp:1950-1994`) and `UI::wakeDisplay()` waits the same interval
-  before SLPOUT (`:1894-1897`). Together they satisfy all four panels. The
+  (`src/FurbleUI.cpp:1944-1988`) and `UI::wakeDisplay()` waits the same interval
+  before SLPOUT (`:1888-1891`). Together they satisfy all four panels. The
   5 ms needs no separate delay: after SLPIN the next panel command is the
   SLPOUT that the wake gate holds back 120 ms, and after SLPOUT the wake path
   writes only the brightness, which is the backlight and not a panel command
-  (`:1901`, `:1905`).
+  (`:1895`, `:1899`).
 - Never hold the Control mutex across a delay or a blocking BLE call. The
   reconnect cancel deadlock bricked the device: buttons and USB went dead
   because furble disables all M5PM1 power button gestures at boot, so there was
@@ -415,7 +415,7 @@ live in the pinned `libdeps` copy, not in this tree. Review record:
    `esp_driver_rmt`. The operational conclusion survives on furble facts, not on
    the driver: `src/FurbleIR.cpp:230-238` leaves `with_dma` false, and furble
    raises the PM CPU maximum to 160 MHz at boot
-   (`include/FurblePlatform.h:25-28`, `src/FurblePlatform.cpp:95`), where APB
+   (`include/FurblePlatform.h:25-28`, `src/FurblePlatform.cpp:215`), where APB
    runs at 80 MHz. The 80 MHz sdkconfig boot default is not the reason the APB
    clock holds. The divisor is fixed at channel creation
    (`components/esp_driver_rmt/src/rmt_tx.c:324`), before the driver takes the
@@ -452,8 +452,8 @@ live in the pinned `libdeps` copy, not in this tree. Review record:
    families also want 5 ms after SLPIN and after SLPOUT before any other
    command. ILI9342C is the panel on `m5stack-core`, `m5stack-core2` and the
    core usb debug profile, three of the six display boards, so the wake wait is
-   required and it stays. `src/FurbleUI.cpp:1843-1845` enforces the 120 ms from
-   SLPOUT to the next SLPIN and `src/FurbleUI.cpp:1894-1897` enforces the same
+   required and it stays. `src/FurbleUI.cpp:1837-1839` enforces the 120 ms from
+   SLPOUT to the next SLPIN and `src/FurbleUI.cpp:1888-1891` enforces the same
    interval from SLPIN to the next SLPOUT. M5GFX 0.2.27 writes the bare command
    (`src/lgfx/v1/panel/Panel_LCD.cpp:101-107`), so both waits are furble's, and
    together they satisfy all four panels. The earlier deferral that proposed

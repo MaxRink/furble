@@ -95,7 +95,7 @@ There is no UART transmit path at all. `uart_set_pin` is called at
 ### Procedure, part 1: backup rail
 
 1. Enable GPS in Settings, wait for a fix. Confirm the fix on the GPS Data page
-   (`src/FurbleUI.cpp:1561-1722`) and note the satellite count.
+   (`src/FurbleUI.cpp:1561-1717`) and note the satellite count.
 2. Add a temporary debug button, or reuse the GPS enable switch at
    `src/FurbleUI.cpp:1530`, to toggle the rail. Toggling the GPS setting off and
    on already calls `disable()` then `enable()`, which cuts and restores the

@@ -16,15 +16,19 @@ and on these LilyGO ESP32-S3 boards, none of which has run on a device yet:
 
 - LilyGO T-Deck (320x240, trackball and keyboard)
 - LilyGO T-Deck Plus (the same board plus an onboard MIA-M10Q GNSS)
-- LilyGO T-Watch Ultra (410x502 portrait AMOLED, one button, onboard GNSS)
+- LilyGO T-Watch Ultra (410x502 portrait AMOLED, BOOT and the power key,
+  onboard GNSS)
 - LilyGO T-Beam Supreme (128x64 1-bit OLED, BOOT and the PMIC key, L76K or
   MAX-M10S GNSS)
 
 On the T-Deck a roll of the trackball steps the focus and its center switch
 activates the focused row; the keyboard's Enter activates and Backspace goes
 back, because the keyboard has no arrow keys. On the T-Watch Ultra the touch
-panel has no driver yet, so the single BOOT button can activate the focused row
-but cannot move the focus. All three LilyGO boards mount a microSD card.
+panel has no driver yet: BOOT activates the focused row, a click of the power
+key moves the focus (it wraps at the top), and holding the power key for 0.8 s
+goes back. On the T-Beam Supreme BOOT moves the focus and the power key
+activates. All three LilyGO boards mount a microSD card, and the T-Watch Ultra
+and the T-Beam Supreme report their battery and can power off from the menu.
 
 furble defines nine firmware environments. Six are the release images;
 M5Unified detects the exact M5 board at runtime, so one image covers an M5 board

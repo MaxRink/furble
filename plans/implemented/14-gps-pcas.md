@@ -61,7 +61,7 @@ Settings
 └─ GPS      Enable · Baud · Update rate · Sentences · Constellation · GPS Data
 ```
 
-`addGPSMenu` at `src/FurbleUI.cpp:1527-1723` currently builds one flat page with
+`addGPSMenu` at `src/FurbleUI.cpp:1527-1717` currently builds one flat page with
 the Enable switch (`:1517`), the 115200 baud switch (`:1521-1546`) and the
 GPS Data subpage (`:1548-1603`). Keep Enable and Baud in place, add three roller
 subpages, and keep GPS Data where it is. Register the new page names in

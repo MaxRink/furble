@@ -872,7 +872,7 @@ range with its basis, not a claim.
 - **Effort.** Not applicable.
 - **Required test.** Not applicable. Plan 20 gate steps 1 and 2 already exercise
   the armed path.
-- **Citation.** `src/FurblePlatform.cpp:559-594`;
+- **Citation.** `src/FurblePlatform.cpp:462-497`;
   `src/FurbleIMUMotionBMI270.cpp:255`; `src/FurbleIMUMotionMPU6886.cpp:144`.
 
 ### I-02 Put the IMU in accelerometer-only mode when the gyro has no consumer
@@ -901,9 +901,9 @@ range with its basis, not a claim.
 - **Required test.** `motion status` transitions in each mode; level accuracy on
   the S3 and one MPU6886 board; `imu live` gyro values when the page opens;
   external current with IMU off, IMU on with gyro, IMU on without gyro.
-- **Citation.** `src/FurblePlatform.cpp:41-48`; `src/FurbleIMU.cpp:59-67`;
-  `src/FurbleIMUMotionBMI270.cpp:70-74`, `:208-215`; `src/FurbleUI.cpp:6136-6137`
-  (level uses accel), `:9067-9072` (live page reads gyro); BMI270 datasheet;
+- **Citation.** `src/FurblePlatform.cpp:46-59`; `src/FurbleIMU.cpp:59-67`;
+  `src/FurbleIMUMotionBMI270.cpp:70-74`, `:208-215`; `src/FurbleUI.cpp:6121-6122`
+  (level uses accel), `:9052-9057` (live page reads gyro); BMI270 datasheet;
   MPU-6886 datasheet; `board-currents.yaml`.
 
 ### I-03 Lower the gesture poll when the display is off
@@ -926,7 +926,7 @@ range with its basis, not a claim.
 - **Required test.** 100 taps and 100 shakes at 50, 25 and 10 Hz, count misses
   and false events; measure current with the display off; confirm double-tap
   shutter still fires exactly once.
-- **Citation.** `include/FurbleUI.h:752`; `src/FurbleUI.cpp:9681`;
+- **Citation.** `include/FurbleUI.h:752`; `src/FurbleUI.cpp:9666`;
   `src/FurbleUIGesture.cpp:70-90`; plan 17 lines 128-138.
 
 ### I-04 Use the hardware engine as the shake wake source
@@ -971,7 +971,7 @@ range with its basis, not a claim.
 - **Effort.** S.
 - **Required test.** Measure current with IMU off after a cold boot and after an
   IMU-on session plus restart; read the chip power register to confirm suspend.
-- **Citation.** `src/FurblePlatform.cpp:41`; M5Unified IMU API (`sleep`);
+- **Citation.** `src/FurblePlatform.cpp:46`; M5Unified IMU API (`sleep`);
   BMI270 datasheet 3.5 uA suspend; MPU-6886 datasheet 6 uA sleep.
 
 ### I-06 Debounce the panel wake separately from the GPS exit
@@ -1278,9 +1278,9 @@ current saving.
 | BMI270 engine | `src/FurbleIMUMotionBMI270.cpp:17-181`, `:183-325` |
 | MPU6886 engine | `src/FurbleIMUMotionMPU6886.cpp:17-86`, `:88-233` |
 | Motion API | `include/FurbleIMU.h:28-190` |
-| UI timers and motion consumer | `src/FurbleUI.cpp:415-462`, `:9681` |
+| UI timers and motion consumer | `src/FurbleUI.cpp:415-462`, `:9666` |
 | Gesture thresholds | `include/FurbleUIGesture.h:45-53`, `src/FurbleUIGesture.cpp:70-190` |
-| Platform IMU and wake path | `src/FurblePlatform.cpp:51-58`, `:412-616`, `:685-751` |
+| Platform IMU and wake path | `src/FurblePlatform.cpp:53-59`, `:318-519`, `:588-654` |
 | Defaults | `src/FurbleSettings.cpp:545-760` |
 | Per-second logs | `src/FurbleControl.cpp:155-158`, `src/FurblePower.cpp:84-92`, `:118-130` |
 | PM and log config | `sdkconfig.m5stick-s3:2110-2120`, `:2466`, `:2491`, `:2585-2594` |

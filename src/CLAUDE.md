@@ -158,7 +158,7 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   (`components/esp_driver_rmt/src/rmt_common.c:230`), and `ESP_PM_APB_FREQ_MAX`
   appears nowhere in `esp_driver_rmt`. `createChannel()` never sets `with_dma`.
   furble raises the PM CPU maximum itself, 160 MHz by default
-  (`include/FurblePlatform.h:25-28`, `src/FurblePlatform.cpp:95`), and APB is
+  (`include/FurblePlatform.h:25-28`, `src/FurblePlatform.cpp:215`), and APB is
   80 MHz at that maximum, so the 38 kHz carrier holds. The divisor is
   fixed at channel creation, before the lock is taken, so this only holds while
   APB is already 80. Setting `with_dma` on the S3 would swap the lock for
@@ -281,21 +281,27 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   (`FURBLE_PANEL_PAIRED_WINDOW`). The UI rounds every LVGL area to pairs with
   `Display::Detail::roundToPairs()` and the boot screen draws through a PSRAM
   canvas on that panel; M5GFX drops any other draw without an error. The
-  T-Beam Supreme's SH1106 is `Sh1106Panel` on I2C port 0 at SDA 17 and SCL 18,
-  column offset 2, the address probed at 0x3C then 0x3D through
+  T-Beam Supreme's SH1106 is `Sh1106Panel` on its row's I2C bus (port 0 at SDA
+  17 and SCL 18) at the row's column offset 2, the address probed at 0x3C then 0x3D through
   `Display::Detail::probePanel()`, and no drawing at all until one answers. Its
   init stream is `Display::Detail::SH1106_128X64_INIT`, so `display-probe` pins
   the bytes the panel is sent. On the simulator every LilyGO panel is a
   `Panel_sdl` window at the driven geometry; it models no controller rule.
 - `FurbleLilyGo.cpp` holds the family facts and the pure decoders;
-  `FurbleLilyGoDevice.cpp` the board I/O. The T-Deck trackball lines are Hall
-  switches, so `LilyGo::TrackballSteps` counts their edges into one-shot LEFT
+  `FurbleLilyGoDevice.cpp` the board I/O: the input pins, the keyboard and the
+  XL9555 on `I2c::Device` (`FurbleI2c.cpp`, the one I2C adapter) and the
+  peripheral gates. The AXP2101 belongs to `FurblePlatform.cpp`, which runs the
+  row's plan through `FurbleAxpPower.cpp` before `Display::begin()`, polls the
+  power key at 50 Hz into `LilyGo::Buttons::pmicKey()`, and answers the battery,
+  the GPS rail and the soft power off on the T-Watch Ultra and the T-Beam alike.
+  The T-Deck trackball lines are Hall switches, so `LilyGo::TrackballSteps`
+  counts their edges into one-shot LEFT
   and RIGHT steps and never reads a level as a press. The keyboard is polled
   every fourth UI cycle, because its firmware drives no interrupt line and keeps
-  one byte. `LilyGo::powerOn()` brings the supply up (GPIO10 or the Ultra's
-  AXP2101 rails, probed three times), then drives the shared-bus chip selects in
-  `Facts::idleHigh` high, then waits the ST7789V's 120 ms reset window on the
-  T-Deck.
+  one byte. `LilyGo::powerOn()` raises the T-Deck's GPIO10 gate or the Ultra's
+  XL9555 panel enable (the AXP2101 rails ran already), then drives the
+  shared-bus chip selects in `Facts::idleHigh` high, then waits the ST7789V's
+  120 ms reset window on the T-Deck.
 - `FurbleEthernet.cpp` owns the W5500 RESETn pulse. The pinned ESP-IDF W5500
   PHY hardcodes 100 us in `w5500_reset_hw()`, so the transport drives a 500 us
   pulse before `esp_eth_driver_install()` (which runs the PHY hardware reset and
@@ -630,8 +636,8 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   wake press is swallowed until every input source reports released. The dwell
   rule is per panel: ILI9342C needs 120 ms from SLPIN to the next SLPOUT as
   well as from SLPOUT to the next SLPIN, so `wakeDisplay()` keeps its wait
-  (`src/FurbleUI.cpp:1887-1897`); ST7789V and ST7796S need only the SLPOUT to
-  next SLPIN interval, which `sleepDisplay()` gates at `:1843-1845`.
+  (`src/FurbleUI.cpp:1881-1891`); ST7789V and ST7796S need only the SLPOUT to
+  next SLPIN interval, which `sleepDisplay()` gates at `:1837-1839`.
   Only a pending low battery power-off countdown holds the panel awake
   through that state machine, the plain warning rides the normal dim/sleep
   path, and the LVGL idle clock is never touched. `wakeDisplay` does not count

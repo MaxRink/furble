@@ -11,8 +11,10 @@ touch and second expander drivers are `plans/401-hal-next-board-drivers.md`.
   directory is a portable contract root; list every file in
   `tools/portable_core_manifest.txt`.
 - All I/O goes through `HalBus.h` (`RegisterBus`) or a driver's own small
-  `Port` class. Firmware supplies the adapter; `tests/host/hal_drivers_test.cpp`
-  supplies the fakes. A new driver gets cases there and a CMake source entry.
+  `Port` class. Firmware supplies the adapter, which for I2C is the one
+  `I2c::Device` in `src/FurbleI2c.cpp` (plan 394); its `delayUs()` busy-waits,
+  as the BQ27220 needs. `tests/host/hal_drivers_test.cpp` supplies the fakes.
+  A new driver gets cases there and a CMake source entry.
 - Cite the datasheet title, revision and section next to every register,
   bit and command. The test states expected values from the datasheet, never
   from the driver constants. Record each part on its page under

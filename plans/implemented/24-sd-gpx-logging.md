@@ -208,7 +208,7 @@ minute of track while keeping the flush rate low. Make the cadence a constant in
 `FurbleGPX.cpp` so it is easy to tune after measuring.
 
 Close the file properly on the power off path so the normal case is clean.
-`Platform::powerOff()` at `src/FurblePlatform.cpp:85-91` is the single exit point
+`Platform::powerOff()` at `src/FurblePlatform.cpp:63-70` is the single exit point
 and is where the unmount belongs.
 
 ### Settings export and import
@@ -221,7 +221,7 @@ the NVS layout and would break across firmware versions. Text survives.
 Import parses the same file, validates each key against the table, and saves only
 keys it recognises. Unknown keys are logged and skipped. Values out of range are
 rejected. Then restart, using the same pattern as the Theme restart button at
-`src/FurbleUI.cpp:1984-1992`.
+`src/FurbleUI.cpp:1978-1986`.
 
 `TOUCH_CALIBRATION` and `INTERVAL` are structs. Serialise them as hex of the raw
 bytes with a length prefix, and refuse to import when the length does not match

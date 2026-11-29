@@ -13,9 +13,10 @@ image covers a board family, and an image that runs on exactly one board pins
 it at build time instead, which skips detection and drops the other boards'
 probes and display drivers. The other three are LilyGO boards, which M5Unified
 cannot detect at all, so each image answers with its compile-time row and wires
-its panel, input devices and rails itself: the T-Deck and the T-Watch Ultra from
-`include/FurbleLilyGo.h`, the T-Beam Supreme from `src/FurbleDisplay.cpp` and the
-`lib/hal` AXP2101 driver. **None of the three is in the release, Pages or
+its panel, input devices and rails itself, all three from their facts row in
+`include/FurbleLilyGo.h`: the buses, the panel, the inputs and, on the T-Watch
+Ultra and the T-Beam Supreme, the AXP2101 rail plan the `lib/hal` driver runs
+over the shared I2C adapter (plan 394). **None of the three is in the release, Pages or
 web-installer matrix, and none has run on a device.** CI (`main.yml`) builds
 `lilygo-tdeck` and `lilygo-twatch-ultra` with their `-debug` profiles and checks
 both against `tools/size_budget.json` and `tools/stack_budget.json`; the
@@ -32,19 +33,24 @@ variant that adds verbose logging and the USB serial console.
 | `m5stack-core2` | ESP32 | 16 MB | Yes | M5Stack Core2, M5Tough (untested) | Yes | PSRAM enabled. On-screen shutter buttons, touch calibration, power-button screen lock. The firmware detects the M5Tough and branches for it, but it has not been verified on hardware. The Tough shares the Core2 SD slot, speaker and BM8563; no backup cell is recorded for its RTC. |
 | `waveshare-s3-eth` | ESP32-S3 | 16 MB | Yes | Waveshare ESP32-S3-ETH | No | Display-less wired-Ethernet node pinned to the display-less StampS3, so no M5 probe touches the W5500 pins. Wi-Fi and BLE 5 on the SoC, W5500 for wired Ethernet. No PMIC, battery, RTC part, IMU or IR, and no software power-off path. Hardware verification remains outstanding. |
 | `lilygo-tdeck` | ESP32-S3 | 16 MB | Yes | LilyGO T-Deck and T-Deck Plus | No | A 2.8 inch 320x240 ST7789, an ESP32-C3 keyboard over I2C (polled, because its firmware drives no interrupt line), a Hall-sensor trackball whose roll steps the focus, a MAX98357A speaker and a microSD slot on the panel's SPI bus (CS 39). No PMIC and no gauge: the battery divider on GPIO4 is not read yet, so no battery level or voltage is shown. No software power-off, no IR, no IMU, no RTC part. GPS pins are the Grove UART the T-Deck Plus puts its MIA-M10Q on. |
-| `lilygo-twatch-ultra` | ESP32-S3 | 16 MB | Yes | LilyGO T-Watch Ultra | No | A 2.06 inch CO5300 AMOLED over quad SPI, drawn in portrait at its native 410x502 because the controller cannot exchange rows and columns, 8 MB quad PSRAM, an AXP2101 whose rails this image brings up, an MIA-M10Q GNSS, a MAX98357A speaker and a microSD slot on its own SPI bus (SCK 35, MISO 33, MOSI 34, CS 21). **Input is one button**: the CST9217 touch controller has no driver, so the UI can activate the focused row but not move focus. No battery level, voltage or charging state is reported and there is no software power-off, because the AXP2101 power backend is a separate change. The BHI260AP and the DRV2605 have no backend. |
+| `lilygo-twatch-ultra` | ESP32-S3 | 16 MB | Yes | LilyGO T-Watch Ultra | No | A 2.06 inch CO5300 AMOLED over quad SPI, drawn in portrait at its native 410x502 because the controller cannot exchange rows and columns, 8 MB quad PSRAM, an AXP2101 that reports battery level, voltage and charging state and cuts power in software, so Auto off and Low battery are offered, an MIA-M10Q GNSS, a MAX98357A speaker and a microSD slot on its own SPI bus (SCK 35, MISO 33, MOSI 34, CS 21). **Input is two keys**: BOOT selects, a click of the power key moves the focus (it wraps, so every row is reachable) and holding the power key for 0.8 s goes back. The CST9217 touch controller has no driver yet. The BHI260AP and the DRV2605 have no backend. |
 | `lilygo-tbeam-supreme` | ESP32-S3 | 8 MB | Yes | LilyGO T-Beam Supreme, L76K or MAX-M10S trim | No | Bench port with no device run yet. 8 MB quad PSRAM, 8 MB flash, AXP2101 battery level, voltage and charge direction, 128x64 1-bit SH1106 OLED, GPS on UART RX 9 / TX 8, 32.768 kHz crystal on XTAL_32K, microSD on its own SPI bus (SCK 36, MISO 37, MOSI 35, CS 47). No touch, IR, LED, speaker or vibration motor. |
 
 The LilyGO T-Beam Supreme is the first non-M5 board. M5Unified cannot detect
 it, so the image pins M5GFX at the display-less StampS3 family only to take the
 no-probe return, and `Board::compiledProfile()` answers with the T-Beam row
-rather than with whatever M5Unified reports. The AXP2101 runs through the
-`lib/hal` register driver over the `HalBus` seam on the board's own I2C bus 1
-(SDA 42, SCL 41); the OLED runs through M5GFX's `Panel_SH110x` on bus 0 (SDA 17,
-SCL 18) with its address probed at 0x3C and then 0x3D, and is drawn at its real
-128x64 geometry with 24 px menu icons. ALDO4 is the receiver's supply and the
-only rail furble switches; ALDO1 (OLED, BME280, magnetometer and their I2C
-pull-ups) is never cut. No enable pin is driven, because GPIO7 is the L76K's
+rather than with whatever M5Unified reports. Its facts row names the AXP2101 on
+the board's own I2C bus 1 (SDA 42, SCL 41), which the `lib/hal` register driver
+reaches through the shared I2C adapter, and the rail plan it runs: the vendor's
+order with the SX1262 and the M.2 rails left off, a 500 mA charge current, the
+TS pin at its eFuse setting as the factory code leaves it, and the power-key
+latch cleared at boot so a press before the boot is not a click. The OLED runs
+through M5GFX's `Panel_SH110x` on bus 0 (SDA 17, SCL 18) with its address
+probed at 0x3C and then 0x3D, and is drawn at its real 128x64 geometry with
+24 px menu icons. BOOT is the left role and a press of the power key selects;
+there is no third key, so the focus moves one way and wraps. ALDO4 is the
+receiver's supply and the only rail furble switches; ALDO1 (OLED, BME280,
+magnetometer and their I2C pull-ups) is never cut. No enable pin is driven, because GPIO7 is the L76K's
 WAKE_UP while pin 5 of the MAX-M10S is EXTINT, and an image cannot tell the
 trims apart. The microSD slot is on its own SPI bus, which the SD service
 brings up from the row's wiring on SPI2_HOST; the card is on BLDO1. The
@@ -53,6 +59,25 @@ backend, the RTC part is not read because the vendor wiki and the schematic
 disagree on it (PCF85063ATL against PCF8563), and the row keeps the
 conservative RTC-backing and GPS-backup answers. Every one of those is a bench
 item in [plan 390](../plans/390-tbeam-supreme-port.md), not a measured result.
+
+The LilyGO T-Watch Ultra runs the same AXP2101 backend from its own row: ALDO1
+(microSD), ALDO2 (panel), BLDO1 (GNSS) and BLDO2 (speaker) at 3.3 V in the
+vendor's order, the unused DCDC2 to DCDC5 and CPUSLDO off, a 500 mA charge
+current for its 1100 mAh cell, the TS pin kept on the cell's thermistor and the
+RTC button cell charged at 3.3 V, as LilyGoLib does. The battery level is the
+AXP2101 E-gauge, so it reads only with a cell fitted and the gauge on. Its
+gestures:
+
+| Key | Gesture | Action |
+| :--- | :--- | :--- |
+| BOOT (side) | press | select the focused row |
+| Power key | click | move the focus to the previous row, wrapping at the top |
+| Power key | hold 0.8 s | back, the long press every board has on its left role |
+
+Holding the power key for the PMIC's own power-off time (an eFuse value furble
+does not program) still cuts power in hardware. The GNSS rail is not cut on this
+board yet. Every value is cited in [plan 394](../plans/394-lilygo-hal.md); none
+has run on a device.
 
 The Waveshare ESP32-S3-ETH is a mains or PoE node rather than a handheld. Its
 board row reports no battery and no PMIC, so `status` shows battery level and

@@ -22,9 +22,9 @@ use the button as a plain input for the UI:
 
 - `src/FurblePlatform.cpp:36`, `setSingleResetDisable(true)`, kills single click
   reset
-- `src/FurblePlatform.cpp:37`, `setDoubleOffDisable(true)`, kills double click
+- `src/FurblePlatform.cpp:40`, `setDoubleOffDisable(true)`, kills double click
   power off
-- `src/FurblePlatform.cpp:38`, `setDownloadLock(true)`, kills long press into
+- `src/FurblePlatform.cpp:43`, `setDownloadLock(true)`, kills long press into
   download mode
 
 The M5StickS3 product page documents exactly those three gestures as the only
@@ -67,7 +67,7 @@ In scope:
 
 Out of scope:
 
-- Any change to the three `set*Disable` calls at `src/FurblePlatform.cpp:36-38`.
+- Any change to the three `set*Disable` calls at `src/FurblePlatform.cpp:40-43`.
   Changing which button gestures furble claims is a separate discussion and a
   separate PR.
 - Any change to the ESP32 task watchdog config on any board. See the
@@ -76,21 +76,21 @@ Out of scope:
 
 ## Files to change
 
-- `src/FurblePlatform.cpp:34-39`, the `FURBLE_M5STICKS3` block inside
+- `src/FurblePlatform.cpp:38-44`, the `FURBLE_M5STICKS3` block inside
   `Platform::getInstance()`. Line 35 is `m_M5PM1.begin(&M5.In_I2C)`, which must
   happen before any watchdog register access. Lines 36-38 are the three gesture
   disables. Arm the watchdog immediately after line 38.
-- `src/FurblePlatform.cpp:85-91`, `Platform::powerOff()`. Under
+- `src/FurblePlatform.cpp:63-70`, `Platform::powerOff()`. Under
   `FURBLE_M5STICKS3` it calls `m_M5PM1.shutdown()` at line 76. Disarm the
   watchdog before that call.
-- `src/FurblePlatform.cpp:93-112`, `Platform::update()`. It runs every UI loop
+- `src/FurblePlatform.cpp:67-82`, `Platform::update()`. It runs every UI loop
   iteration and already talks to the PM1 over I2C at line 86
   (`m_M5PM1.btnGetState`). This is the natural place for the feed, since it is
   already the one function that touches the PM1 on every pass.
 - `include/FurblePlatform.h:7-58`, `class Platform`. Add the public feed and
   enable entry points next to `update()` (line 31), `powerOff()` (line 36) and
   `setSleep()` (line 41). `M5PM1 m_M5PM1` is the private member at line 52.
-- `src/FurbleUI.cpp:2123-2134`, `UI::task`. Line 2125 calls
+- `src/FurbleUI.cpp:2119-2123`, `UI::task`. Line 2125 calls
   `Platform::getInstance().update()` and line 2133 is the `vTaskDelay(5 ms)`
   that bounds the loop. This is the loop whose death is the failure being
   guarded against.
@@ -200,10 +200,10 @@ change beyond the two declarations.
 
 ### Where to feed
 
-Feed from `Platform::update()` (`src/FurblePlatform.cpp:1842-1902`), rate limited
-to once per second using `Platform::tick()` (`src/FurblePlatform.cpp:647-649`).
+Feed from `Platform::update()` (`src/FurblePlatform.cpp:1737-1791`), rate limited
+to once per second using `Platform::tick()` (`src/FurblePlatform.cpp:550-552`).
 
-`Platform::update()` is called from `UI::task` at `src/FurbleUI.cpp:2125`, once
+`Platform::update()` is called from `UI::task` at `src/FurbleUI.cpp:2121`, once
 every loop, and the loop delays 5 ms at line 2133. So the feed is attempted
 about 200 times a second and actually issued once a second. It also already does
 an I2C transaction on the S3 at line 86, so the feed adds one more register
@@ -242,7 +242,7 @@ with `light_sleep_enable` at lines 65-72. `CONFIG_PM_ENABLE=y`
 Automatic light sleep does not break the feed. The ESP-IDF power management
 documentation states that sleep duration is computed from FreeRTOS tasks blocked
 with finite timeouts, and the chip wakes before the nearest one. `UI::task`
-blocks on a 5 ms `vTaskDelay` (`src/FurbleUI.cpp:13826`), so today the longest
+blocks on a 5 ms `vTaskDelay` (`src/FurbleUI.cpp:13811`), so today the longest
 the chip can sleep between two feeds is 5 ms. The 10 s timeout has enormous
 margin.
 
@@ -270,10 +270,10 @@ easy to get wrong:
 Disarm before anything that intentionally stops the firmware, otherwise the PM1
 resets a device the user asked to switch off:
 
-- `Platform::powerOff()` (`src/FurblePlatform.cpp:791-850`). Call
+- `Platform::powerOff()` (`src/FurblePlatform.cpp:694-753`). Call
   `watchdogEnable(false)` before `m_M5PM1.shutdown()` at line 76.
 - The Theme page restart button, which calls `esp_restart()` at
-  `src/FurbleUI.cpp:1990`. A reset re-runs `Platform::getInstance()` and
+  `src/FurbleUI.cpp:1984`. A reset re-runs `Platform::getInstance()` and
   re-arms, so this is belt and braces, but do it anyway.
 - Touch calibration, which takes over the screen. On the S3 there is no touch,
   so this does not apply, but check the code path exists before claiming so.
@@ -301,7 +301,7 @@ PR19's Risks section as well as here, so it cannot be missed.
   only catches idle task starvation. Worth raising with upstream as a separate
   small question, not bundled here.
 - **Re-enable double click power off.** Leaving `setDoubleOffDisable(false)`
-  (`src/FurblePlatform.cpp:37`) would let a user at least power a wedged device
+  (`src/FurblePlatform.cpp:40`) would let a user at least power a wedged device
   off by hand. Much cheaper than a watchdog. Rejected as the primary fix because
   it gives up a button gesture furble uses, and the recovery is still manual.
   But it is a genuinely good partial fix and upstream may prefer it. Mention it
@@ -322,7 +322,7 @@ Case 1, device is off and will not turn on:
 
 1. Single click the side button. The StickS3 documents single click as "Power on
    / Reset". This works whenever the firmware is not running, because the
-   gesture disables at `src/FurblePlatform.cpp:36-38` are only applied once
+   gesture disables at `src/FurblePlatform.cpp:40-43` are only applied once
    furble boots.
 
 Case 2, device is wedged, screen dark, USB not enumerating:
@@ -429,7 +429,7 @@ On device, M5StickS3 over USB:
     step 5.
 
 Battery drain: the feed adds one I2C register write per second on a bus that is
-already polled every loop for the button state (`src/FurblePlatform.cpp:95-99`).
+already polled every loop for the button state (`src/FurblePlatform.cpp:67-73`).
 Measure idle current with the watchdog on and off over ten minutes each and
 report both numbers. If the difference is not in the noise, investigate the PM1
 I2C idle sleep interaction before merging.

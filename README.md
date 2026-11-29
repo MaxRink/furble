@@ -220,9 +220,10 @@ image each because M5Unified cannot detect them. None has run on a device yet:
 * LilyGO T-Deck, and the T-Deck Plus which shares its image and adds the GNSS.
   Its trackball steps the focus and its keyboard's Enter and Backspace select
   and go back; the microSD slot is on the panel's SPI bus.
-* LilyGO T-Watch Ultra, drawn in portrait at the AMOLED's native 410x502 (input
-  is the single BOOT button; its touch controller has no driver yet). Its
-  microSD slot has an SPI bus of its own.
+* LilyGO T-Watch Ultra, drawn in portrait at the AMOLED's native 410x502. BOOT
+  selects, a click of the power key moves the focus and a 0.8 s hold goes back;
+  its touch controller has no driver yet. The AXP2101 reports the battery and
+  powers the watch off. Its microSD slot has an SPI bus of its own.
 * LilyGO T-Beam Supreme (128x64 OLED, BOOT and the PMIC key, microSD on its own
   SPI bus). Its receiver is detected at runtime, so an L76K and a MAX-M10S unit
   share the image.
@@ -235,9 +236,10 @@ verified on hardware. The three LilyGO images are single-board and are not in
 the release, Pages or web-installer matrices: CI builds `lilygo-tdeck` and
 `lilygo-twatch-ultra` with their `-debug` profiles, and the reproducible build
 workflow builds the `lilygo-tbeam-supreme` bench environment and its `-debug`
-profile. Each answers with its compile-time board row. The T-Deck and T-Watch
-Ultra take their wiring from `include/FurbleLilyGo.h`; the T-Beam Supreme drives
-its AXP2101 through `lib/hal` and its SH1106 through M5GFX's `Panel_SH110x`. See
+profile. Each answers with its compile-time board row and takes its wiring
+from its facts row in `include/FurbleLilyGo.h`; the T-Watch Ultra and the T-Beam
+Supreme run their AXP2101 rail plan through `lib/hal` on the shared I2C adapter,
+and the T-Beam drives its SH1106 through M5GFX's `Panel_SH110x`. See
 [docs/supported-hardware.md](docs/supported-hardware.md) for the board to
 environment matrix and the bench items a device still needs. Hardware that is not supported but is a candidate for a
 port or a purchase is catalogued in

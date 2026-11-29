@@ -23,9 +23,12 @@ CLAUDE.md whose directory it touches.
   `reproducible.yml`, with both budgets. All three pin M5GFX at the
   display-less StampS3 only to take the no-probe return, answer the board row
   from `Board::compiledProfile()` and draw through the `Furble::Display` seam
-  (`FURBLE_HAS_OWN_PANEL`). The T-Deck and Ultra take their wiring from
-  `include/FurbleLilyGo.h`; the T-Beam drives the AXP2101 through `lib/hal`
-  over `HalBus` and the OLED through M5GFX's `Panel_SH110x`. Every LilyGO
+  (`FURBLE_HAS_OWN_PANEL`). All three take their wiring from their
+  `include/FurbleLilyGo.h` facts row, which `FURBLE_LILYGO_ROW` picks: the Ultra
+  and the T-Beam run their AXP2101 rail plan through `lib/hal`, and every
+  LilyGO I2C device except the T-Beam OLED (M5GFX's `Panel_SH110x`) goes through
+  the one `I2c::Device` adapter on the ESP-IDF I2C master driver
+  (`plans/394-lilygo-hal.md`). Every LilyGO
   `-debug` env merges `sdkconfig.debug`, the stack protector, the PSRAM memtest
   and the flash coredump. `lilygo-family` and `board-profile-lilygo-*` read
   each committed sdkconfig and fail a pin on the memory SPI lines its PSRAM
@@ -452,14 +455,14 @@ check.
   `ESP_PM_APB_FREQ_MAX` (`components/esp_driver_rmt/src/rmt_common.c:230`).
   `src/FurbleIR.cpp` never sets `with_dma`, and furble raises the PM CPU
   maximum itself, 160 MHz by default
-  (`include/FurblePlatform.h:25-28`, `src/FurblePlatform.cpp:95`), where APB is
+  (`include/FurblePlatform.h:25-28`, `src/FurblePlatform.cpp:215`), where APB is
   80 MHz. The sdkconfig boot default is not what pins it. Setting `with_dma` on
   the S3 would swap that lock for `ESP_PM_NO_LIGHT_SLEEP` and let the 38 kHz
   carrier drift. When touching power management, audit every peripheral clock
   source.
 - Display sleep: the display releases `ESP_PM_APB_FREQ_MAX` while the panel
   sleeps and must reacquire it before `M5.Display.wakeup()`
-  (`src/FurbleUI.cpp:1879`, `src/FurbleUI.cpp:1900`). The dwell rule is per
+  (`src/FurbleUI.cpp:1873`, `src/FurbleUI.cpp:1894`). The dwell rule is per
   panel. ILI9342C needs 120 ms in both directions, Sleep Out to the next Sleep
   In and Sleep In to the next Sleep Out (V101 sections 8.2.11 and 8.2.12,
   pages 100 and 101), and the ILI9341 copy carries the same pair. ST7789V
@@ -474,13 +477,13 @@ check.
   (`src/lgfx/v1/panel/Panel_LCD.cpp:101-107`,
   `src/lgfx/v1/LGFXBase.hpp:1436-1437`), so both 120 ms waits are furble's:
   `UI::sleepDisplay()` refuses a sleep within 120 ms of the last wake
-  (`src/FurbleUI.cpp:1950-1994`) and `UI::wakeDisplay()` waits the same interval
-  (`src/FurbleUI.cpp:1866-1910`) and `UI::wakeDisplay()` waits the same interval
-  before SLPOUT (`src/FurbleUI.cpp:1894-1897`). Together they satisfy all four
+  (`src/FurbleUI.cpp:1944-1988`) and `UI::wakeDisplay()` waits the same interval
+  (`src/FurbleUI.cpp:1860-1904`) and `UI::wakeDisplay()` waits the same interval
+  before SLPOUT (`src/FurbleUI.cpp:1888-1891`). Together they satisfy all four
   panels. The 5 ms needs no separate delay: after SLPIN the next panel command
   is the SLPOUT that the wake gate holds back 120 ms, and after SLPOUT the wake
   path writes only the brightness, which is the backlight, not a panel command
-  (`src/FurbleUI.cpp:1901`, `:1905`).
+  (`src/FurbleUI.cpp:1895`, `:1899`).
 - Never hold the Control mutex across a delay. The reconnect cancel deadlock
   bricked the device (buttons and USB dead) because furble disables all M5PM1
   power button gestures at boot. A retained `DL_LOCK` is cleared only by true

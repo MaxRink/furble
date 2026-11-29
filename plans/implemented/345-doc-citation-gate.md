@@ -32,14 +32,14 @@ That happened. #473 (`370c0a99`) rewrote a three line comment in
 exactly four lines at 1887 to 1893. Every line below 1893 moved by four, and
 nothing noticed. Three citations show what a reader is up against:
 
-- `plans/338-e2e-page-coverage.md` cited `src/FurbleUI.cpp:11340-11357` for
+- `plans/338-e2e-page-coverage.md` cited `src/FurbleUI.cpp:11325-11342` for
   `legendSelectable()`, which had moved to 11344-11361. The plan was written
   after the shift with the number from before it.
-- `docs/power/ble.md` cited `src/FurbleUI.cpp:6741-6752` for the `CameraList`
+- `docs/power/ble.md` cited `src/FurbleUI.cpp:6726-6737` for the `CameraList`
   clear in `UI::startScan()`; the call is at 9582, so that number never named
   the clear.
-- `plans/implemented/303-upstream-sync.md` cited `src/FurbleUI.cpp:10214` for
-  the settings roller and `:12771` for the shutter triggers. Neither was ever
+- `plans/implemented/303-upstream-sync.md` cited `src/FurbleUI.cpp:10199` for
+  the settings roller and `:12756` for the shutter triggers. Neither was ever
   right: the button-mode roller is created at 10392, and the gesture shutter
   runs in `UI::handleGesture` at 12947.
 
@@ -190,7 +190,7 @@ The one line past the end of its file was a range ending at 279 of
 Of the 74 symbol findings on the first base, 45 named a symbol the file defines,
 so the citation was repointed at the definition span. On the merge base the
 split is 46 defined and 32 not, out of 78. The worst were thousands of lines out:
-`UI::batteryUpdate` was cited at `src/FurbleUI.cpp:2932-2992` and is at
+`UI::batteryUpdate` was cited at `src/FurbleUI.cpp:2917-2977` and is at
 11537-11626, and `Control::sendCommand` was cited at
 `src/FurbleControl.cpp:183-185` in two plans and is at 581-606. Both are
 `plans/implemented/` archives that a reader could not have trusted.

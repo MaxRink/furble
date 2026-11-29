@@ -49,7 +49,7 @@ one vendor warning had no code behind it at all.
 5. **A refused watchdog change was only in the platform log.** The first draft
    claimed the refusal was silent. It was not: `watchdogEnable()` already logs
    the failed set and the failed verify at ERROR
-   (`src/FurblePlatform.cpp:272`, `:280`), and `m5pm1Access()` logs a WARN. The
+   (`src/FurblePlatform.cpp:179`, `:187`), and `m5pm1Access()` logs a WARN. The
    real defect was narrower. `src/main.cpp` discarded the bool, so a user
    reading the boot summary saw nothing, and the log line the first draft added
    said "arm refused" even on the disarm path, which is the normal call when
@@ -184,7 +184,7 @@ codec down, and the next pattern's `beginSpeaker()` took a fresh deadline. So
 every pattern's first tone was parked for a second, not just the first after
 boot. A probe measured tones at 1010, 2080, 2191, 3281, 4351, 4511, 5601, 6671,
 7741 and 8811 ms: a second late each time the amplifier had been closed. The
-UI fires `SHUTTER_FIRED` at `src/FurbleUI.cpp:7753` and `COUNTDOWN` at `:10897`,
+UI fires `SHUTTER_FIRED` at `src/FurbleUI.cpp:7738` and `COUNTDOWN` at `:10882`,
 so the beep landed about a second after the LED and the vibration. The
 `boundary-feedback` fixture hid it by calling `settleAmplifier()` after every
 signal.
@@ -205,8 +205,8 @@ Three fixes were available and the idle window was chosen:
   enable, a burst of feedback (countdown, shutter, connect, disconnect) never
   pays it again, and an idle device still returns the rail off. The longest
   burst the UI produces is the intervalometer: it announces its countdown on a
-  one second cadence over the last three seconds (`src/FurbleUI.cpp:10894-10900`)
-  and then fires the shutter (`:7753`), so ten seconds spans it with room for a
+  one second cadence over the last three seconds (`src/FurbleUI.cpp:10879-10885`)
+  and then fires the shutter (`:7738`), so ten seconds spans it with room for a
   connection event on the same action.
 
 `update()` therefore records `m_SpeakerIdleDeadline` after the final tone
@@ -486,8 +486,8 @@ the board-row bullet with master's `gpsPins()` bullet after it.
 `tools/coupling_ratchet.json` keeps master's removal of the `src/FurbleGPS.cpp`
 entry, which #510 caused by deleting that file's two `M5.getPin` calls, and this
 branch's `src/FurbleFeedback.cpp` 15 to 14. Three citations rotated with the
-rebase and were repointed: `UI::task` is at `src/FurbleUI.cpp:13464-13524`, the
-5 ms `vTaskDelay` at `:13522`, and the three feedback fields at
+rebase and were repointed: `UI::task` is at `src/FurbleUI.cpp:13449-13509`, the
+5 ms `vTaskDelay` at `:13507`, and the three feedback fields at
 `include/FurbleBoard.h:77-79`.
 
 The rebase also exposed one integration defect a text merge cannot see.
