@@ -297,5 +297,40 @@ bool AXP2101::enableBatteryMonitor(void) {
          && m_Bus.update8(REG_MODULE_EN, MODULE_GAUGE, MODULE_GAUGE);
 }
 
+namespace {
+// Plan 394: REG 64 CV charger voltage setting, bits 2:0, reset 011b on POR.
+// Revision 1.4, section 6.13.2.62.
+constexpr uint8_t REG_CHARGE_VOLTAGE = 0x64;
+constexpr uint8_t CHARGE_VOLTAGE_MASK = 0x07;
+}  // namespace
+
+bool AXP2101::setChargeVoltage(uint16_t millivolts) {
+  uint8_t code = 0;
+  switch (millivolts) {
+    case 4000:
+      code = 1;
+      break;
+    case 4100:
+      code = 2;
+      break;
+    case 4200:
+      code = 3;
+      break;
+    case 4350:
+      code = 4;
+      break;
+    case 4400:
+      code = 5;
+      break;
+    default:
+      return false;
+  }
+  return m_Bus.update8(REG_CHARGE_VOLTAGE, CHARGE_VOLTAGE_MASK, code);
+}
+
+bool AXP2101::enableTsMeasure(void) {
+  return m_Bus.update8(REG_ADC_ENABLE, ADC_TS, ADC_TS);
+}
+
 }  // namespace HAL
 }  // namespace Furble

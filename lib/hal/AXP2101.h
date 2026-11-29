@@ -239,6 +239,30 @@ class AXP2101 {
    */
   bool enableBatteryMonitor(void);
 
+  /*
+   * Charger voltage and TS measurement, added by plan 394. Read in revision
+   * 1.4 (2022-10-13); revision 1.0 has the same bit layout for both.
+   */
+
+  /**
+   * REG 64 bits 2:0, the constant voltage charge target (section 6.13.2.62):
+   * 001 4.0 V, 010 4.1 V, 011 4.2 V, 100 4.35 V, 101 4.4 V. Bits 7:3 are kept.
+   * Code 000 (5.0 V) and the reserved codes 11X are refused, as is any value
+   * between steps: a charge target is never rounded. The register resets on a
+   * PMIC power-on reset only ("POR", reset 011b), so a value a previous
+   * firmware wrote survives an ESP32 reset and a board must write its own.
+   */
+  bool setChargeVoltage(uint16_t millivolts);
+
+  /**
+   * Enable the TS ADC channel (REG 30 bit 1, section 6.13.2.29), the battery
+   * thermistor measurement. It resets to 1, so this undoes a previous owner
+   * that cleared it, as a TS detach does. REG 50, the TS function select and
+   * current source, is left as the eFuse set it: the AXP2101 protects the
+   * battery temperature only with REG 50 bit 4 at 0 (section 6.7.4.4).
+   */
+  bool enableTsMeasure(void);
+
  private:
   RegisterBus &m_Bus;
   const uint16_t m_ProtectedRails;
