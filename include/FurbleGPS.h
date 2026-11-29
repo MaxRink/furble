@@ -187,6 +187,11 @@ class GPS {
     uint8_t last_op;
     /** GpsText::Verdict of the last finished command. */
     uint8_t last_verdict;
+    /** The read-back is not trusted this session: plans are skipped and saved
+        without it, as before it existed. */
+    bool readback_off;
+    /** Saves did not survive this session's rail cuts: no more are written. */
+    bool flash_off;
   };
 #endif
 
@@ -605,8 +610,27 @@ class GPS {
   // UBX: CFG input is acknowledged "at least within one second" (IFD 3.9.1, 3.9.2).
   static constexpr uint32_t UBX_ACK_TIMEOUT_MS = 1000;
   // The whole vendor save sequence, in one budget on the shutdown path. A rail
-  // cut waits this long at most, whether or not the receiver answered.
+  // cut waits this long whether or not the receiver answered, and longer only
+  // for a save frame's own hold (Unicore CFGSAVE, one second after each send).
   static constexpr uint32_t TEXT_SAVE_BUDGET_MS = 1500;
+  // Admission gate for the text state: its size plus this, in one internal
+  // block, or the backend stays off (CONFIG_HEAP_ABORT_WHEN_ALLOCATION_FAILS).
+  static constexpr size_t TEXT_STATE_HEADROOM = 1024;
+  // A text plan whose commands went unanswered is sent again after this, then
+  // twice and four times as long, up to TEXT_RETRY_MAX times; a duty wake
+  // resends it anyway. furble's own values.
+  static constexpr uint32_t TEXT_RETRY_MS = 30 * 1000;
+  static constexpr uint8_t TEXT_RETRY_MAX = 3;
+  // Read-back failures in a row, refusals aside, after which the read-back is
+  // not trusted for the session (plan 388, fourth follow-up): one failure is a
+  // reboot or a swap and the resend repairs it, so the next read matches; a
+  // second in a row after a clean resend says the read cannot confirm the
+  // plan, and each further try would cost a PAIR066 or CFGSYS reboot.
+  static constexpr uint8_t TEXT_CHECK_MISS_MAX = 2;
+  // Saves in a row whose next wake read-back did not match, after which no save
+  // is written for the session: the save does not keep what the read checks,
+  // so each one would rewrite the receiver's flash on every wake.
+  static constexpr uint8_t TEXT_SAVE_MISS_MAX = 2;
   static constexpr uint8_t BINARY_ATTEMPTS = 3;
   static constexpr size_t MAX_CONFIG_COMMANDS = 16;
   static constexpr size_t NAVX_PAYLOAD_SIZE = 44;
@@ -803,8 +827,8 @@ class GPS {
   void sendIdentifyProbes(void);
   /** Build the GpsText::Request the settings describe. */
   GpsText::Request textRequest(bool sentences) const;
-  /** Queue a vendor text command as an acknowledged command. */
-  void enqueueTextConfig(const GpsText::Command &command);
+  /** Queue a vendor text command as an acknowledged command, at the front when asked. */
+  void enqueueTextConfig(const GpsText::Command &command, bool front = false);
   /** Write one framed vendor sentence. Empty frames are refused. */
   bool sendText(const GpsText::Command &command);
   /** Route one VENDOR piece from the demultiplexer. */
@@ -834,6 +858,47 @@ class GPS {
   void textSaveBlocking(void);
   /** Advance the save sequence. True once it finished, saved or refused. */
   bool textSaveService(uint32_t now);
+  /** Send the save frame in flight and start its rail hold. */
+  bool sendSaveFrame(uint32_t now);
+  /** True while a save frame's rail hold has not run out. */
+  bool textSaveHeld(uint32_t now) const;
+  /** Record a finished save sequence in the status and the fingerprints. */
+  void textSaveFinished(void);
+  /** Offer one reply line to the save sequence, the check read included. */
+  void textSaveLine(const GpsText::Line &line);
+  /** Give back a save frame's rail hold once it is over. */
+  void textReleaseHold(void);
+  /** The receiver does not run the plan the ledger says: forget it and apply again. */
+  void textCheckFailed(void);
+  /** Apply the configuration again once the receiver talks. */
+  void textReconfigure(void);
+  /** Queue the dialect's identification read first when a wake asked for one. */
+  void textQueueIdentify(const GpsText::Command &identify);
+  /**
+   * Note how a text configuration command ended. A command without a definite
+   * answer leaves the receiver's state unknown, so nothing may be skipped or
+   * saved on the strength of it.
+   */
+  void textConfigFinished(bool sysRead, bool check, GpsText::Op op, GpsText::Verdict verdict);
+  /**
+   * Count one read-back answer: matched, refused by the receiver, or neither
+   * (a mismatch or no answer). skip says it was the read a SKIP sent rather
+   * than the save's. True when a failure should be acted on, false for a match
+   * and once the read-back is distrusted for the session.
+   */
+  bool textCheckOutcome(bool matched, bool refused, bool skip);
+  /** Stop trusting the read-back for the session, and say why once. */
+  void textDistrustCheck(const char *why);
+  /** Forget the read-back bounds, for a new session or a different receiver. */
+  void textResetBounds(void);
+  /** Forget what the receiver runs; the next configuration pass sends it all. */
+  void textForget(void);
+  /**
+   * Start a configuration plan. SEND: queue it. SKIP: the receiver is believed
+   * to run it, and the check read is queued to confirm that. KEEP: it is
+   * already going out.
+   */
+  GpsText::Ledger::Begin textBeginPlan(uint32_t fingerprint, const GpsText::Check &check);
   /** Queue the save commands the backend documents. */
   void textSaveQueueBuild(void);
   /** Restart the receiver with the backend's own command. */
@@ -1225,6 +1290,51 @@ class GPS {
     bool save_refused = false;
     /** PAIR003 powered the GNSS off and no rail cut followed. */
     bool stopped = false;
+    /**
+     * Rail stays on until this tick: a save frame's settle_ms after it was
+     * sent (UC 3.3 Table 3-24 page 47). Valid while save_hold is set.
+     */
+    uint32_t save_hold_until = 0;
+    bool save_hold = false;
+    /**
+     * What the receiver runs and what its flash holds, by plan fingerprint
+     * (GpsText::Ledger). GPS-task state: a plan it says the receiver runs is
+     * not sent again, and only a running plan the flash lacks is saved.
+     */
+    GpsText::Ledger ledger;
+    /**
+     * A restart was sent from another task. The GPS task forgets the ledger
+     * and applies the plan again on its next pass, because a Unicore $RESET
+     * drops an unsaved configuration (UC 3.3 Table 3-24 page 47).
+     */
+    std::atomic<bool> restarted {false};
+    /** The plan's read-back, sent on a SKIP and before every save. */
+    GpsText::Check check;
+    /** The check read in the save sequence matched. */
+    bool check_ok = false;
+    /** The save sequence stopped without saving and without a refusal. */
+    bool save_aborted = false;
+    /** The next save frame waits for a read's settle window. */
+    uint32_t save_wait_until = 0;
+    bool save_wait = false;
+    /** A rail wake or a retry asks for the identification read again. */
+    bool wake_identify = false;
+    /** A spoiled plan is sent again at retry_at, at most TEXT_RETRY_MAX times. */
+    uint32_t retry_at = 0;
+    bool retry_armed = false;
+    uint8_t retries = 0;
+    /** The constellation mask the Unicore CFGSYS write is built for. */
+    uint8_t sys_gnss = 0;
+    /** Read-back failures in a row that no refusal explains. */
+    uint8_t check_misses = 0;
+    /** The read-back is distrusted for the session (TEXT_CHECK_MISS_MAX). */
+    bool check_distrusted = false;
+    /** A save finished and the read on the next SKIP is still to come. */
+    bool save_unverified = false;
+    /** Saves in a row the next SKIP read did not confirm. */
+    uint8_t save_misses = 0;
+    /** No save is written for the session (TEXT_SAVE_MISS_MAX). */
+    bool save_distrusted = false;
   };
 #endif
 #if !defined(FURBLE_GPS_TEXT) || FURBLE_GPS_TEXT

@@ -191,13 +191,17 @@ the T-Beam Supreme is the first whose vendor states that the 18650 backs the
 The Quectel support covers detection, fix rate (`$PAIR050`), the NMEA sentence
 set (`$PAIR062`), the constellation mask (`$PAIR066`), SBAS (`$PAIR410`), the
 navigation mode (`$PAIR080`), timed backup mode (`$PAIR650`), restart and the
-`$PAIR513` and `$PQTMSAVEPAR` save on shutdown. Two gaps are reported rather than
-hidden: `PAIR650` has no setting below 10 seconds, so the 5 second duty interval
-is refused, and the LC29H (BA, CA, DA, EA) variants do not implement `PAIR066`,
-so a constellation change there comes back refused. The Unicore support covers
-detection, fix rate (`$CFGNAV`), the NMEA sentence set (`$CFGMSG`), the
-constellation mask (`$CFGSYS`), the dynamic platform model (`$CFGDYN`, Portable
-and Stationary only), restart and `$CFGSAVE`. UC R1.5 documents no standby
+`$PAIR513` and `$PQTMSAVEPAR` save on shutdown. Three gaps are reported rather
+than hidden: `PAIR650` has no setting below 10 seconds, so the 5 second duty
+interval is refused; the LC29H (BA, CA, DA, EA) variants do not implement
+`PAIR066`, so a constellation change there comes back refused; and an LC29H or
+LC79H takes only its dual-band search modes, GPS with Galileo and BeiDou, so any
+other mask is refused before it is sent. The Unicore support covers detection,
+fix rate (`$CFGNAV`), the NMEA sentence set (`$CFGMSG`), the constellation mask
+(`$CFGSYS`, which keeps a dual-frequency part's L5 bands), the dynamic platform
+model (`$CFGDYN`, Portable and Stationary only), restart and `$CFGSAVE`. Both
+vendors save to flash once after a configuration changes, not on every rail
+cycle, and a duty wake does not resend a configuration the flash already holds. UC R1.5 documents no standby
 command, so that setting is reported refused on that part, and Pedestrian and
 Vehicle have no `$CFGDYN` counterpart and are refused too. Both paths are
 verified against virtual receivers in the simulator only; no Quectel or Unicore

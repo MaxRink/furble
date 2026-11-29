@@ -442,7 +442,7 @@ Add a third state, or report what the plan actually queued.
     67 (`FurbleGPSText.cpp:398`); Q76 2.3.45 note 2 is on page 69, not 68
     (`FurbleGPSText.cpp:390`, `docs/protocols/gnss-quectel-pair.md:101`); Q29
     2.4.13 note 3 is on page 62, not 61 (`GpsQuectel.cpp:60`,
-    `sim/vendor_gnss.h:56`). The quoted sentences themselves are verbatim.
+    `sim/vendor_gnss.h:62`). The quoted sentences themselves are verbatim.
 12. `GpsQuectel.cpp:204` says `PAIR080` is "normal, fitness, drone and
     swimming". The table (Q76 2.3.23 pages 50 and 51) is 0 normal, 1 fitness,
     2/3/4 reserved, 5 drone, 6 reserved, 7 swimming. No behaviour change, since
@@ -451,9 +451,9 @@ Add a third state, or report what the plan actually queued.
     Table 3-19 page 43. That table gives 1000, 200 and 100 as the `MeasRate` and
     `NavRate` examples and states no range; 50 is the `DRNavRate` 20 Hz example.
     The floor furble can actually ask for is 100 ms (`RATE_MS`,
-    `include/FurbleGPS.h:440`), so nothing misbehaves today, but the citation
+    `include/FurbleGPS.h:445`), so nothing misbehaves today, but the citation
     does not support the constant.
-14. `include/FurbleGPS.h:574` `TEXT_SAVE_REPLY_MS` is dead: the save session
+14. `include/FurbleGPS.h:579` `TEXT_SAVE_REPLY_MS` is dead: the save session
     uses `GpsText::Session::ACK_TIMEOUT_MS` (1000 ms), and the whole save budget
     is 1500 ms, so one unanswered frame consumes it. Either use the constant or
     delete it.

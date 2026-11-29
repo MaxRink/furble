@@ -37,18 +37,6 @@ Command pqtm(GpsText::Op op, const std::string &name, const std::string &fields)
   return command;
 }
 
-constexpr std::array<uint32_t, 8> BAUDS = {9600,   19200,  38400,  57600,
-                                           115200, 230400, 460800, 921600};
-
-bool baudListed(uint32_t rate) {
-  for (const uint32_t entry : BAUDS) {
-    if (entry == rate) {
-      return true;
-    }
-  }
-  return false;
-}
-
 /** The six sentence types both documents define, in PAIR062 order. */
 constexpr std::array<uint8_t, 6> SENTENCE_TYPES = {
     SEN_GGA, SEN_GLL, SEN_GSA, SEN_GSV, SEN_RMC, SEN_VTG,
@@ -77,10 +65,18 @@ Command verNo(void) {
   return pqtm(GpsText::Op::VERSION, "PQTMVERNO", "");
 }
 
-Command messageRate(uint8_t rate) {
-  // PQTMEPE version 2 is the only PQTM message the LC76G document lets this
-  // command configure (Q76 2.4.1 page 96).
-  return pqtm(GpsText::Op::MSG_RATE, "PQTMCFGMSGRATE", "W,PQTMEPE," + std::to_string(rate) + ",2");
+Command fixRateQuery(void) {
+  Command command = ack(ID_GET_FIX_RATE, GpsText::Op::FIX_RATE, "PAIR051");
+  command.ack = "PAIR051";
+  command.query = true;
+  return command;
+}
+
+Command searchModeQuery(void) {
+  Command command = ack(ID_GET_SEARCH, GpsText::Op::GNSS, "PAIR067");
+  command.ack = "PAIR067";
+  command.query = true;
+  return command;
 }
 
 Command fixRate(uint16_t ms) {
@@ -92,11 +88,22 @@ Command sentenceRate(uint8_t type, uint8_t rate) {
              "PAIR062," + std::to_string(type) + "," + std::to_string(rate));
 }
 
-bool gnssSupported(uint8_t mask) {
+bool q29Model(const std::string &version) {
+  return (version.rfind("LC29H", 0) == 0) || (version.rfind("LC79H", 0) == 0);
+}
+
+bool gnssSupported(uint8_t mask, bool q29) {
   // GPS is the system every documented combination contains (Q76 2.3.15 note 2
   // page 44). QZSS rides on GPS and SBAS is PAIR410, so neither is counted.
   if ((mask & GpsText::GNSS_GPS) == 0) {
     return false;
+  }
+  if (q29) {
+    // Q29 2.4.15 note 3 page 65: every L1 + L5 mode is GPS, Galileo and BDS,
+    // with GLONASS and QZSS optional. An L1 mode would need PAIR104 first
+    // (note 5), so it is refused rather than sent to a dual-band part.
+    constexpr uint8_t DUAL = GpsText::GNSS_GPS | GpsText::GNSS_GAL | GpsText::GNSS_BDS;
+    return (mask & DUAL) == DUAL;
   }
   uint8_t majors = 0;
   for (const uint8_t bit : {GpsText::GNSS_GLO, GpsText::GNSS_GAL, GpsText::GNSS_BDS}) {
@@ -110,8 +117,8 @@ bool gnssSupported(uint8_t mask) {
   return (majors == 0) || (majors == 1) || (majors == 3);
 }
 
-Command searchMode(uint8_t mask) {
-  if (!gnssSupported(mask)) {
+Command searchMode(uint8_t mask, bool q29) {
+  if (!gnssSupported(mask, q29)) {
     return Command();
   }
   const bool gps = (mask & GpsText::GNSS_GPS) != 0;
@@ -131,16 +138,6 @@ Command sbasEnable(bool enable) {
 
 Command navMode(uint8_t mode) {
   return ack(ID_NAV_MODE, GpsText::Op::NAV_MODE, "PAIR080," + std::to_string(mode));
-}
-
-Command baud(uint32_t rate) {
-  if (!baudListed(rate)) {
-    return Command();
-  }
-  // Port type 0 is UART and port index 0 is the module's command port, which
-  // both documents spell UART0 or UART1 and both number 0 (Q76 2.3.56 page 78,
-  // Q29 2.4.53 page 100).
-  return ack(ID_BAUD, GpsText::Op::BAUD, "PAIR864,0,0," + std::to_string(rate));
 }
 
 Command lockSleep(void) {
@@ -221,15 +218,20 @@ Plan plan(const GpsText::Request &request) {
 
   if (request.platform != 0) {
     // PAIR080 is 0 normal, 1 fitness, 2 to 4 reserved, 5 drone, 6 reserved and
-    // 7 swimming (Q76 2.3.23 pages 50 and 51). Portable is normal and
-    // Pedestrian is fitness. Stationary and Vehicle have no documented
-    // equivalent, so the receiver is left alone rather than given a mode that
-    // means something else.
+    // 7 swimming (Q76 2.3.23 pages 50 and 51). A Q29 part also has 4
+    // stationary and 9 bike (Q29 2.4.23 page 72). Portable is normal,
+    // Pedestrian is fitness and, on a Q29 part, Stationary is stationary.
+    // Vehicle, and Stationary on an LC76G, have no documented equivalent, so
+    // the receiver is left alone rather than given a mode that means something
+    // else.
     if (request.platform == 1) {
       plan.commands.push_back(navMode(0));
     } else if (request.platform == 3) {
       plan.nav_mode = 1;
       plan.commands.push_back(navMode(1));
+    } else if ((request.platform == 2) && request.q29) {
+      plan.nav_mode = 4;
+      plan.commands.push_back(navMode(4));
     } else {
       plan.platform_refused = true;
     }
@@ -252,9 +254,24 @@ Plan plan(const GpsText::Request &request) {
     }
     const uint8_t without_sbas = static_cast<uint8_t>(mask & ~GpsText::GNSS_SBAS);
     if ((decided & ~GpsText::GNSS_SBAS) != 0) {
-      if (gnssSupported(without_sbas)) {
-        // queued after the SBAS write: this one goes last
-        plan.commands.push_back(searchMode(without_sbas));
+      if (gnssSupported(without_sbas, request.q29)) {
+        // PAIR066 reboots the module (Q76 2.3.15 page 43), so it goes first,
+        // before anything the reboot could take with it, and the next command
+        // waits SEARCH_SETTLE_MS. The read-back below settles at runtime what
+        // the document does not say about the rest surviving the reboot.
+        Command search = searchMode(without_sbas, request.q29);
+        search.settle_ms = SEARCH_SETTLE_MS;
+        plan.commands.insert(plan.commands.begin(), search);
+        // $PAIR067 lists GPS, GLONASS, Galileo, BDS and QZSS in that order
+        plan.check.read = searchModeQuery();
+        plan.check.read.check = true;
+        plan.check.flags = true;
+        plan.check.mask = 0x1f;
+        plan.check.expect = (((without_sbas & GpsText::GNSS_GPS) != 0) ? 0x01U : 0U)
+                            | (((without_sbas & GpsText::GNSS_GLO) != 0) ? 0x02U : 0U)
+                            | (((without_sbas & GpsText::GNSS_GAL) != 0) ? 0x04U : 0U)
+                            | (((without_sbas & GpsText::GNSS_BDS) != 0) ? 0x08U : 0U)
+                            | (((without_sbas & GpsText::GNSS_QZSS) != 0) ? 0x10U : 0U);
       } else {
         plan.gnss_refused = true;
       }
@@ -263,6 +280,15 @@ Plan plan(const GpsText::Request &request) {
     plan.gnss = request.gnss;
   }
 
+  if (!plan.check.valid() && (plan.rate_ms != 0)) {
+    // No search mode to read back: the fix interval is the next most telling
+    // value, because the module's default is 1 Hz.
+    plan.check.read = fixRateQuery();
+    plan.check.read.check = true;
+    plan.check.expect = plan.rate_ms;
+  }
+
+  plan.fingerprint = GpsText::fingerprint(plan.commands, 0);
   return plan;
 }
 

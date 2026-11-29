@@ -199,8 +199,15 @@ uint32_t textPeriodMsLocked(void) {
   return isQuectelLocked() ? quectel.periodMs() : unicore.periodMs();
 }
 
+// `action gps-text-mute` stops the text receiver's NMEA output without
+// touching its command port, so a scenario can hold off the first duty cycle.
+bool textMuted = false;
+
 bool textOutputtingLocked(void) {
   const uint32_t now = Furble::Sim::clockMillis();
+  if (textMuted) {
+    return false;
+  }
   return isQuectelLocked() ? quectel.outputting(now) : unicore.outputting(now);
 }
 
@@ -922,10 +929,22 @@ bool furble_sim_uart_gps_backup(void) {
   return isQuectelLocked() && quectelOptions.backup;
 }
 
-void furble_sim_uart_set_text_variant(bool noFixRate, bool noSearch, bool noFlash, bool silent) {
+void furble_sim_uart_set_text_variant(bool noFixRate,
+                                      bool noSearch,
+                                      bool lc76g,
+                                      bool noFlash,
+                                      bool silent,
+                                      bool qzssStuck,
+                                      bool saveDropsSys) {
   std::lock_guard<std::mutex> lock(gpsMutex);
   quectelOptions.noFixRate = noFixRate;
   quectelOptions.noSearchMode = noSearch;
+  quectelOptions.qzssStuck = qzssStuck;
+  unicoreOptions.saveDropsSys = saveDropsSys;
+  // An LC76G version string selects the Q76 search-mode and navigation tables
+  // in the model, as the string selects them in the driver.
+  quectelOptions.version =
+      lc76g ? "LC76GABNR02A01S" : Furble::Sim::VirtualQuectel::Options().version;
   unicoreOptions.flash = !noFlash;
   unicoreOptions.silent = silent;
   if (isQuectelLocked()) {
@@ -1023,6 +1042,37 @@ std::string furble_sim_m10_query(const std::string &key) {
  * furble_sim_m10_query. Keys are "<field>" with the dialect selected by the
  * model on the port.
  */
+bool furble_sim_text_action(const std::string &name) {
+  std::lock_guard<std::mutex> lock(gpsMutex);
+  const uint32_t now = Furble::Sim::clockMillis();
+  const bool quectelOn = isQuectelLocked();
+  if (!quectelOn && !isUnicoreLocked()) {
+    return false;
+  }
+  if (name == "gps-text-mute" || name == "gps-text-unmute") {
+    textMuted = (name == "gps-text-mute");
+  } else if (name == "gps-text-deaf" || name == "gps-text-hear") {
+    const bool deaf = (name == "gps-text-deaf");
+    quectel.deaf = deaf;
+    unicore.deaf = deaf;
+  } else if (name == "gps-text-reboot") {
+    if (quectelOn) {
+      quectel.reboot(now);
+    } else {
+      unicore.reboot(now);
+    }
+  } else if (name == "gps-text-swap") {
+    if (quectelOn) {
+      quectel.swap();
+    } else {
+      unicore.swap();
+    }
+  } else {
+    return false;
+  }
+  return true;
+}
+
 std::string furble_sim_text_query(const std::string &key) {
   std::lock_guard<std::mutex> lock(gpsMutex);
   const uint32_t now = Furble::Sim::clockMillis();
@@ -1076,6 +1126,7 @@ std::string furble_sim_text_query(const std::string &key) {
         {"backups",      quectel.backups    },
         {"restarts",     quectel.restarts   },
         {"power_ons",    quectel.powerOns   },
+        {"reboots",      quectel.reboots    },
         {"unknown",      quectel.unknown    },
     };
     for (const auto &counter : counters) {
@@ -1139,6 +1190,7 @@ std::string furble_sim_text_query(const std::string &key) {
         {"bad_checksum", unicore.badChecksum},
         {"saves",        unicore.saves      },
         {"resets",       unicore.resets     },
+        {"early_cuts",   unicore.earlyCuts  },
         {"unknown",      unicore.unknown    },
     };
     for (const auto &counter : counters) {

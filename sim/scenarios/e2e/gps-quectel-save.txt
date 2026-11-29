@@ -1,21 +1,24 @@
 # Rail cycling a Quectel part with no backup supply. Before the cut furble locks
 # the sleep state, powers the GNSS engine off, saves the PAIR settings with
 # PAIR513, the PQTM settings with PQTMSAVEPAR and the navigation data with
-# PAIR511, then cuts the rail (Q76 2.3.30 page 56, 2.3.44 to 2.3.46).
+# PAIR511, then cuts the rail (Q76 2.3.30 page 57, 2.3.44 to 2.3.46). The save
+# follows a change, not a power cycle (Q76 2.3.44 and 2.3.45 note 1, pages 68
+# and 69), and the receiver boots from that flash, so later duty wakes neither
+# save again nor resend the PAIR066 that reboots it (Q76 2.3.15 page 43).
 seed gps true
 seed gps_model quectel
 seed gps_power 2
 seed gps_duty 10
-seed gps_gnss 1
+seed gps_gnss 11
 seed gps_rate 2
 wait 6000
 assert gps.backend quectel
 assert-eventually 5000 gps.config.1.state ACKED
-assert text.saved 0
 
-# The rail cut waits for the save sequence.
+# The rail cut waits for the save sequence: PAIR513, PQTMSAVEPAR and PAIR511.
 assert-eventually-virtual 20000 text.saved 1
 assert_min text.saves 3
+assert text.reboots 1
 
 # The saved configuration survives the cut: the receiver comes back at 500 ms
 # rather than its own 1 Hz default. The rail is off for part of every duty
@@ -23,4 +26,10 @@ assert_min text.saves 3
 wait 20000
 assert-eventually-virtual 20000 text.rate_ms 500
 assert_min text.restarts 0
+
+# Several duty wakes later the flash was written once and the part rebooted
+# once: the receiver already runs the saved plan, so nothing is resent.
+assert text.saves 3
+assert text.reboots 1
+assert gps.text.save saved
 exit

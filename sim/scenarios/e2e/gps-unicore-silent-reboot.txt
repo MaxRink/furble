@@ -1,0 +1,37 @@
+# A Unicore part that reboots without a rail edge between the plan and its
+# first save, a connector bump or a 5 V sag inside one burst. It comes back
+# with its factory settings. The save path reads the CFGSYS mask back first,
+# finds it is not the plan, and does not save: saving would record the
+# defaults as the plan and every later wake would skip it. The plan goes out
+# again on the next wake. Plan 388, third follow-up.
+seed gps true
+seed gps_model unicore
+seed gps_power 2
+seed gps_duty 10
+seed gps_gnss 35
+seed gps_rate 2
+
+# No NMEA output yet, so no fix arms a duty cycle and no save runs.
+action gps-text-mute
+wait 8000
+assert gps.backend unicore
+assert text.saves 0
+assert text.sys h100055
+
+# The silent reboot, then fixes, then the first duty cycle.
+action gps-text-reboot
+assert text.sys h55155
+action gps-text-unmute
+
+# The defaults were never saved as the plan: the plan was sent again before
+# the one save, so the receiver runs the plan the moment its flash holds
+# something. A save of the defaults would show as h55155 here, and the wake
+# read-back that caught it later as a second save.
+assert-eventually-virtual 60000 text.saved 1
+assert text.sys h100055
+assert text.rate_ms 500
+wait 30000
+assert-eventually-virtual 30000 text.sys h100055
+assert-eventually-virtual 30000 text.rate_ms 500
+assert text.saves 1
+exit

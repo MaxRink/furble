@@ -51,6 +51,12 @@ class VirtualQuectel {
     bool noSearchMode = false;
     /** A backup domain keeps RAM across a rail cut, so no save is needed. */
     bool backup = false;
+    /**
+     * PAIR067 reports QZSS on whatever the search mode says. A fault model,
+     * not a documented part: a getter that never confirms a plan without QZSS,
+     * for the read-back bound (plan 388, fourth follow-up).
+     */
+    bool qzssStuck = false;
     const char *version = "LC29HAANR01A04S";
     const char *buildDate = "2022/11/04";
     const char *buildTime = "16:39:48";
@@ -122,6 +128,20 @@ class VirtualQuectel {
   uint32_t unknown = 0;
   /** $PAIR002 power-ons. A refused rail cut must leave this above zero. */
   uint32_t powerOns = 0;
+  /** Accepted $PAIR066 writes, each of which reboots the part (Q76 2.3.15 page 43). */
+  uint32_t reboots = 0;
+
+  /**
+   * Fault injection. deaf ignores every command but identification, as a part
+   * that is still booting or whose input is disturbed would. reboot() restarts
+   * the part without a rail edge: RAM comes back as the flash, or the defaults
+   * when nothing was saved. swap() puts a different unit of the same model on
+   * the port: its flash holds the defaults, and it runs them from the next
+   * power-up.
+   */
+  bool deaf = false;
+  void reboot(uint32_t now);
+  void swap(void);
 
   /** Last $PAIR650 interval that was accepted, seconds. */
   uint32_t standbyS = 0;
@@ -130,6 +150,8 @@ class VirtualQuectel {
   std::vector<uint8_t> handle(const std::string &line, uint32_t now);
   std::vector<uint8_t> ack(uint16_t id, uint8_t result);
   void store(void);
+  /** A part the Q29 document covers, named by its version string. */
+  bool q29(void) const;
 
   Options m_Options;
   State m_State = State::OFF;
@@ -151,6 +173,13 @@ class VirtualUnicore {
     bool flash = true;
     /** A receiver that answers no $CFG command at all, for a silence case. */
     bool silent = false;
+    /**
+     * CFGSAVE keeps everything but the system mask, which comes back from a
+     * rail cut at the factory value. A fault model, not a documented part: a
+     * save that does not cover what the read-back checks (plan 388, fourth
+     * follow-up).
+     */
+    bool saveDropsSys = false;
     const char *model = "UC6580";
     const char *config = "G1B1L1E1";
     const char *hw = "V1.0";
@@ -168,7 +197,11 @@ class VirtualUnicore {
        model ships GGA, GLL, GSA, GSV, RMC and VTG on and the rest off, the same
        default furble writes. Assumption. */
     uint8_t sentence[9] = {1, 1, 1, 1, 1, 1, 0, 0, 0};
-    uint32_t sys = 0;
+    /* The factory mask is the Table 3-21 example h55155: GPS, BDS, Galileo and
+       QZSS on both bands and GLONASS L1, SBAS off (UC 3.3 page 44). The
+       document states no default, so this is an assumption, chosen because the
+       UC6580 is the dual-frequency part the document is titled for. */
+    uint32_t sys = 0x55155;
     uint32_t baud = 115200;
     /* CFGDYN DynModel: 0 portable, 1 static (UC 3.3 Table 3-41, page 58). */
     uint8_t dyn = 0;
@@ -202,6 +235,13 @@ class VirtualUnicore {
   uint32_t saves = 0;
   uint32_t resets = 0;
   uint32_t unknown = 0;
+  /** Rail cuts inside a CFGSAVE's one second window (UC 3.3 Table 3-24 page 47). */
+  uint32_t earlyCuts = 0;
+
+  /** The same fault injection as VirtualQuectel. */
+  bool deaf = false;
+  void reboot(uint32_t now);
+  void swap(void);
 
  private:
   std::vector<uint8_t> handle(const std::string &line, uint32_t now);
@@ -217,6 +257,8 @@ class VirtualUnicore {
   bool m_EverPowered = false;
   std::string m_Partial;
   uint32_t m_FirstFixAt = 0;
+  uint32_t m_SavedAt = 0;
+  bool m_SaveWindow = false;
 };
 
 }  // namespace Sim

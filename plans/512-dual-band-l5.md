@@ -389,3 +389,20 @@ and the fuzz invariant. Deviations from the first draft of this plan:
   and the USB debug profile, which has the single factory partition, keeps the
   feature. The alternative the size gate offers is a bigger budget, which
   would be claiming flash this board does not have.
+
+## Follow-up: review of PR 550
+
+State: implemented on `fix/gnss-388-512-review`, with the plan 388 follow-up.
+
+| Finding | Verified against | Verdict | Fix | Test |
+| :--- | :--- | :--- | :--- | :--- |
+| S4 an F10 demoted to L1 writes B1I with B2a | DS-F10N 1.3 page 5, "Single-band operation is not supported. Both L1 and L5 signals must be enabled or disabled for GPS, Galileo, BeiDou, and QZSS", and IM-F10N 2.1.3 page 10 | confirmed: a demoted plan wrote `BDS_B1` 1 and `BDS_B1C` 0 and left `BDS_B2A` at its preset 1 | `plan()` keys the B1I exclusion on `caps.family == FAMILY_F10` as well as on the band, so a demoted F10 writes B1I off and B1C on, which with the preset B2a is the documented pair; `b1i_refused` and the ANA rule follow the same flag | gps-ubx demoted F10 checks |
+| nit 20 Hz for any single constellation | DS-F10N Table 3 page 5 lists GPS and BDS alone only | confirmed | `maxRateHz()` gives 20 Hz to GPS alone or BDS alone, SBAS ignored, and 10 Hz otherwise | gps-ubx Galileo-only 10 Hz |
+| nit "L5 contributes nothing to the first fix" | DS-F10N 1.1 page 4 footnote 3 names GPS L5 only | confirmed | `docs/components/ublox-neo-f10n.md` says GPS L5 | doc review |
+| S8 citation ranges broken by the renumber | the code | confirmed | rows 1 to 9 of `docs/components/ublox-max-m10s.md` and the stale lines on both u-blox pages | `check_doc_citations.py` |
+
+A demoted F10 still never writes an L5 key, so BeiDou's B2a is whatever the
+receiver holds. That is its preset, on, unless an earlier session in which the
+probe succeeded switched BeiDou off and wrote B2a 0 to BBR; a demoted session that
+then turns BeiDou on would still be refused. That case needs the L5 key the
+demotion exists to avoid, so it is recorded here rather than worked around.
