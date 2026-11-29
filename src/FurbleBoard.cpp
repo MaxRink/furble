@@ -121,7 +121,7 @@ namespace {
 // hold pin, PMIC click streak, SD slot, power policies, power-off path, modem
 // sleep, brightness floor, feedback sound, light, vibration, LED pin,
 // switchable EXT_5V rail, LED active low, IR mark low, GPS pin source, GPS RX
-// pin, GPS TX pin.
+// pin, GPS TX pin, microSD wiring.
 //
 // RTC on the bus: the part is a BM8563 at 0x51 on the internal I2C bus. The
 // vendor pinmap lists one on the StickC, the StickC Plus, the StickC Plus2, the
@@ -140,35 +140,38 @@ namespace {
 // internal I2C bus, and the Waveshare ESP32-S3-ETH, where it is the W5500 SPI
 // clock. See plans/336-gps-pin-seam.md.
 //
+// The M5 slots are on the panel bus with the select from M5Unified's table.
+constexpr SdWiring SD_M5 = {-1, -1, -1, -1, 0};
+
 // clang-format off
 constexpr Profile STICKC        = {"StickC", {true,  true,  true,  true}, 95, true, true, 9,
     MotionWake::DIRECT, 35, TimedWake::NONE, -1, true, false, true, true, false, 48, false,
     true, false, 10, true, true, true,
-    GpsPinSource::BOARD_SUPPORT, -1, -1, -1};
+    GpsPinSource::BOARD_SUPPORT, -1, -1, SD_M5};
 constexpr Profile STICKC_PLUS   = {"StickC+", {true,  true,  true,  true}, 120, true, true, 9,
     MotionWake::DIRECT, 35, TimedWake::RTC_ALARM, -1, true, false, true, true, false, 48,
     true, true, false, 10, true, true, true,
-    GpsPinSource::BOARD_SUPPORT, -1, -1, -1};
+    GpsPinSource::BOARD_SUPPORT, -1, -1, SD_M5};
 constexpr Profile STICKC_PLUS2  = {"StickC+2", {true,  true,  false, false}, 200, true, true, 19,
     MotionWake::NONE, -1, TimedWake::RTC_ALARM, 4, false, false, true, true, false, 32,
     true, true, false, 19, false, false, false,
-    GpsPinSource::BOARD_SUPPORT, -1, -1, -1};
+    GpsPinSource::BOARD_SUPPORT, -1, -1, SD_M5};
 constexpr Profile STICKS3       = {"StickS3", {true,  true,  false, true}, 250, false, false, 46,
     MotionWake::PMIC_GPIO, 13, TimedWake::PMIC_TIMER, -1, false, false, true, true, true,
     32, true, false, false, -1, true, false, false,
-    GpsPinSource::BOARD_SUPPORT, -1, -1, -1};
+    GpsPinSource::BOARD_SUPPORT, -1, -1, SD_M5};
 constexpr Profile CORE          = {"Core", {true,  false, false, true}, 110, false, false, -1,
     MotionWake::NONE, -1, TimedWake::NONE, -1, false, true, false, true, false, 32, true,
     false, false, -1, false, false, false,
-    GpsPinSource::NONE, -1, -1, -1};
+    GpsPinSource::NONE, -1, -1, SD_M5};
 constexpr Profile CORE2         = {"Core2", {true,  true,  true,  true}, 500, true, true, -1,
     MotionWake::NONE, -1, TimedWake::NONE, -1, false, true, true, true, false, 32, true,
     false, true, -1, true, false, false,
-    GpsPinSource::BOARD_SUPPORT, -1, -1, -1};
+    GpsPinSource::BOARD_SUPPORT, -1, -1, SD_M5};
 constexpr Profile TOUGH         = {"Tough", {true,  true,  true,  true}, 390, true, true, -1,
     MotionWake::NONE, -1, TimedWake::RTC_ALARM, -1, true, true, true, true, false, 32, true,
     false, false, -1, true, false, false,
-    GpsPinSource::BOARD_SUPPORT, -1, -1, -1};
+    GpsPinSource::BOARD_SUPPORT, -1, -1, SD_M5};
 // The Waveshare ESP32-S3-ETH is a mains or PoE node. It has no PMIC, no
 // battery and no switchable rail, so there is nothing for a software power off
 // to switch: with no PMIC, M5Unified's Power_Class::powerOff() arms no wake
@@ -182,14 +185,14 @@ constexpr Profile TOUGH         = {"Tough", {true,  true,  true,  true}, 390, tr
 constexpr Profile WAVESHARE    = {"Waveshare", {false, false, false, false}, 0, false, false, -1,
     MotionWake::NONE, -1, TimedWake::NONE, -1, false, false, false, false, false, 32,
     false, false, false, -1, false, false, false,
-    GpsPinSource::NONE, -1, -1, -1};
+    GpsPinSource::NONE, -1, -1, SD_M5};
 // An unrecognized board has no trustworthy battery backend. The Waveshare
 // ESP32-S3-ETH in particular is a mains/PoE node with no battery or PMIC, so
 // M5Unified's fallback values must not become a fake battery percentage.
 constexpr Profile UNKNOWN       = {"M5", {false, false, false, false}, 0, false, false, -1,
     MotionWake::NONE, -1, TimedWake::NONE, -1, false, false, true, true, false, 32, false,
     false, false, -1, false, true, false,
-    GpsPinSource::BOARD_SUPPORT, -1, -1, -1};
+    GpsPinSource::BOARD_SUPPORT, -1, -1, SD_M5};
 
 // The LilyGO rows below have no m5::board_t value: M5Unified detects none of
 // these boards. They are reached through Board::compiledProfile() under the
@@ -212,44 +215,50 @@ constexpr Profile UNKNOWN       = {"M5", {false, false, false, false}, 0, false,
     -1,
     MotionWake::NONE, -1, TimedWake::NONE, -1, false, true, false, false, false, 16,
     true, false, false, -1, false, false, false,
-    GpsPinSource::PROFILE, 44, 43, 39};
+    GpsPinSource::PROFILE, 44, 43, {39, -1, -1, -1, 0}};
 // The T-Watch Ultra is a finished watch: an AXP2101 PMIC, a 1100 mAh cell, a
-// 502x410 CO5300 AMOLED, an MIA-M10Q GNSS and a MAX98357A speaker. This port
-// brings its rails up so the panel, card and speaker work, but it does not own
-// a power backend for the PMIC yet: battery telemetry and a software power-off
-// are absent rather than guessed, so both the caps and the power-off path are
-// false and the UI offers no auto-off. The touch controller is a CST9217 that
-// M5GFX 0.2.27 has no driver for, so no touch column is claimed here either;
-// the only user switch is BOOT on GPIO0, which the input seam reads. GPS is the
-// onboard MIA-M10Q on UART 43/44, and the SD card selects on GPIO21 on the
-// shared SPI bus.
-[[maybe_unused]] constexpr Profile TWATCH_ULTRA = {"TWatch-U", {false, false, false, false}, 1100, false, false,
-    -1, MotionWake::NONE, -1, TimedWake::NONE, -1, false, true, false, false, false, 16, true,
+// 410x502 portrait CO5300 AMOLED, an MIA-M10Q GNSS and a MAX98357A speaker. Its
+// AXP2101 runs the facts row's rail plan through lib/hal (plans/394), so the
+// row reports battery level, voltage and charge direction (the E-gauge, VBAT
+// and REG 01; the part has no current sense) and a software power-off, and the
+// UI offers the Auto off and Low battery policies. The touch controller is a
+// CST9217 with no touch path here yet, so no touch column is claimed; the two
+// user switches are BOOT on GPIO0 (SELECT) and the AXP2101 power key (LEFT),
+// which the input seam reads. GPS is the onboard MIA-M10Q on UART 43/44, whose
+// BLDO1 rail the plan does not cut yet. The SD card is on the bus it shares
+// with the LoRa radio and the NFC reader, not the panel's: SPI2_HOST on SCK 35,
+// MISO 33, MOSI 34, CS 21 (LilyGoLib variants/lilygo_twatch_ultra/
+// pins_arduino.h), with the panel moved to SPI3_HOST as the vendor drives it.
+[[maybe_unused]] constexpr Profile TWATCH_ULTRA = {"TWatch-U", {true, true, false, true}, 1100, false, false,
+    -1, MotionWake::NONE, -1, TimedWake::NONE, -1, false, true, true, true, false, 16, true,
     false, false, -1, false, false, false,
-    GpsPinSource::PROFILE, 44, 43, 21};
-// The T-Beam Supreme is a LilyGO board too, and the only one here whose PMIC
-// furble owns: the AXP2101 runs through lib/hal, so the row reports battery
-// level, voltage and charge direction, a switchable GPS rail on ALDO4 and a
-// software power-off. The OLED is a 128x64 SH1106 on the board's own I2C bus,
+    GpsPinSource::PROFILE, 44, 43, {21, 35, 33, 34, 1}};
+// The T-Beam Supreme runs the same AXP2101 backend from its own facts row, so
+// the row reports battery level, voltage and charge direction, a switchable GPS
+// rail on ALDO4 and a software power-off. The OLED is a 128x64 SH1106 on the board's own I2C bus,
 // the GNSS is an L76K or a MAX-M10S on UART RX 9 / TX 8 (chosen at runtime by
-// the MON-VER probe), and the microSD slot sits on its own SPI2 bus, which
-// FurbleSD cannot mount, so the row reports no slot and names no select pin.
+// the MON-VER probe), and the microSD slot sits on its own bus: SPI2_HOST on
+// SCK 36, MISO 37, MOSI 35, CS 47 (LilyGo-LoRa-Series examples/Factory/
+// utilities.h T_BEAM_S3_SUPREME SPI_* and SDCARD_*), fed by BLDO1.
 // No IR emitter, LED, speaker, vibration motor or read IMU, and no RTC is read:
 // the fitted part is ambiguous between PCF8563 and PCF85063ATL, so the calendar
 // columns stay conservative. See plans/390-tbeam-supreme-port.md.
 [[maybe_unused]] constexpr Profile TBEAM_SUPREME = {"T-Beam S", {true, true, false, true}, 0, false,
-    false, -1, MotionWake::NONE, -1, TimedWake::NONE, -1, false, false, true, true, false, 32,
-    false, false, false, -1, true, false, false, GpsPinSource::PROFILE, 9, 8, -1};
+    false, -1, MotionWake::NONE, -1, TimedWake::NONE, -1, false, true, true, true, false, 32,
+    false, false, false, -1, true, false, false, GpsPinSource::PROFILE, 9, 8,
+    {47, 36, 37, 35, 1}};
 
 // clang-format on
 }  // namespace
 
 const Profile &compiledProfile(void) {
-#if defined(FURBLE_LILYGO_TDECK)
+  // A LilyGO image names its row by FURBLE_LILYGO_ROW, the LilyGo::BoardId
+  // value FurbleBoardCaps.h derives from the build macro.
+#if FURBLE_LILYGO_ROW == 0
   return TDECK;
-#elif defined(FURBLE_LILYGO_TWATCH_ULTRA)
+#elif FURBLE_LILYGO_ROW == 1
   return TWATCH_ULTRA;
-#elif FURBLE_PANEL_128X64
+#elif FURBLE_LILYGO_ROW == 2
   return TBEAM_SUPREME;
 #else
   return profileFor(M5.getBoard());
@@ -290,7 +299,7 @@ extern "C" __attribute__((weak)) bool furble_sim_board_profile(m5::board_t *boar
 #endif
 
 const Profile &profile(void) {
-#if FURBLE_LILYGO_BOARD || FURBLE_PANEL_128X64
+#if FURBLE_HAS_OWN_PANEL
   // A single-board LilyGO image: the row cannot come from the detected board,
   // because the pinned M5GFX name is only a probe suppressor and M5Unified
   // reports that M5 board, not this one.
@@ -331,6 +340,15 @@ bool gpsPins(const Profile &row, int8_t &rx, int8_t &tx) {
 
 bool gpsPins(int8_t &rx, int8_t &tx) {
   return gpsPins(profile(), rx, tx);
+}
+
+int8_t sdChipSelect(const Profile &row) {
+  if (row.sd.cs >= 0) {
+    return row.sd.cs;
+  }
+  // The one M5Unified SD lookup. A missing pin is 255 in that uint8_t table
+  // and lands in the int8_t copy as -1, as it does for an unknown board.
+  return static_cast<int8_t>(M5.getPin(m5::pin_name_t::sd_spi_cs));
 }
 
 }  // namespace Board

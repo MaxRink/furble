@@ -69,17 +69,17 @@ useful settings).
 
 One helper, one flag, and the per-call-site workarounds removed:
 
-- `armIntervalTimer()` (`src/FurbleUI.cpp:7854-7868`) is the single expression of
+- `armIntervalTimer()` (`src/FurbleUI.cpp:7839-7853`) is the single expression of
   "due on the next pass": `lv_timer_resume()` then `lv_timer_ready()`.
-- `transition_pending` (`src/FurbleUI.cpp:7922-7924`) is the "is there a next
-  transition" answer. Only FINISHED clears it (`src/FurbleUI.cpp:7860`), and the
-  tail reads it once (`src/FurbleUI.cpp:7871`) to choose between a period and an
+- `transition_pending` (`src/FurbleUI.cpp:7907-7909`) is the "is there a next
+  transition" answer. Only FINISHED clears it (`src/FurbleUI.cpp:7845`), and the
+  tail reads it once (`src/FurbleUI.cpp:7856`) to choose between a period and an
   armed timer.
 - The IDLE to WAIT hand-off no longer calls `lv_timer_ready()` itself; it is a
   pending transition with no duration and goes through the same tail
-  (`src/FurbleUI.cpp:7774`).
-- The Start handler (`src/FurbleUI.cpp:10886`) and the resume path
-  (`src/FurbleUI.cpp:7713`) arm the run, so a run starts now rather than at the
+  (`src/FurbleUI.cpp:7759`).
+- The Start handler (`src/FurbleUI.cpp:10871`) and the resume path
+  (`src/FurbleUI.cpp:7698`) arm the run, so a run starts now rather than at the
   period the timer carried over.
 - The Stop handler's `lv_timer_set_period(timer, 100)` is gone. It existed only
   because the start paths could not be trusted to arm the timer.

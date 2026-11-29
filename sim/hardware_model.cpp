@@ -119,7 +119,7 @@ struct board_caps_t {
 };
 
 // LilyGO T-Deck: ESP32-S3 with 16 MB flash and 8 MB PSRAM, an ST7789
-// 320x240 panel, an ESP32-C3 keyboard, a five-switch trackball, a MAX98357A
+// 320x240 panel, an ESP32-C3 keyboard, a Hall-sensor trackball, a MAX98357A
 // speaker, a microSD slot on the panel's SPI bus, an MIA-M10Q GNSS on the Plus
 // (UART 44/43, shared with the Grove connector on the base board) and no PMIC,
 // no gauge, no IR and no RTC part. plans/387-lilygo-family-port.md carries the
@@ -151,20 +151,24 @@ const board_caps_t TDECK = {.mcu = "esp32s3",
                             .powerOff = "none",
                             .powerOffPath = false,
                             .ext5vShared = false};
-// LilyGO T-Watch Ultra: ESP32-S3 16/8, a 502x410 CO5300 AMOLED, an AXP2101 PMIC
-// with a 1100 mAh cell, an XL9555 expander, an MIA-M10Q GNSS, a PCF85063A RTC,
-// a MAX98357A speaker, a microSD slot, a CST9217 touch panel this port has no
-// driver for and one BOOT switch. No battery telemetry and no software power
-// off in this port, so both capability columns are false.
+// LilyGO T-Watch Ultra: ESP32-S3 with 16 MB QSPI flash and 8 MB QSPI PSRAM
+// (an APS6404L, schematic V1.0 p. 2), a 410x502 portrait CO5300 AMOLED, an
+// AXP2101 PMIC with a 1100 mAh cell, an XL9555 expander, an MIA-M10Q GNSS, a
+// PCF85063A RTC, a MAX98357A speaker, a microSD slot on its own SPI bus, a
+// CST9217 touch panel this port has no driver for, BOOT and the AXP2101 power
+// key. The row's AXP2101 plan (plans/394) reads the E-gauge, VBAT, REG 01's
+// charge direction and the VBUS-good bit and cuts power with the soft power
+// off, so the model carries the same gauge, VBUS and power-off columns as the
+// T-Beam Supreme, which runs the same backend.
 const board_caps_t TWATCH_ULTRA = {.mcu = "esp32s3",
                                    .flashKb = 16384,
                                    .pmic = "axp2101",
-                                   .gauge = "none",
-                                   .psram = "octal",
+                                   .gauge = "voltage_charge",
+                                   .psram = "quad",
                                    .usb = "usb",
-                                   .display = "502x410",
-                                   .width = 502,
-                                   .height = 410,
+                                   .display = "410x502",
+                                   .width = 410,
+                                   .height = 502,
                                    .touch = false,
                                    .battery = true,
                                    .wifi = true,
@@ -173,15 +177,15 @@ const board_caps_t TWATCH_ULTRA = {.mcu = "esp32s3",
                                    .ir = false,
                                    .sd = true,
                                    .rtc = true,
-                                   .vbus = false,
+                                   .vbus = true,
                                    .poe = false,
                                    .rtcOnBus = false,
-                                   .canPowerOff = false,
+                                   .canPowerOff = true,
                                    .gpsPinSource = "profile",
                                    .gpsRxPin = 44,
                                    .gpsTxPin = 43,
-                                   .powerOff = "none",
-                                   .powerOffPath = false,
+                                   .powerOff = "axp2101-off",
+                                   .powerOffPath = true,
                                    .ext5vShared = false};
 /*
  * Facts the firmware owns per board and the panel build cannot carry.
@@ -529,8 +533,9 @@ constexpr uint32_t ip5306LightLoadMs(uint8_t sysCtl2) {
 // AXP2101 with an E-gauge percentage and no current sense, a 128x64 1-bit
 // SH1106 OLED on the board's own I2C bus 0, an L76K or MAX-M10S receiver on
 // UART RX 9 / TX 8, and no IR emitter, speaker, vibration motor or touch panel.
-// The microSD slot exists but is on its own SPI bus, which FurbleSD does not
-// mount, so the model reports no slot exactly as the profile row does.
+// The microSD slot is on its own SPI bus (SCK 36, MISO 37, MOSI 35, CS 47),
+// which FurbleSD brings up from the row's SD wiring, so the model reports a
+// slot exactly as the profile row does.
 const board_caps_t TBEAM_SUPREME = {.mcu = "esp32s3",
                                     .flashKb = 8192,
                                     .pmic = "axp2101",
@@ -546,7 +551,7 @@ const board_caps_t TBEAM_SUPREME = {.mcu = "esp32s3",
                                     .ethernet = false,
                                     .ble = true,
                                     .ir = false,
-                                    .sd = false,
+                                    .sd = true,
                                     // The board carries a PCF8563-class chip, but
                                     // this image reads no calendar, so rtc is the
                                     // fitted-chip question and the row's own
@@ -1046,14 +1051,22 @@ const board_extra_t TOUGH_EXTRA = {
 // drives a Port A rail.
 const board_extra_t HEADLESS_EXTRA = {
     NO_PIN, NO_PIN, NO_PIN, "none", 8192, "dio", "octal", "none"};
-// LilyGO T-Deck and T-Watch Ultra: 16 MB DIO flash with octal PSRAM, no M5
-// button pins (the T-Deck has a keyboard and the Ultra one BOOT switch) and no
-// GPIO-driven Port A rail. sdkconfig.lilygo-tdeck and sdkconfig.lilygo-twatch-ultra
-// are the build facts.
+// LilyGO T-Deck and T-Watch Ultra: 16 MB DIO flash, no M5 button pins (the
+// T-Deck has a keyboard and the Ultra one BOOT switch) and no GPIO-driven Port A
+// rail. The T-Deck's WROOM-1 N16R8 has octal PSRAM and the Ultra's APS6404L is
+// quad. sdkconfig.lilygo-tdeck and sdkconfig.lilygo-twatch-ultra are the build
+// facts.
 const board_extra_t TDECK_EXTRA = {
     NO_PIN, NO_PIN, NO_PIN, "none", 16384, "dio", "octal", "none"};
 const board_extra_t TWATCH_ULTRA_EXTRA = {
-    NO_PIN, NO_PIN, NO_PIN, "none", 16384, "dio", "octal", "none"};
+    NO_PIN, NO_PIN, NO_PIN, "none", 16384, "dio", "quad", "none"};
+// LilyGO T-Beam Supreme: 8 MB flash, the image is "dio" under QIO detection
+// like the others, and sdkconfig.lilygo-tbeam-supreme enables quad PSRAM. BOOT
+// and the AXP2101 key are not M5 button pins. Without this row the heap model
+// fell through to the unknown row and reported no PSRAM, which
+// tbeam-supreme-m10s asserts against.
+const board_extra_t TBEAM_SUPREME_EXTRA = {
+    NO_PIN, NO_PIN, NO_PIN, "none", 8192, "dio", "quad", "none"};
 const board_extra_t WAVESHARE_EXTRA = {
     NO_PIN, NO_PIN, NO_PIN, "none", 16384, "dio", "octal", "none"};
 const board_extra_t UNKNOWN_EXTRA = {
@@ -1093,6 +1106,9 @@ const board_extra_t &extraForProfile(const std::string &profile) {
   }
   if (profile == "twatch-ultra") {
     return TWATCH_ULTRA_EXTRA;
+  }
+  if (profile == "tbeam-supreme") {
+    return TBEAM_SUPREME_EXTRA;
   }
   return UNKNOWN_EXTRA;
 }

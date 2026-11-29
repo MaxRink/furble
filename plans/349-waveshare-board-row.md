@@ -112,13 +112,13 @@ visible in the UI log and in the console.
 
 Callers, all checked:
 
-- `UI::doPowerOff()` (`src/FurbleUI.cpp:13667-13720`) already treated a false return
+- `UI::doPowerOff()` (`src/FurbleUI.cpp:13652-13705`) already treated a false return
   as "stay alive": it logs `Power off failed, resuming.`, restores the PM1
   watchdog and clears `m_PoweringOff`. No change was needed.
 - `Platform::powerOffUntil()` forwards a `seconds == 0` request to `powerOff()`
   and propagates false. Its timed path already fails closed for a row with
   `TimedWake::NONE` (`Timed wake is unsupported on this board`,
-  `src/FurblePlatform.cpp:834`), so the Waveshare row cannot reach a timed
+  `src/FurblePlatform.cpp:857`), so the Waveshare row cannot reach a timed
   sleep either.
 - `UI::processAutoOff()` and `UI::processLowBattery()` both return early when
   the row's `canPowerOff` is false, so the timer cannot reach a refusal on the
@@ -271,7 +271,7 @@ the evidence and the exact list before rebasing.
   `wifi true`, `rtc false` and `sd false`. The new `vbus` and `poe` capability
   columns carry `hw.vbus` and `hw.poe`. `vbus` mirrors
   `FURBLE_HAS_VBUS_SENSE`, which is 1 on every image except this one
-  (`include/FurbleBoardCaps.h:52`); `poe` is false on every board today because
+  (`include/FurbleBoardCaps.h:64`); `poe` is false on every board today because
   no image has a PoE sense line, and it exists so the Waveshare row can assert
   that none was invented. Both keys are documented in `docs/sim.md`.
 - `hw.sd` follows the firmware profile rather than the physical slot. The

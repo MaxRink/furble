@@ -108,7 +108,7 @@ Wake behaviour:
 - On a gesture matching `IMU_WAKE`, call the display sleep/wake state machine
   already integrated from PR12,
   and reset the LVGL inactivity counter so `processInactivity()`
-  (`src/FurbleUI.cpp:2234-2252`) does not immediately dim again.
+  (`src/FurbleUI.cpp:2219-2237`) does not immediately dim again.
 - A wake gesture must never also fire the shutter. Gate `IMU_TRIG` on the display
   being awake, and swallow the gesture that caused the wake.
 

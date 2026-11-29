@@ -59,6 +59,7 @@ marked where one exists:
 - The one-way panel sleep rule, st7789.md and ili934x.md
 - PCF8563 timer semantics behind the Plus2 timed wake, pcf8563.md
 - The BM8563 and CST9217 source gaps, bm8563.md and cst9217.md
+- The AXP2101 DCDC3 range that revision 1.4 withdrew, axp2101.md
 - The AT6668 protocol revision and the retired AT6558 current proxy,
   at6668.md
 - The MIA-M10Q default constellation, ublox-mia-m10q.md
@@ -110,7 +111,7 @@ page names.
 | X-Powers AXP2101 | [axp2101.md](axp2101.md) | future | PMIC for boards M5Unified does not know | `lib/hal/AXP2101.cpp` | AXP2101 rev 1.4, rev 1.0 and rev 0.1 |
 | X-Powers AXP192 | [axp192.md](axp192.md) | board support | PMIC on the Core2 and the StickC family | `src/FurblePlatform.cpp` via M5Unified | AXP192 V1.2 and two unrevisioned copies of the same 53 pages |
 | TI BQ27220 | [bq27220.md](bq27220.md) | future | Fuel gauge | `lib/hal/BQ27220.cpp` | SLUUBD4A |
-| TI BQ25896 | [bq25896.md](bq25896.md) | future | Charger on the T-LoRa Pager, no driver yet | none | SLUSC76C |
+| TI BQ25896 | [bq25896.md](bq25896.md) | future | Charger on the T-LoRa Pager and T-Deck Pro, watchdog disabled | `lib/hal/BQ25896.cpp` | SLUSC76C |
 | XINLUDA XL9555 | [xl9555.md](xl9555.md) | future | 16-bit IO expander for GPS enable and rails | `lib/hal/XL9555.cpp` | Rev 2.3 |
 | Semtech SX1262 | [sx1262.md](sx1262.md) | future | LoRa radio, held in sleep | `lib/hal/SX1262.cpp` | Rev 2.2 |
 | CASIC AT6668 | [at6668.md](at6668.md) | shipped | GNSS receiver in the M5 GPS unit | `src/FurbleGPS.cpp`, `lib/furble/protocol/GpsCasic.cpp` | DS-AT6668 V1.4, CASIC R6, CASIC V4.2.0.3 |
@@ -120,10 +121,11 @@ page names.
 | Sitronix ST7789 and ST7789V2 | [st7789.md](st7789.md) | board support | Panel on the StickS3 and most M5 boards | M5GFX panel, `src/FurbleUI.cpp` | V1.3 and V1.0 |
 | ILITEK ILI934x | [ili934x.md](ili934x.md) | board support | Panel on the Core2 and the Core | M5GFX panel, `src/FurbleUI.cpp` | ILI9342C V101 |
 | Sino Wealth SH1106 | [sh1106.md](sh1106.md) | simulator-tested | 128x64 1-bit OLED on the T-Beam Supreme, through M5GFX `Panel_SH110x` | `src/FurbleDisplay.cpp` | none committed, a distributor mirror of V2.3 only |
-| CHIPONE CO5300 | [co5300.md](co5300.md) | future | AMOLED for the T-Watch Ultra profile | none yet | V0.00 |
-| Hynitron CST9217 | [cst9217.md](cst9217.md) | future | Touch for the T-Watch Ultra profile | none yet | none found |
+| CHIPONE CO5300 | [co5300.md](co5300.md) | community | AMOLED on the T-Watch Ultra, 410x502 portrait, through M5GFX `Panel_CO5300` | `src/FurbleDisplay.cpp` | V0.00 and V0.01 |
+| Hynitron CST9217 | [cst9217.md](cst9217.md) | future | Touch for the T-Watch Ultra and the Waveshare 1.75-G; register protocol vendor-code-derived | `lib/hal/CST9217.cpp` | CST9217 V1.0 (no register map), SensorLib at 93d109d3 |
 | Hynitron CST816 | [cst816.md](cst816.md) | board support | Touch controller family M5GFX already supports | M5GFX | CST816D V1.3 |
-| TI TCA8418 | [tca8418.md](tca8418.md) | future | Keypad scanner for the Cardputer Adv and Pager | none yet | SCPS215G |
+| TI TCA8418 | [tca8418.md](tca8418.md) | future | Keypad scanner for the Pager, the T-Deck Pro and the Cardputer Adv | `lib/hal/TCA8418.cpp` | SCPS215G |
+| TI TCA9554 | [tca9554.md](tca9554.md) | future | 8-bit IO expander on the Waveshare 1.75-G, GNSS reset and interrupt lines | `lib/hal/TCA9554.cpp` | SCPS233E |
 | NXP PCF8563 | [pcf8563.md](pcf8563.md) | board support | RTC with a voltage-low flag | `src/FurbleTimeKeeper.cpp` | Rev 11.1 |
 | Belling BM8563 | [bm8563.md](bm8563.md) | shipped | RTC on the StickC Plus2 | `src/FurbleTimeKeeper.cpp` via M5Unified | BM8563 V1.1, Chinese, the vendor original |
 | Injoinic IP5306 | [ip5306.md](ip5306.md) | board support | Power bank SoC on the Core | M5Unified power path | Register document V1.21, datasheet V1.31 and V1.01 |
@@ -201,8 +203,11 @@ revision and page, not by deleting the row.
 
 ## Known corpus gaps
 
-- No SH1106 or CST9217 vendor document could be confirmed on 2026-11-25. Those
-  two pages carry no document-backed register fact. The SH1106 page records
+- No SH1106 vendor document could be confirmed on 2026-11-25. The CST9217 has a
+  Hynitron datasheet, V1.0, on a third-party host, and it has no register map, so
+  every CST9217 register in `lib/hal/CST9217.cpp` is vendor-code-derived and
+  listed in that page's Citation gaps table. The SH1106 page carries no
+  document-backed register fact. The SH1106 page records
   only what `plans/implemented/322-hardware-abstraction.md` claims, marked UNVERIFIED, and
   the copy a distributor mirror serves is not a vendor document. QMI8658A is no
   longer in this list: Rev D is on QST's own site and [qmi8658.md](qmi8658.md)

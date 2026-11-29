@@ -217,5 +217,120 @@ bool AXP2101::powerOff(void) {
   return m_Bus.update8(REG_COMMON, COMMON_SOFT_OFF, COMMON_SOFT_OFF);
 }
 
+namespace {
+// Plan 401 registers, read in revisions 1.0 and 1.4: REG 30 ADC channel enable
+// (section 6.13.2.29), REG 50 TS pin control (section 6.13.2.46), REG 62
+// charge current (section 6.13.2.60), REG 84 DCDC3 voltage (section
+// 6.13.2.72) and REG 85 DCDC4 voltage (section 6.13.2.73).
+constexpr uint8_t REG_ADC_ENABLE = 0x30;
+constexpr uint8_t REG_TS_CONTROL = 0x50;
+constexpr uint8_t REG_CHARGE_CURRENT = 0x62;
+constexpr uint8_t REG_DCDC3_VOLTAGE = 0x84;
+constexpr uint8_t REG_DCDC4_VOLTAGE = 0x85;
+
+// REG 30: bit 1 TS channel, bit 0 battery voltage channel, both reset 1.
+constexpr uint8_t ADC_TS = 1U << 1;
+constexpr uint8_t ADC_VBAT = 1U << 0;
+// REG 50: bit 4 TS function select, bits 3:2 TS current source.
+constexpr uint8_t TS_FIXED_INPUT = 1U << 4;
+constexpr uint8_t TS_SOURCE_MASK = 0x0C;
+// REG 62 bits 4:0; REG 84 and REG 85 bits 6:0.
+constexpr uint8_t CHARGE_CURRENT_MASK = 0x1F;
+constexpr uint8_t DCDC_VOLTAGE_MASK = 0x7F;
+
+/**
+ * Code for a DCDC3 or DCDC4 voltage, rounded down. The first two segments are
+ * shared (500 to 1200 mV by 10, then from 1220 mV by 20), and only the top of
+ * the 20 mV segment differs: 1540 mV for DCDC3 in revision 1.4, 1840 mV for
+ * DCDC4.
+ */
+bool dcdcCode(uint16_t millivolts, uint16_t maximum, uint8_t &code) {
+  if ((millivolts < 500) || (millivolts > maximum)) {
+    return false;
+  }
+  if (millivolts < 1220) {
+    // 1201 to 1219 mV round down to 1200 mV, code 70.
+    const uint16_t capped = (millivolts > 1200) ? 1200 : millivolts;
+    code = static_cast<uint8_t>((capped - 500) / 10);
+  } else {
+    code = static_cast<uint8_t>(71 + (millivolts - 1220) / 20);
+  }
+  return true;
+}
+}  // namespace
+
+bool AXP2101::setChargeCurrent(uint16_t milliamps) {
+  if ((milliamps < 100) || (milliamps > 1000)) {
+    return false;
+  }
+  // 25 mA per code to code 8 (200 mA), then 100 mA per code to code 16.
+  const uint8_t code = (milliamps <= 200) ? static_cast<uint8_t>(milliamps / 25)
+                                          : static_cast<uint8_t>(8 + (milliamps - 200) / 100);
+  return m_Bus.update8(REG_CHARGE_CURRENT, CHARGE_CURRENT_MASK, code);
+}
+
+bool AXP2101::setDcdcVoltage(Rail rail, uint16_t millivolts) {
+  if ((m_ProtectedRails & railBit(rail)) != 0) {
+    return false;
+  }
+  uint8_t code = 0;
+  switch (rail) {
+    case Rail::DCDC3:
+      return dcdcCode(millivolts, 1540, code)
+             && m_Bus.update8(REG_DCDC3_VOLTAGE, DCDC_VOLTAGE_MASK, code);
+    case Rail::DCDC4:
+      return dcdcCode(millivolts, 1840, code)
+             && m_Bus.update8(REG_DCDC4_VOLTAGE, DCDC_VOLTAGE_MASK, code);
+    default:
+      return false;
+  }
+}
+
+bool AXP2101::disableTsPin(void) {
+  // REG 50 first, so the charger stops reading TS before its ADC channel goes.
+  return m_Bus.update8(REG_TS_CONTROL, TS_FIXED_INPUT | TS_SOURCE_MASK, TS_FIXED_INPUT)
+         && m_Bus.update8(REG_ADC_ENABLE, ADC_TS, 0);
+}
+
+bool AXP2101::enableBatteryMonitor(void) {
+  return m_Bus.update8(REG_ADC_ENABLE, ADC_VBAT, ADC_VBAT)
+         && m_Bus.update8(REG_MODULE_EN, MODULE_GAUGE, MODULE_GAUGE);
+}
+
+namespace {
+// Plan 394: REG 64 CV charger voltage setting, bits 2:0, reset 011b on POR.
+// Revision 1.4, section 6.13.2.62.
+constexpr uint8_t REG_CHARGE_VOLTAGE = 0x64;
+constexpr uint8_t CHARGE_VOLTAGE_MASK = 0x07;
+}  // namespace
+
+bool AXP2101::setChargeVoltage(uint16_t millivolts) {
+  uint8_t code = 0;
+  switch (millivolts) {
+    case 4000:
+      code = 1;
+      break;
+    case 4100:
+      code = 2;
+      break;
+    case 4200:
+      code = 3;
+      break;
+    case 4350:
+      code = 4;
+      break;
+    case 4400:
+      code = 5;
+      break;
+    default:
+      return false;
+  }
+  return m_Bus.update8(REG_CHARGE_VOLTAGE, CHARGE_VOLTAGE_MASK, code);
+}
+
+bool AXP2101::enableTsMeasure(void) {
+  return m_Bus.update8(REG_ADC_ENABLE, ADC_TS, ADC_TS);
+}
+
 }  // namespace HAL
 }  // namespace Furble

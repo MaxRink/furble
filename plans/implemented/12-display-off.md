@@ -79,7 +79,7 @@ Out of scope:
 | `DISPLAY_OFF` | `display_off` (11 chars) | `FURBLE_STR` | `uint8_t` | 0 dim only, 1 off, 2 off with remote active | 0 |
 
 `INACTIVITY` is unchanged. It stays `uint8_t` and still means multiples of 30
-seconds (`src/FurbleUI.cpp:2230-2232`). Stored values 0, 1 and 2 keep their
+seconds (`src/FurbleUI.cpp:2215-2217`). Stored values 0, 1 and 2 keep their
 current meaning. New roller entries map to larger multiples, so old NVS content
 stays valid.
 
@@ -95,14 +95,14 @@ Roller index to stored value table:
 | 5 | 10 mins | 20 | 600 s |
 
 The current code writes the roller index straight into NVS
-(`src/FurbleUI.cpp:2049-2051`). That must become an index to value lookup, plus
+(`src/FurbleUI.cpp:2043-2045`). That must become an index to value lookup, plus
 the reverse lookup when the page is built. Unknown stored values select the
 closest entry.
 
 ## Menu placement
 
 Settings -> Display, under the existing Inactivity timeout roller
-(`src/FurbleUI.cpp:2030-2053`). New roller labelled "Screen off" with options
+(`src/FurbleUI.cpp:2024-2047`). New roller labelled "Screen off" with options
 `Dim\nOff\nOff, remote on`. No new menu page and no change to the Core grid map
 at `src/FurbleUI.cpp:57-80`.
 
@@ -128,7 +128,7 @@ at `src/FurbleUI.cpp:57-80`.
   `M5.Display.wakeup()`, clear the flag, call `lv_display_trigger_activity()`,
   and report `LV_INDEV_STATE_RELEASED` until the button reports released again.
   This prevents the waking press from clicking whatever widget has focus.
-- `buttonPEKRead` (`src/FurbleUI.cpp:1695-1714`) reads a click count from
+- `buttonPEKRead` (`src/FurbleUI.cpp:1697-1716`) reads a click count from
   `Platform::getPWRClickCount()`. Swallowing there means consuming the count so
   it is not replayed.
 - Blind remote. With `DISPLAY_OFF == 2` and `m_ControlMode == ControlMode::SHUTTER`
@@ -143,7 +143,7 @@ at `src/FurbleUI.cpp:57-80`.
 - The header icon timer at `src/FurbleUI.cpp:160-194` keeps running while the
   panel sleeps. Pause it when the display is off to avoid pointless LVGL redraws,
   and resume it on wake.
-- Screen lock handling (`src/FurbleUI.cpp:2254-2261`) is untouched.
+- Screen lock handling (`src/FurbleUI.cpp:2239-2246`) is untouched.
 
 ## Dependencies
 
@@ -162,7 +162,7 @@ under Display.
 - Swallowing input can drop a legitimate press if the state flag is wrong.
   Keep the flag write in one place.
 - LVGL inactivity is measured per display with `lv_disp_get_inactive_time`
-  (`src/FurbleUI.cpp:2238`). Waking without calling `lv_display_trigger_activity`
+  (`src/FurbleUI.cpp:2223`). Waking without calling `lv_display_trigger_activity`
   would put the screen straight back to sleep.
 
 ## Verification

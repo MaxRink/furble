@@ -17,14 +17,53 @@ Public headers for the app layer in src/, one header per module
 - Any change to a public header must update this guidance when it changes a
   synchronization or ownership contract, and must be reviewed as a public API
   change.
-- `FurbleDisplay.h` is the display seam the UI, the boot screen and the SD
-  service draw through. It names no M5GFX type, so a host test that includes the
-  production SD source compiles without the library; the M5 boards forward it to
-  `M5.Display` from `src/FurblePlatform.cpp` and the simulator from
-  `sim/FurblePlatformSim.cpp`, and the T-Beam Supreme image implements it in
-  `src/FurbleDisplay.cpp` with `Panel_SH110x` over I2C. A new drawing entry point
-  goes here rather than a new direct `M5.Display` call, and `panelBus()` stays
-  opaque (`void *`) for the same reason.
+- `FurbleDisplay.h` is the display seam the UI, the boot screen, the SD
+  service and the platform draw through. `screen()` hands out an
+  `lgfx::LGFX_Device`, so the seam is declared only where `<M5GFX.h>` is
+  reachable (`__has_include`); a host test and clang-tidy read the rest of the
+  header without the library. On an M5 image `screen()` is defined in
+  `src/FurbleUI.cpp` as `M5.Display` and the other entry points are inline
+  forwarders. Under `FURBLE_HAS_OWN_PANEL` (the three LilyGO images)
+  `src/FurbleDisplay.cpp` defines all of them. The pure decisions the panels
+  share live in `Display::Detail` so `display-probe` drives the code the
+  firmware runs: the SH1106 address probe (`probeAddress()`, `probePanel()`,
+  `choosePanelAddress()`), its 128x64 init stream and the paired-window rounder
+  `roundToPairs()`. A new drawing entry point goes here rather than a new
+  direct `M5.Display` call.
+- `FurbleLilyGo.h` is the LilyGO family facts table (T-Deck, T-Watch Ultra,
+  T-Beam Supreme) and the input seam. `facts()` answers the row
+  `FURBLE_LILYGO_ROW` names, and `FurbleBoardCaps.h` is the only file that reads
+  a LilyGO board macro. A row carries its board I2C bus, its PMIC bus, address
+  and `AxpPower::Plan`, and the UI role of its side button and of the AXP2101
+  power key; `PmicKeySteps` turns the key's REG 49 edge, short press and long
+  press latches into a level and taps, which the platform feeds through
+  `Buttons::pmicKey()`. The part has no key level register, so both edges in
+  one poll without a completed click are bounce and flip the level.
+  `Facts::idleHigh` lists the shared-bus chip selects `powerOn()` drives high,
+  `QspiBus::host` puts the Ultra's panel on SPI3_HOST so its card keeps
+  SPI2_HOST, and an odd `PanelWiring::rotation` is valid only for a controller
+  with a row/column exchange bit, which the CO5300 lacks.
+  `TrackballSteps` is the trackball's edge decoder: a line level is never a
+  press, and `EDGES_PER_STEP` is the calibration knob. Every facts and row pin is
+  checked against the image's PSRAM mode by `lilygo-family` and
+  `board-profile-lilygo-*`, which read the committed sdkconfig.
+- `FurbleI2c.h` is the one I2C register-bus adapter (`I2c::Device`) on the
+  ESP-IDF I2C master driver. One attempt per call, every transfer bounded by
+  `TIMEOUT_MS`, the outcome in `lastResult()`; the caller owns retries. One bus
+  per port, created by the first device and joined by the rest, and a device
+  naming other pins on a used port is refused. Its XTAL clock needs no APB
+  lock, but the driver holds `ESP_PM_NO_LIGHT_SLEEP` for each transfer, which
+  is the lock that transfer needs. It names no ESP-IDF type, so the
+  public-header ratchet stays flat. `i2c-adapter` drives it against a host
+  double of `driver/i2c_master.h` in `tests/host/i2c_shims`.
+- `FurbleAxpPower.h` is the AXP2101 backend a facts row drives: an ordered rail
+  plan, the charge current and voltage target (REG 64 resets on a PMIC POR
+  only, so a charging board writes it), the TS mode (`TsPin`), the backup cell,
+  the GPS rail and the panel step that `panelRailUp()` gates the panel on.
+  `AxpPower::bringUp()` writes nothing to a part that did not identify, tries
+  each step twice with a read-back, records a failed step and still runs every
+  later one, then runs the options and drains the power key latch. It is pure;
+  `axp-power` drives it on a fake register file.
 - `FurbleControl.h` atomic state changes must document the acquire/release
   contract in this file and preserve the existing mutex-protected transitions.
 - `FurbleControl` reconnect mode, backoff, attempt, and hint fields are
@@ -428,6 +467,12 @@ settings-touching rebase.
   never derive it from a timed wake. The boot IRQ clear is
   `clearsStaleRtcAlarm(row)`, the one place the two columns meet, and
   `board-profile` pins its answer per row (plan 386).
+  `sd` is the microSD wiring (`Board::SdWiring`): a card on the panel's SPI bus
+  has `sck` -1, a card on its own bus names its host and pins, and a row that
+  names no select takes it from M5Unified's SD table. Every LilyGO row names
+  its select, because that table answers -1 for the StampS3 name those images
+  pin. `Board::sdChipSelect(row)` is the one resolver; the SD service's support
+  gate and its mount both call it.
 - `Board::gpsPins()` is the only GPS UART pin source. `BOARD_SUPPORT` reads
   M5Unified's Port A table in `src/FurbleBoard.cpp`; a board M5Unified cannot
   describe sets `GpsPinSource::PROFILE` and carries `gpsRxPin`/`gpsTxPin` in its

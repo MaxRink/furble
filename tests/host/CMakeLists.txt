@@ -1264,13 +1264,18 @@ target_include_directories(imu_motion_scale_test PRIVATE ${FURBLE_ROOT}/include 
 target_compile_options(imu_motion_scale_test PRIVATE -Wall -Wextra -Werror -Wno-format
                                                       -Wno-unused-parameter)
 
-# Pure chip drivers in lib/hal against a recording register bus and a fake
-# radio port. Expected values come from the datasheets cited in the test.
+# Pure chip drivers in lib/hal against a recording register bus, a keypad
+# FIFO model and fake radio and touch ports. Expected values come from the
+# datasheets cited in the test.
 add_executable(hal_drivers_test
                hal_drivers_test.cpp
                ${FURBLE_ROOT}/lib/hal/AXP2101.cpp
+               ${FURBLE_ROOT}/lib/hal/BQ25896.cpp
                ${FURBLE_ROOT}/lib/hal/BQ27220.cpp
+               ${FURBLE_ROOT}/lib/hal/CST9217.cpp
                ${FURBLE_ROOT}/lib/hal/SX1262.cpp
+               ${FURBLE_ROOT}/lib/hal/TCA8418.cpp
+               ${FURBLE_ROOT}/lib/hal/TCA9554.cpp
                ${FURBLE_ROOT}/lib/hal/XL9555.cpp)
 target_include_directories(hal_drivers_test PRIVATE ${FURBLE_ROOT}/lib/hal)
 target_compile_options(hal_drivers_test PRIVATE -Wall -Wextra -Werror)
@@ -3421,36 +3426,87 @@ target_include_directories(board_profile_test PRIVATE ${BOUNDARY_SHIM_DIR}
                            ${FURBLE_ROOT}/include)
 target_compile_options(board_profile_test PRIVATE -Wall -Wextra -Werror)
 
+# 1 when the committed sdkconfig of an image selects octal PSRAM, 0 otherwise.
+# The LilyGO tests check every board pin against the memory SPI lines that mode
+# takes, so a pin map and a PSRAM mode that cannot both be true fail here rather
+# than as a boot loop. Reconfigures when the sdkconfig changes.
+function(furble_psram_octal out env)
+  set(config "${FURBLE_ROOT}/sdkconfig.${env}")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${config}")
+  file(STRINGS "${config}" octal REGEX "^CONFIG_SPIRAM_MODE_OCT=y$")
+  if(octal)
+    set(${out} 1 PARENT_SCOPE)
+  else()
+    set(${out} 0 PARENT_SCOPE)
+  endif()
+endfunction()
+
+furble_psram_octal(FURBLE_TDECK_PSRAM_OCTAL lilygo-tdeck)
+furble_psram_octal(FURBLE_ULTRA_PSRAM_OCTAL lilygo-twatch-ultra)
+furble_psram_octal(FURBLE_TBEAM_PSRAM_OCTAL lilygo-tbeam-supreme)
+
 # The LilyGO rows have no m5::board_t value: M5Unified detects none of those
 # boards, so Board::compiledProfile() answers from the build macro. The
 # capability macros are compile-time, so each board image gets its own target
 # that compiles the same test source against that row.
-function(add_lilygo_board_profile_target target macro)
+function(add_lilygo_board_profile_target target macro octal)
   add_executable(${target}
                  board_profile_test.cpp
                  ${BOUNDARY_DIR}/m5_stub.cpp
                  ${FURBLE_ROOT}/src/FurbleBoard.cpp)
   target_include_directories(${target} PRIVATE ${BOUNDARY_SHIM_DIR}
                              ${FURBLE_ROOT}/include)
-  target_compile_definitions(${target} PRIVATE ${macro})
+  target_compile_definitions(${target} PRIVATE ${macro} FURBLE_TEST_PSRAM_OCTAL=${octal})
   target_compile_options(${target} PRIVATE -Wall -Wextra -Werror)
 endfunction()
 
-add_lilygo_board_profile_target(board_profile_lilygo_tdeck_test FURBLE_LILYGO_TDECK)
+add_lilygo_board_profile_target(board_profile_lilygo_tdeck_test FURBLE_LILYGO_TDECK
+                                ${FURBLE_TDECK_PSRAM_OCTAL})
 add_lilygo_board_profile_target(board_profile_lilygo_twatch_ultra_test
-                                FURBLE_LILYGO_TWATCH_ULTRA)
+                                FURBLE_LILYGO_TWATCH_ULTRA ${FURBLE_ULTRA_PSRAM_OCTAL})
 
-# The family facts and the two pure input decoders. No bus, no GPIO: the decoders
-# are what the UI's roles are built from, so they are pinned without hardware.
-add_executable(lilygo_family_test
-               lilygo_family_test.cpp
-               ${FURBLE_ROOT}/src/FurbleLilyGo.cpp
-               ${FURBLE_ROOT}/src/FurbleLilyGoDevice.cpp)
-target_include_directories(lilygo_family_test PRIVATE ${BOUNDARY_SHIM_DIR}
-                           ${FURBLE_ROOT}/include)
-target_compile_definitions(lilygo_family_test PRIVATE FURBLE_LILYGO_TDECK
-                             FURBLE_LILYGO_NO_DEVICE_IO)
-target_compile_options(lilygo_family_test PRIVATE -Wall -Wextra -Werror)
+# The family facts, the AXP2101 rail plans and the pure input decoders. No bus,
+# no GPIO: the decoders are what the UI's roles are built from, so they are
+# pinned without hardware. One target per LilyGO image, because facts() and the
+# power key role answer from the build macro.
+function(add_lilygo_family_target target macro)
+  add_executable(${target}
+                 lilygo_family_test.cpp
+                 ${FURBLE_ROOT}/src/FurbleLilyGo.cpp
+                 ${FURBLE_ROOT}/src/FurbleLilyGoDevice.cpp)
+  target_include_directories(${target} PRIVATE ${BOUNDARY_SHIM_DIR}
+                             ${FURBLE_ROOT}/include ${FURBLE_ROOT}/lib/hal)
+  target_compile_definitions(${target} PRIVATE ${macro}
+                               FURBLE_LILYGO_NO_DEVICE_IO
+                               FURBLE_TEST_TDECK_PSRAM_OCTAL=${FURBLE_TDECK_PSRAM_OCTAL}
+                               FURBLE_TEST_ULTRA_PSRAM_OCTAL=${FURBLE_ULTRA_PSRAM_OCTAL}
+                               FURBLE_TEST_TBEAM_PSRAM_OCTAL=${FURBLE_TBEAM_PSRAM_OCTAL})
+  target_compile_options(${target} PRIVATE -Wall -Wextra -Werror)
+endfunction()
+
+add_lilygo_family_target(lilygo_family_test FURBLE_LILYGO_TDECK)
+add_lilygo_family_target(lilygo_family_twatch_ultra_test FURBLE_LILYGO_TWATCH_ULTRA)
+add_lilygo_family_target(lilygo_family_tbeam_test FURBLE_LILYGO_TBEAM_SUPREME)
+
+# The AXP2101 rail-plan sequencer and battery decode on the lib/hal driver,
+# against a fake register file (plans/394).
+add_executable(axp_power_test
+               axp_power_test.cpp
+               ${FURBLE_ROOT}/src/FurbleAxpPower.cpp
+               ${FURBLE_ROOT}/lib/hal/AXP2101.cpp)
+target_include_directories(axp_power_test PRIVATE ${FURBLE_ROOT}/include ${FURBLE_ROOT}/lib/hal)
+target_compile_options(axp_power_test PRIVATE -Wall -Wextra -Werror)
+
+# The shared I2C register-bus adapter against a host double of the ESP-IDF I2C
+# master driver. i2c_shims comes first so its driver/i2c_master.h wins; the
+# boundary shims supply esp_err.h, driver/gpio.h and esp_rom_sys.h.
+add_executable(i2c_adapter_test
+               i2c_adapter_test.cpp
+               ${FURBLE_ROOT}/src/FurbleI2c.cpp
+               ${FURBLE_ROOT}/lib/hal/AXP2101.cpp)
+target_include_directories(i2c_adapter_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/i2c_shims
+                           ${BOUNDARY_SHIM_DIR} ${FURBLE_ROOT}/include ${FURBLE_ROOT}/lib/hal)
+target_compile_options(i2c_adapter_test PRIVATE -Wall -Wextra -Werror)
 # The T-Beam Supreme row, from the build macro that also selects the HAL power
 # backend. No M5 board_t names the board, so this needs its own target; the
 # capability macros are compile-time, so one target per board image.
@@ -3460,13 +3516,14 @@ add_executable(board_profile_tbeam_test
                ${FURBLE_ROOT}/src/FurbleBoard.cpp)
 target_include_directories(board_profile_tbeam_test PRIVATE ${BOUNDARY_SHIM_DIR}
                            ${FURBLE_ROOT}/include)
-target_compile_definitions(board_profile_tbeam_test PRIVATE FURBLE_LILYGO_TBEAM_SUPREME)
+target_compile_definitions(board_profile_tbeam_test PRIVATE FURBLE_LILYGO_TBEAM_SUPREME
+                           FURBLE_TEST_PSRAM_OCTAL=${FURBLE_TBEAM_PSRAM_OCTAL})
 target_compile_options(board_profile_tbeam_test PRIVATE -Wall -Wextra -Werror)
 
-# The display address probe and the 128x64 panel geometry. Both are decisions in
-# include/FurbleDisplay.h rather than wiring, so a bus double can NACK one
-# address and prove the other branch is reached; the driver in the firmware
-# calls the same functions.
+# The display address probe, the 128x64 panel geometry and init stream, and the
+# paired-window rounder. All are in include/FurbleDisplay.h rather than wiring,
+# so a bus double can NACK one address and prove the other branch is reached;
+# the drivers in the firmware call the same functions and send the same bytes.
 add_executable(display_probe_test display_probe_test.cpp)
 target_include_directories(display_probe_test PRIVATE ${FURBLE_ROOT}/include)
 target_compile_options(display_probe_test PRIVATE -Wall -Wextra -Werror)
@@ -3487,6 +3544,10 @@ if(BUILD_TESTING)
   add_test(NAME board-profile-lilygo-tdeck COMMAND board_profile_lilygo_tdeck_test)
   add_test(NAME board-profile-lilygo-twatch-ultra COMMAND board_profile_lilygo_twatch_ultra_test)
   add_test(NAME lilygo-family COMMAND lilygo_family_test)
+  add_test(NAME lilygo-family-twatch-ultra COMMAND lilygo_family_twatch_ultra_test)
+  add_test(NAME lilygo-family-tbeam COMMAND lilygo_family_tbeam_test)
+  add_test(NAME axp-power COMMAND axp_power_test)
+  add_test(NAME i2c-adapter COMMAND i2c_adapter_test)
   add_test(NAME board-profile-tbeam COMMAND board_profile_tbeam_test)
   add_test(NAME display-probe COMMAND display_probe_test)
   add_test(NAME platform-power-off COMMAND platform_power_off_test)

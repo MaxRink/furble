@@ -171,7 +171,7 @@ void dropSessionImages(void) {
 
 namespace Furble {
 
-#if !FURBLE_LILYGO_BOARD && !FURBLE_PANEL_128X64
+#if !FURBLE_HAS_OWN_PANEL
 namespace Display {
 /*
  * The M5 arm of the display seam.
@@ -555,7 +555,7 @@ UI::UI(const interval_t &interval)
   imageHandlers->buf_free_cb = imageBufferFree;
 #endif
 
-#if FURBLE_LILYGO_BOARD
+#if FURBLE_HAS_OWN_PANEL
   // The panel is a board device on a LilyGO image, not M5Unified's, so the UI
   // is the last place that can guarantee it is up: the firmware brings it up in
   // Platform::init() and the simulator's platform does not, and a UI sized from
@@ -609,8 +609,7 @@ UI::UI(const interval_t &interval)
   // configure display
   m_Display = lv_display_create(m_Width, m_Height);
   lv_display_set_default(m_Display);
-  // The flush callback is static because LVGL calls it through a function
-  // pointer. Carry the instance so it can read the panel state.
+  // LVGL calls the static flush callback; carry the instance for the panel state.
   lv_display_set_user_data(m_Display, this);
   lv_display_set_flush_cb(m_Display, displayFlush);
 
@@ -647,6 +646,7 @@ UI::UI(const interval_t &interval)
   }
   lv_display_set_buffers(m_Display, m_Buffer1, m_Buffer2, drawBufferSize,
                          LV_DISPLAY_RENDER_MODE_PARTIAL);
+  Display::attach(m_Display);
 
   // Motion counts as user activity, the same way the spirit level page keeps the
   // panel awake while it is open. processInactivity() already wakes a sleeping
@@ -1631,9 +1631,11 @@ uint32_t s_LilyGoInputRetry = 0;
  * The LilyGO input roles.
  *
  * The left role also carries the keyboard's Backspace, which the vendor
- * keyboard firmware sends as 0x08, and the trackball's Left and Up switches.
- * The select role carries the trackball center switch, the T-Watch Ultra's
- * BOOT button and the keyboard's Enter. Everything the UI already does for a
+ * keyboard firmware sends as 0x08, the trackball's Left and Up switches, the
+ * T-Watch Ultra's AXP2101 power key and the T-Beam's BOOT button. The select
+ * role carries the trackball center switch, the T-Watch Ultra's BOOT button,
+ * the T-Beam's power key and the keyboard's Enter; each row's facts say which
+ * switch fills which role. Everything the UI already does for a
  * physical button then applies unchanged: the long-press menu on the left
  * role, the press edge that reopens companion advertising, and the wake that a
  * press on a blanked panel performs.
@@ -1711,14 +1713,6 @@ void UI::buttonPEKRead(lv_indev_t *drv, lv_indev_data_t *data) {
   } else {
     data->state = LV_INDEV_STATE_RELEASED;
   }
-}
-
-void UI::buttonAbsentRead(lv_indev_t *drv, lv_indev_data_t *data) {
-  // A two-control board: the third input exists in the UI model but no pad
-  // drives it, so it reports a release forever. See plans/390.
-  auto *ui = static_cast<UI *>(lv_indev_get_user_data(drv));
-  data->key = ui->inputKey(drv);
-  data->state = LV_INDEV_STATE_RELEASED;
 }
 
 void UI::buttonARead(lv_indev_t *drv, lv_indev_data_t *data) {
@@ -2119,23 +2113,14 @@ void UI::initInputDevices(void) {
 #if FURBLE_LILYGO_BOARD
   // No M5 board answers here: the LilyGO images pin M5GFX at a display-less M5
   // name only to suppress the probe, and M5Unified reports that name. The real
-  // input devices come from the LilyGO facts row.
+  // input devices come from the LilyGO facts row, including the AXP2101 power
+  // key Platform::update() polls. A three-key tier for a two-control board is
+  // the remaining UI item in plans/390-tbeam-supreme-port.md.
   lv_indev_set_read_cb(m_ButtonL, navLeftRead);
   lv_indev_set_read_cb(m_ButtonO, navSelectRead);
   lv_indev_set_read_cb(m_ButtonR, navRightRead);
   s_LilyGoInputReady = LilyGo::Buttons::getInstance().begin();
   s_LilyGoInputRetry = 0;
-#elif FURBLE_HAS_AXP2101_HAL
-  // The T-Beam Supreme has two controls: BOOT on GPIO0 and the AXP2101 power
-  // key. Platform::update() feeds BOOT into M5.BtnA and the PMIC key into
-  // M5.BtnPWR plus getPWRClickCount(). M5Unified cannot describe the board, so
-  // this arm cannot be a M5.getBoard() case; a three-key tier for a 128x64
-  // panel is the remaining UI item in plans/390-tbeam-supreme-port.md, and
-  // until it lands the third input reports a permanent release rather than
-  // borrowing another pin.
-  lv_indev_set_read_cb(m_ButtonL, buttonARead);
-  lv_indev_set_read_cb(m_ButtonO, buttonPEKRead);
-  lv_indev_set_read_cb(m_ButtonR, buttonAbsentRead);
 #else
   switch (M5.getBoard()) {
     case m5::board_t::board_M5StickC:
@@ -2892,7 +2877,7 @@ lv_obj_t *UI::addMenuItem(const menu_t &menu,
   [[maybe_unused]] const bool connectedPage = menu.page == m_Menu.at(m_ConnectedStr).page;
   // Whether this row is on the home page. Declared once rather than per panel
   // branch: every branch below and the grid cell computation after them use it,
-  // and a panel class with no branch of its own (the T-Watch Ultra's 502x410)
+  // and a panel class with no branch of its own (the T-Watch Ultra's 410x502)
   // used to reach the grid code with no declaration at all.
   [[maybe_unused]] const bool mainPage = menu.page == m_MainMenu.page;
 #if FURBLE_PANEL_320X240

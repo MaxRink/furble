@@ -109,7 +109,7 @@ retry a refused release because of it:
   per-target release retry for the targets that still owe one.
 
 The other producers do not retry. The touch UI sends releases at
-`src/FurbleUI.cpp:2175` (shutter lock), `2221` and `2292` (bulb), `3936`
+`src/FurbleUI.cpp:2160` (shutter lock), `2221` and `2292` (bulb), `3936`
 (click), `10890` (bulb timer) and `13075` (gesture). The intervalometer sends
 them at `7777` on a 100 ms tick (`947`). The console reports the failure to the
 user (`src/FurbleConsole.cpp:170-171`) and the companion reports it to the peer
@@ -143,11 +143,11 @@ Producer and consumer rates bound the window.
 Sequences that lose a release rather than only a press:
 
 1. **The last intervalometer frame.** Press at `STATE_SHUTTER_OPEN`
-   (`src/FurbleUI.cpp:7769`), release on the next tick at `STATE_DELAY`
+   (`src/FurbleUI.cpp:7754`), release on the next tick at `STATE_DELAY`
    (`7777`), then `STATE_FINISHED`. A release refused there ends the run with
    the camera still pressed, and no later release exists to repair it.
 2. **Bulb or the touch shutter lock.** `UI::shutterLock` presses once
-   (`src/FurbleUI.cpp:2157`) and `UI::shutterUnlock` releases on a later touch
+   (`src/FurbleUI.cpp:2142`) and `UI::shutterUnlock` releases on a later touch
    (`2175`), seconds or minutes later. The hold is exactly the window in which a
    stalled write plus the GPS fan-out fill the queue.
 3. **A tap behind a burst.** A press lands while one slot is free, the burst
@@ -191,7 +191,7 @@ Rejected alternatives:
   paired with, and the queue does not record that pairing.
 - **A separate one-slot release latch drained by the task.** It adds state to
   `Target`, and `idle()` and `waitForCameraCommands()` both have to learn about
-  it, or the deep-sleep release wait (`src/FurbleUI.cpp:7802`) returns early.
+  it, or the deep-sleep release wait (`src/FurbleUI.cpp:7787`) returns early.
   It also delivers the release ahead of queued presses unless the drain is
   ordered by hand. Too much surface for this failure.
 

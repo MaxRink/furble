@@ -306,15 +306,29 @@ class CitationGateTest(unittest.TestCase):
     # block comment above that run also covers SLEEP_CONFIRM_BUDGET_US, which the
     # gate now attributes to the run rather than reporting as a gap, so cited
     # rises by two and tolerated falls by one.
-    self.assertEqual((checked, cited, tolerated), (35, 32, 3))
+    # Plan 401 added the BQ25896, TCA8418, TCA9554 and CST9217 drivers and five
+    # AXP2101 registers: 46 more tokens. 33 carry a section. The other 13 are
+    # the CST9217 register protocol, which no Hynitron document states, so each
+    # is a vendor-code-derived row in the cst9217.md Citation gaps table.
+    # Plan 394 added REG_CHARGE_VOLTAGE (REG 64, section 6.13.2.62): one more
+    # cited token.
+    self.assertEqual((checked, cited, tolerated), (82, 66, 16))
     counts = {
-      "lib/hal/AXP2101.cpp": 15,
+      "lib/hal/AXP2101.cpp": 21,
       "lib/hal/AXP2101.h": 1,
+      "lib/hal/BQ25896.cpp": 10,
+      "lib/hal/BQ25896.h": 1,
       "lib/hal/BQ27220.cpp": 5,
       "lib/hal/BQ27220.h": 3,
+      "lib/hal/CST9217.cpp": 13,
+      "lib/hal/CST9217.h": 4,
       "lib/hal/HalBus.h": 0,
       "lib/hal/SX1262.cpp": 0,
       "lib/hal/SX1262.h": 7,
+      "lib/hal/TCA8418.cpp": 7,
+      "lib/hal/TCA8418.h": 1,
+      "lib/hal/TCA9554.cpp": 4,
+      "lib/hal/TCA9554.h": 1,
       "lib/hal/XL9555.cpp": 3,
       "lib/hal/XL9555.h": 1,
     }

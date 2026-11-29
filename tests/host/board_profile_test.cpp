@@ -223,6 +223,35 @@ const Expected EXPECTED[] = {
 
 }  // namespace
 
+#if FURBLE_LILYGO_BOARD
+// GPIO26 to GPIO32 are the memory SPI lines, and an octal PSRAM adds D4 to D7
+// and DQS on GPIO33 to GPIO37 (ESP-IDF 5.5
+// components/soc/esp32s3/include/soc/spi_pins.h MSPI_IOMUX_PIN_NUM_CS1 to
+// MSPI_IOMUX_PIN_NUM_DQS). FURBLE_TEST_PSRAM_OCTAL is read by CMake from the
+// image's committed sdkconfig.
+bool memoryPin(int pin) {
+  return ((pin >= 26) && (pin <= 32))
+         || ((FURBLE_TEST_PSRAM_OCTAL != 0) && (pin >= 33) && (pin <= 37));
+}
+
+// What the SD service and the GPS UART will drive on this image: the select
+// both the SD support gate and its mount resolve, even with M5Unified's table
+// answering a pin for some other board, and no row pin on a memory line.
+void checkLilyGoRow(const Profile &row, const std::string &n) {
+  M5.sdCsPin = 4;
+  check(Furble::Board::sdChipSelect(row) == row.sd.cs,
+        n + " the SD gate and mount use the row's select, not M5Unified's table");
+  M5.sdCsPin = -1;
+  check(Furble::Board::sdChipSelect(row) == row.sd.cs,
+        n + " a row select is supported where M5Unified's table has none");
+  for (const int pin : {static_cast<int>(row.sd.cs), static_cast<int>(row.sd.sck),
+                        static_cast<int>(row.sd.miso), static_cast<int>(row.sd.mosi),
+                        static_cast<int>(row.gpsRxPin), static_cast<int>(row.gpsTxPin)}) {
+    check(!memoryPin(pin), n + " pin " + std::to_string(pin) + " is a flash or PSRAM line");
+  }
+}
+#endif
+
 int main() {
   for (const auto &e : BOOT_CLEAR) {
     const Profile &p = Furble::Board::profileFor(e.board);
@@ -249,6 +278,8 @@ int main() {
     check(p.powerHoldPin == e.holdPin, n + " hold pin");
     check(p.pmicClickStreak == e.clickStreak, n + " click streak");
     check(p.sdSlot == e.sd, n + " sd slot");
+    // Every M5 slot is on the panel bus with its select from M5Unified's table.
+    check(p.sd.cs == -1 && !Furble::Board::sdOwnBus(p.sd), n + " sd on the panel bus");
     check(p.canPowerOff == e.canPowerOff, n + " power off");
     check(p.powerOffPath == e.powerOffPath, n + " power off path");
     check(p.modemSleep == e.modemSleep, n + " modem sleep");
@@ -292,8 +323,12 @@ int main() {
   const Profile &core = Furble::Board::profileFor(m5::board_t::board_M5Stack);
   check(!core.canPowerOff, "the Core row offers no auto-off or low-battery policy");
   check(core.powerOffPath, "the Core row keeps its deferred IP5306 power-off path");
+  // An M5 row names no select, so the SD gate and mount both ask M5Unified's
+  // table, as they always did; the shim answers the Core's GPIO4.
+  M5.sdCsPin = 4;
+  check(Furble::Board::sdChipSelect(core) == 4, "an M5 row takes its SD select from M5Unified");
 
-#if !FURBLE_LILYGO_BOARD && !FURBLE_HAS_AXP2101_HAL
+#if !FURBLE_LILYGO_BOARD
   // profile() is the row for the detected board on an M5 image. A LilyGO image
   // is the exception the block after this one pins: it answers from its build
   // macro, because the detected value is the M5 name pinned only to suppress
@@ -309,7 +344,7 @@ int main() {
   // A row that names no source resolves nothing and claims no pin, which is what
   // keeps the Core's internal I2C bus and the Waveshare W5500 clock out of the
   // UART.
-#if !FURBLE_LILYGO_BOARD && !FURBLE_HAS_AXP2101_HAL
+#if !FURBLE_LILYGO_BOARD
   const struct {
     int32_t pin1;
     int32_t pin2;
@@ -338,8 +373,8 @@ int main() {
   }
 #endif
 
-#if FURBLE_LILYGO_BOARD
-  // The LilyGO rows. No m5::board_t names these boards, so the row comes from
+#if (FURBLE_LILYGO_ROW == 0) || (FURBLE_LILYGO_ROW == 1)
+  // The T-Deck and T-Watch Ultra rows. No m5::board_t names these boards, so the row comes from
   // the build macro through compiledProfile(), and the detected value must not
   // change it: the image pins M5GFX at the display-less StampS3 family only to
   // take the no-probe return, and M5Unified then reports that M5 board. Every
@@ -363,7 +398,9 @@ int main() {
     check(row.timedWake == TimedWake::NONE && row.powerHoldPin == -1,
           n + " has no timed wake and no hold pin");
     check(!row.pmicClickStreak, n + " has no PMIC");
-    check(row.sdSlot && row.sdCsPin == 39, n + " microSD selects on GPIO39");
+    // T-Deck utilities.h BOARD_SDCARD_CS 39, on the panel's SPI bus.
+    check(row.sdSlot && row.sd.cs == 39, n + " microSD selects on GPIO39");
+    check(!Furble::Board::sdOwnBus(row.sd), n + " microSD shares the panel's SPI bus");
     check(!row.canPowerOff && !row.powerOffPath,
           n + " cannot cut its own power: the switch is mechanical");
     check(!row.modemSleep, n + " leaves modem sleep to the setting");
@@ -385,9 +422,10 @@ int main() {
 #elif defined(FURBLE_LILYGO_TWATCH_ULTRA)
     const std::string n = "T-Watch Ultra";
     check(std::strcmp(row.name, "TWatch-U") == 0, n + " name");
-    check(
-        !row.battery.level && !row.battery.voltage && !row.battery.current && !row.battery.charging,
-        n + " claims no battery telemetry: no AXP2101 backend in this port");
+    // The AXP2101 E-gauge, VBAT and REG 01 charge direction through the row's
+    // PMIC plan (plans/394); the part has no current sense.
+    check(row.battery.level && row.battery.voltage && !row.battery.current && row.battery.charging,
+          n + " battery level, voltage and charging from the AXP2101");
     check(row.batteryCapacityMah == 1100, n + " 1100 mAh vendor cell");
     check(!row.rtcBatteryBacked && !row.rtcOnBus, n + " has a PCF85063A this port does not drive");
     check(row.irPin == -1, n + " has no IR emitter");
@@ -396,8 +434,15 @@ int main() {
     check(row.timedWake == TimedWake::NONE && row.powerHoldPin == -1,
           n + " has no timed wake and no hold pin");
     check(!row.pmicClickStreak, n + " does not fake a PMIC click streak");
-    check(row.sdSlot && row.sdCsPin == 21, n + " microSD selects on GPIO21");
-    check(!row.canPowerOff && !row.powerOffPath, n + " has no power-off path in this port");
+    // LilyGoLib variants/lilygo_twatch_ultra/pins_arduino.h SD_CS 21 and the
+    // SCK 35, MISO 33, MOSI 34 bus it shares with LoRa and NFC, not the panel's
+    // QSPI pins. SPI2_HOST (1), because the panel takes SPI3_HOST.
+    check(row.sdSlot && row.sd.cs == 21, n + " microSD selects on GPIO21");
+    check(Furble::Board::sdOwnBus(row.sd) && row.sd.sck == 35 && row.sd.miso == 33
+              && row.sd.mosi == 34 && row.sd.host == 1,
+          n + " microSD has its own bus on SPI2_HOST");
+    check(row.canPowerOff && row.powerOffPath,
+          n + " offers the power policies and cuts power through the AXP2101");
     check(!row.modemSleep, n + " leaves modem sleep to the setting");
     check(row.minBrightness == 16 && row.minBrightness % 16 == 0,
           n + " brightness floor is a slider step multiple");
@@ -415,6 +460,7 @@ int main() {
     check(Furble::Board::gpsPins(rx, tx), n + " gps pins resolve");
     check(rx == 44 && tx == 43, n + " gps pins come from the row, not M5Unified");
 #endif
+    checkLilyGoRow(row, n);
   }
 #endif
 
@@ -439,7 +485,7 @@ int main() {
   check(!Furble::Board::gpsPins(custom, rx, tx), "NONE gps pins do not resolve");
   check(rx == -1 && tx == -1, "NONE leaves both gps pins at -1");
 
-#if FURBLE_HAS_AXP2101_HAL
+#if FURBLE_LILYGO_ROW == 2
   // The T-Beam Supreme image. No M5 board_t names this board, so the row comes
   // from the build macro and the detected value must not change it: the image
   // pins M5GFX at the display-less StampS3 family only to take the no-probe
@@ -461,7 +507,12 @@ int main() {
           n + " has no motion wake backend");
     check(tbeam.timedWake == TimedWake::NONE && tbeam.powerHoldPin == -1, n + " has no timed wake");
     check(!tbeam.pmicClickStreak, n + " does not fake a PMIC click streak");
-    check(!tbeam.sdSlot, n + " reports no SD slot on the display bus");
+    // LilyGo-LoRa-Series examples/Factory/utilities.h T_BEAM_S3_SUPREME:
+    // SPI_MOSI 35, SPI_SCK 36, SPI_MISO 37, SPI_CS 47, a bus of its own.
+    check(tbeam.sdSlot, n + " has a microSD slot");
+    check(Furble::Board::sdOwnBus(tbeam.sd) && tbeam.sd.cs == 47 && tbeam.sd.sck == 36
+              && tbeam.sd.miso == 37 && tbeam.sd.mosi == 35 && tbeam.sd.host == 1,
+          n + " microSD is on its own SPI2_HOST bus");
     check(tbeam.canPowerOff && tbeam.powerOffPath, n + " can cut power");
     check(!tbeam.modemSleep, n + " leaves modem sleep to the setting");
     check(tbeam.minBrightness == 32 && tbeam.minBrightness % 16 == 0,
@@ -473,6 +524,8 @@ int main() {
     check(!tbeam.ledActiveLow && !tbeam.irMarkLow, n + " drives no LED or emitter");
     check(tbeam.gpsPinSource == GpsPinSource::PROFILE && tbeam.gpsRxPin == 9 && tbeam.gpsTxPin == 8,
           n + " carries the board's GPS UART pins");
+
+    checkLilyGoRow(tbeam, n);
 
     M5.board = m5::board_t::board_M5StampS3;
     check(&Furble::Board::compiledProfile() == &tbeam, n + " row does not follow the M5GFX pin");

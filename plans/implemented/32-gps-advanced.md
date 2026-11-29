@@ -1396,7 +1396,7 @@ because those are acknowledged and the restore is verifiable.
 The un-prune is why this page must not be left open by accident. It raises the
 sentence load, which is the opposite of what PR14 and PR15 are for. Close it on
 inactivity, the same way the existing GPS Data timer pauses at
-`src/FurbleUI.cpp:1725-1730`.
+`src/FurbleUI.cpp:1719-1724`.
 
 GSV assembly. Track `TotalNumSen` and `SenNum` per talker. Build into a shadow
 table and swap it in when `SenNum == TotalNumSen`. Without that, a page refresh

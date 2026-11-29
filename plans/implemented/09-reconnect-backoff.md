@@ -49,7 +49,7 @@ Verified current state:
 - `src/FurbleControl.cpp:115-118` clears `failcount` on success.
 - `src/FurbleUI.cpp:1256` passes `Settings::load<Settings::RECONNECT>()` into
   `connectAll()`.
-- `src/FurbleUI.cpp:1735-1738` builds the Features page with `AUTOCONNECT`,
+- `src/FurbleUI.cpp:1729-1732` builds the Features page with `AUTOCONNECT`,
   `FAUXNY`, `RECONNECT`, `MULTICONNECT`.
 
 ## New settings
@@ -64,7 +64,7 @@ flat 5 s delay at `src/FurbleControl.cpp:127`.
 ## Menu placement
 
 `Settings > Features > Reconnect backoff`, directly after Infinite-ReConnect at
-`src/FurbleUI.cpp:1737`. Use `UI::addSettingItem()`.
+`src/FurbleUI.cpp:1731`. Use `UI::addSettingItem()`.
 
 If PR08 has already landed, place it under `Settings > Bluetooth` instead, which
 matches the agreed final settings tree. Features is the fallback so this PR stays
