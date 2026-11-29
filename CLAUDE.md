@@ -38,9 +38,12 @@ CLAUDE.md whose directory it touches.
   `reproducible.yml`, with both budgets. All three pin M5GFX at the
   display-less StampS3 only to take the no-probe return, answer the board row
   from `Board::compiledProfile()` and draw through the `Furble::Display` seam
-  (`FURBLE_HAS_OWN_PANEL`). The T-Deck and Ultra take their wiring from
-  `include/FurbleLilyGo.h`; the T-Beam drives the AXP2101 through `lib/hal`
-  over `HalBus` and the OLED through M5GFX's `Panel_SH110x`. Every LilyGO
+  (`FURBLE_HAS_OWN_PANEL`). All three take their wiring from their
+  `include/FurbleLilyGo.h` facts row, which `FURBLE_LILYGO_ROW` picks: the Ultra
+  and the T-Beam run their AXP2101 rail plan through `lib/hal`, and every
+  LilyGO I2C device except the T-Beam OLED (M5GFX's `Panel_SH110x`) goes through
+  the one `I2c::Device` adapter on the ESP-IDF I2C master driver
+  (`plans/394-lilygo-hal.md`). Every LilyGO
   `-debug` env merges `sdkconfig.debug`, the stack protector, the PSRAM memtest
   and the flash coredump. `lilygo-family` and `board-profile-lilygo-*` read
   each committed sdkconfig and fail a pin on the memory SPI lines its PSRAM

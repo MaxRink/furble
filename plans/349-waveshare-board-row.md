@@ -271,7 +271,7 @@ the evidence and the exact list before rebasing.
   `wifi true`, `rtc false` and `sd false`. The new `vbus` and `poe` capability
   columns carry `hw.vbus` and `hw.poe`. `vbus` mirrors
   `FURBLE_HAS_VBUS_SENSE`, which is 1 on every image except this one
-  (`include/FurbleBoardCaps.h:52`); `poe` is false on every board today because
+  (`include/FurbleBoardCaps.h:64`); `poe` is false on every board today because
   no image has a PoE sense line, and it exists so the Waveshare row can assert
   that none was invented. Both keys are documented in `docs/sim.md`.
 - `hw.sd` follows the firmware profile rather than the physical slot. The

@@ -685,3 +685,18 @@ Open, left for later changes:
   Ultra), N9 (the T-Beam's VBUS cap comment), N10 (the 320-wide buffer clamp).
 - Bench items this change adds: the trackball's `EDGES_PER_STEP`, whether one
   UI-cycle sample undercounts a fast roll, and the Ultra panel in portrait.
+
+## Follow-up: the HAL seam (plan 394)
+
+State: implemented on `feat/394-lilygo-hal`, not run on a device. The "HAL
+unification" item above is closed there: one `I2c::Device` adapter on the
+ESP-IDF I2C master driver replaces the three `lgfx::i2c` copies, the T-Beam is a
+facts row picked by `FURBLE_LILYGO_ROW`, and the AXP2101 backend runs each
+row's rail plan. The T-Watch Ultra's section 8 blocker 2 is closed: its row
+reports battery level, voltage and charging and a software power-off, and the
+AXP2101 power key is its LEFT role, so the watch moves focus. The image now
+charges the RTC button cell as the vendor does; whether one is fitted (section
+13 item 6) stays a bench check. N5 is partly closed: `pmicAddress` moved to the PMIC wiring and is
+read, `expanderAddress` is read, `batteryAdc` stays for the T-Deck divider. See
+[394](394-lilygo-hal.md) for the rail plans, their vendor sources and what
+stays open.
