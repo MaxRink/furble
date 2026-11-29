@@ -2152,6 +2152,13 @@ void UI::initInputDevices(void) {
       lv_indev_set_read_cb(m_ButtonR, buttonBRead);
       break;
 
+    // The CoreS3 and SE have no front buttons and their touch ends at y 239, so
+    // M5Unified's virtual BtnA/B/C (raw y >= 240) never fire: the panel is the
+    // input and the callbacks below read released. No touch button strip is
+    // taken, since each touch in it would also press a button. The SE runs the
+    // unknown profile row (plans/393-cores3-port.md).
+    case m5::board_t::board_M5StackCoreS3:
+    case m5::board_t::board_M5StackCoreS3SE:
     case m5::board_t::board_M5Tough:
     case m5::board_t::board_M5StackCore2:
       m_Touch = lv_indev_create();

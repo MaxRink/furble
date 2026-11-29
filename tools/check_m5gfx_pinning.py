@@ -50,6 +50,7 @@ REQUIRED_PINS = {
   "m5stick-c": "board_M5StickC",
   "m5stack-core": "board_M5Stack",
   "m5stick-s3": "board_M5StickS3",
+  "m5stack-cores3": "board_M5StackCoreS3",
   "waveshare-s3-eth": "board_M5StampS3",
 }
 
