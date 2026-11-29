@@ -158,7 +158,7 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   (`components/esp_driver_rmt/src/rmt_common.c:230`), and `ESP_PM_APB_FREQ_MAX`
   appears nowhere in `esp_driver_rmt`. `createChannel()` never sets `with_dma`.
   furble raises the PM CPU maximum itself, 160 MHz by default
-  (`include/FurblePlatform.h:25-28`, `src/FurblePlatform.cpp:215`), and APB is
+  (`include/FurblePlatform.h:25-28`, `src/FurblePlatform.cpp:218`), and APB is
   80 MHz at that maximum, so the 38 kHz carrier holds. The divisor is
   fixed at channel creation, before the lock is taken, so this only holds while
   APB is already 80. Setting `with_dma` on the S3 would swap the lock for
@@ -291,9 +291,12 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   `FurbleLilyGoDevice.cpp` the board I/O: the input pins, the keyboard and the
   XL9555 on `I2c::Device` (`FurbleI2c.cpp`, the one I2C adapter) and the
   peripheral gates. The AXP2101 belongs to `FurblePlatform.cpp`, which runs the
-  row's plan through `FurbleAxpPower.cpp` before `Display::begin()`, polls the
-  power key at 50 Hz into `LilyGo::Buttons::pmicKey()`, and answers the battery,
-  the GPS rail and the soft power off on the T-Watch Ultra and the T-Beam alike.
+  row's plan through `FurbleAxpPower.cpp` before `Display::begin()`, starts the
+  panel only when `AxpPower::panelRailUp()` says its rail step read back, polls
+  the power key at 50 Hz into `LilyGo::Buttons::pmicKey()`, and answers the
+  battery, the GPS rail and the soft power off on the T-Watch Ultra and the
+  T-Beam alike. Power off disables the key interrupts and drains REG 49 before
+  the cut and re-enables them if the PMIC refuses.
   The T-Deck trackball lines are Hall switches, so `LilyGo::TrackballSteps`
   counts their edges into one-shot LEFT
   and RIGHT steps and never reads a level as a press. The keyboard is polled

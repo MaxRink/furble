@@ -35,8 +35,10 @@ Public headers for the app layer in src/, one header per module
   `FURBLE_LILYGO_ROW` names, and `FurbleBoardCaps.h` is the only file that reads
   a LilyGO board macro. A row carries its board I2C bus, its PMIC bus, address
   and `AxpPower::Plan`, and the UI role of its side button and of the AXP2101
-  power key; `PmicKeySteps` turns the key's REG 49 edge latches into a level and
-  taps, which the platform feeds through `Buttons::pmicKey()`.
+  power key; `PmicKeySteps` turns the key's REG 49 edge, short press and long
+  press latches into a level and taps, which the platform feeds through
+  `Buttons::pmicKey()`. The part has no key level register, so both edges in
+  one poll without a completed click are bounce and flip the level.
   `Facts::idleHigh` lists the shared-bus chip selects `powerOn()` drives high,
   `QspiBus::host` puts the Ultra's panel on SPI3_HOST so its card keeps
   SPI2_HOST, and an odd `PanelWiring::rotation` is valid only for a controller
@@ -49,11 +51,15 @@ Public headers for the app layer in src/, one header per module
   ESP-IDF I2C master driver. One attempt per call, every transfer bounded by
   `TIMEOUT_MS`, the outcome in `lastResult()`; the caller owns retries. One bus
   per port, created by the first device and joined by the rest, and a device
-  naming other pins on a used port is refused. It names no ESP-IDF type, so the
+  naming other pins on a used port is refused. Its XTAL clock needs no APB
+  lock, but the driver holds `ESP_PM_NO_LIGHT_SLEEP` for each transfer, which
+  is the lock that transfer needs. It names no ESP-IDF type, so the
   public-header ratchet stays flat. `i2c-adapter` drives it against a host
   double of `driver/i2c_master.h` in `tests/host/i2c_shims`.
 - `FurbleAxpPower.h` is the AXP2101 backend a facts row drives: an ordered rail
-  plan, the charger, TS and backup-cell options and the GPS rail.
+  plan, the charge current and voltage target (REG 64 resets on a PMIC POR
+  only, so a charging board writes it), the TS mode (`TsPin`), the backup cell,
+  the GPS rail and the panel step that `panelRailUp()` gates the panel on.
   `AxpPower::bringUp()` writes nothing to a part that did not identify, tries
   each step twice with a read-back, records a failed step and still runs every
   later one, then runs the options and drains the power key latch. It is pure;

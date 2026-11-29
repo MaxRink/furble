@@ -14,7 +14,11 @@
  * AXP2101 on the T-Beam Supreme and the T-Watch Ultra, the Ultra's XL9555 and
  * the T-Deck keyboard controller. It sits on the ESP-IDF 5.5 I2C master driver
  * (`driver/i2c_master.h`), whose default clock source on the ESP32-S3 is XTAL,
- * so DFS never moves its SCL and it takes no power management lock.
+ * so DFS never moves its SCL and the driver needs no APB lock. It still holds
+ * an `ESP_PM_NO_LIGHT_SLEEP` lock for the length of each transfer, which it
+ * creates per bus for the XTAL source (esp_driver_i2c i2c_common.c:287 and
+ * :310, taken at i2c_master.c:690 and released at :734), so light sleep never
+ * stops the clock in the middle of a byte.
  *
  * The contract:
  *

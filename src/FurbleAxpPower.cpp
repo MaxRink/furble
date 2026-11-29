@@ -59,8 +59,15 @@ Result bringUp(HAL::AXP2101 &pmic, const Plan &plan, bool coldBoot, DelayMs dela
   }
 
   bool options = pmic.enableBatteryMonitor();
-  if (plan.detachTsPin) {
+  if (plan.ts == TsPin::DETACH) {
     options = pmic.disableTsPin() && options;
+  } else if (plan.ts == TsPin::MEASURE) {
+    options = pmic.enableTsMeasure() && options;
+  }
+  // The voltage target before the current, so the charger never runs a new
+  // current against a target a previous firmware left.
+  if (plan.chargeMillivolts != 0) {
+    options = pmic.setChargeVoltage(plan.chargeMillivolts) && options;
   }
   if (plan.chargeCurrentMa != 0) {
     options = pmic.setChargeCurrent(plan.chargeCurrentMa) && options;
@@ -71,6 +78,15 @@ Result bringUp(HAL::AXP2101 &pmic, const Plan &plan, bool coldBoot, DelayMs dela
   options = pmic.readPowerKey(stale) && options;
   result.optionsApplied = options;
   return result;
+}
+
+bool panelRailUp(const Plan &plan, const Result &result) {
+  if (plan.panelStep < 0) {
+    return true;
+  }
+  const auto step = static_cast<uint8_t>(plan.panelStep);
+  return result.identified && (step < plan.count) && (step < MAX_STEPS)
+         && ((result.failedSteps & (1UL << step)) == 0);
 }
 
 Battery readBattery(HAL::AXP2101 &pmic) {

@@ -283,7 +283,7 @@ the next transaction is the first valid one (manual, `I2C_CFG` note 2, page
 address within 300 ms puts the part back to sleep (same note). Furble does
 retry: `m5pm1Access()` runs an access twice before it counts a failure
 (`include/FurblePlatform.h:370-394`), and `wakeM5PM1()` spends a discarded
-voltage read so the retry is the real one (`src/FurblePlatform.cpp:196-201`).
+voltage read so the retry is the real one (`src/FurblePlatform.cpp:199-204`).
 The PM1 button poll and the three `begin()` calls reach the library directly,
 so a failed button read costs one 20 ms poll, not a lost press. M5Unified also
 clears the PM1 watchdog count at begin. Furble later arms the watchdog for 45
@@ -603,7 +603,7 @@ Estimates are not measurements unless the label says `measured-local`.
   current library path, so the PM1 is not idle-sleeping between reads, and the
   manual makes idle sleep invalid while PWM is enabled and while entering
   Download mode in any case (M5PM1 Chip User Manual V1.9, pages 27 and 28).
-- Evidence: `code` (`src/FurblePlatform.cpp:930-946`,
+- Evidence: `code` (`src/FurblePlatform.cpp:953-969`,
   `include/FurblePlatformPolicy.h:19-24`, M5Unified 0.2.20
   `M5Unified.cpp:3414` and `M5Unified.hpp:647`), `datasheet` (`I2C_CFG`).
 - Estimated saving: 40 to 150 uA average (`inferred`), unchanged from the
@@ -660,7 +660,7 @@ Estimates are not measurements unless the label says `measured-local`.
   for the whole console session. The same gap exists between boot and the first
   UI display-off transition.
 - Evidence: `code` (`src/FurbleUI.cpp:10135-10152`,
-  `src/FurblePlatform.cpp:139-172`), `datasheet` (`PWR_CFG` bit 4).
+  `src/FurblePlatform.cpp:142-175`), `datasheet` (`PWR_CFG` bit 4).
 - Estimated saving: 1 to 3 mA while the LED is on (`inferred`). The LED
   current is not in the tree and is not measured. The LED is already cleared on
   a normal display-off, so this only affects console mode and the boot window.
@@ -1069,7 +1069,7 @@ Estimates are not measurements unless the label says `measured-local`.
 - Current behavior: `armMotionWake()` configures GPIO13 as an input with the
   internal pull-up enabled, because the code treats the PM1 IRQ as open-drain
   active low. While the line is held low, the pull-up sinks about 73 uA.
-- Evidence: `code` (`src/FurblePlatform.cpp:375-386`), `datasheet` (45 kOhm
+- Evidence: `code` (`src/FurblePlatform.cpp:388-399`), `datasheet` (45 kOhm
   typical pull-up).
 - Estimated saving: 0 to 73 uA (`inferred`), depending on how long the line is
   asserted. A latched IRQ that never releases is the worst case, and that is
