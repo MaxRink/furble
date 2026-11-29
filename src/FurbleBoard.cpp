@@ -217,25 +217,25 @@ constexpr Profile UNKNOWN       = {"M5", {false, false, false, false}, 0, false,
     true, false, false, -1, false, false, false,
     GpsPinSource::PROFILE, 44, 43, {39, -1, -1, -1, 0}};
 // The T-Watch Ultra is a finished watch: an AXP2101 PMIC, a 1100 mAh cell, a
-// 410x502 portrait CO5300 AMOLED, an MIA-M10Q GNSS and a MAX98357A speaker. This port
-// brings its rails up so the panel, card and speaker work, but it does not own
-// a power backend for the PMIC yet: battery telemetry and a software power-off
-// are absent rather than guessed, so both the caps and the power-off path are
-// false and the UI offers no auto-off. The touch controller is a CST9217 that
-// M5GFX 0.2.27 has no driver for, so no touch column is claimed here either;
-// the only user switch is BOOT on GPIO0, which the input seam reads. GPS is the
-// onboard MIA-M10Q on UART 43/44. The SD card is on the bus it shares with
-// the LoRa radio and the NFC reader, not the panel's: SPI2_HOST on SCK 35,
+// 410x502 portrait CO5300 AMOLED, an MIA-M10Q GNSS and a MAX98357A speaker. Its
+// AXP2101 runs the facts row's rail plan through lib/hal (plans/394), so the
+// row reports battery level, voltage and charge direction (the E-gauge, VBAT
+// and REG 01; the part has no current sense) and a software power-off, and the
+// UI offers the Auto off and Low battery policies. The touch controller is a
+// CST9217 with no touch path here yet, so no touch column is claimed; the two
+// user switches are BOOT on GPIO0 (SELECT) and the AXP2101 power key (LEFT),
+// which the input seam reads. GPS is the onboard MIA-M10Q on UART 43/44, whose
+// BLDO1 rail the plan does not cut yet. The SD card is on the bus it shares
+// with the LoRa radio and the NFC reader, not the panel's: SPI2_HOST on SCK 35,
 // MISO 33, MOSI 34, CS 21 (LilyGoLib variants/lilygo_twatch_ultra/
 // pins_arduino.h), with the panel moved to SPI3_HOST as the vendor drives it.
-[[maybe_unused]] constexpr Profile TWATCH_ULTRA = {"TWatch-U", {false, false, false, false}, 1100, false, false,
-    -1, MotionWake::NONE, -1, TimedWake::NONE, -1, false, true, false, false, false, 16, true,
+[[maybe_unused]] constexpr Profile TWATCH_ULTRA = {"TWatch-U", {true, true, false, true}, 1100, false, false,
+    -1, MotionWake::NONE, -1, TimedWake::NONE, -1, false, true, true, true, false, 16, true,
     false, false, -1, false, false, false,
     GpsPinSource::PROFILE, 44, 43, {21, 35, 33, 34, 1}};
-// The T-Beam Supreme is a LilyGO board too, and the only one here whose PMIC
-// furble owns: the AXP2101 runs through lib/hal, so the row reports battery
-// level, voltage and charge direction, a switchable GPS rail on ALDO4 and a
-// software power-off. The OLED is a 128x64 SH1106 on the board's own I2C bus,
+// The T-Beam Supreme runs the same AXP2101 backend from its own facts row, so
+// the row reports battery level, voltage and charge direction, a switchable GPS
+// rail on ALDO4 and a software power-off. The OLED is a 128x64 SH1106 on the board's own I2C bus,
 // the GNSS is an L76K or a MAX-M10S on UART RX 9 / TX 8 (chosen at runtime by
 // the MON-VER probe), and the microSD slot sits on its own bus: SPI2_HOST on
 // SCK 36, MISO 37, MOSI 35, CS 47 (LilyGo-LoRa-Series examples/Factory/
@@ -252,14 +252,13 @@ constexpr Profile UNKNOWN       = {"M5", {false, false, false, false}, 0, false,
 }  // namespace
 
 const Profile &compiledProfile(void) {
-  // Each LilyGO image has exactly one panel tier, so the tier names the row.
-  // Folding the T-Beam into the LilyGO facts table, and giving the family one
-  // build-time board id, is the open item in plans/387's follow-up.
-#if FURBLE_LILYGO_BOARD && FURBLE_PANEL_320X240
+  // A LilyGO image names its row by FURBLE_LILYGO_ROW, the LilyGo::BoardId
+  // value FurbleBoardCaps.h derives from the build macro.
+#if FURBLE_LILYGO_ROW == 0
   return TDECK;
-#elif FURBLE_PANEL_410X502
+#elif FURBLE_LILYGO_ROW == 1
   return TWATCH_ULTRA;
-#elif FURBLE_PANEL_128X64
+#elif FURBLE_LILYGO_ROW == 2
   return TBEAM_SUPREME;
 #else
   return profileFor(M5.getBoard());

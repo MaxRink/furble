@@ -3,6 +3,9 @@
 
 #include <cstdint>
 
+#include "FurbleAxpPower.h"
+#include "FurbleI2c.h"
+
 /**
  * The LilyGO family: the facts every LilyGO board in this port shares, and the
  * seam its input devices and board bring-up go through.
@@ -12,38 +15,52 @@
  * pins that are not there. Each LilyGO image therefore pins M5GFX at a
  * display-less M5 name only to suppress the autodetect probes
  * (`post:patches/m5gfx_board.py`), and everything board-specific comes from
- * here: the buses, the panel wiring, the input devices and the rail bring-up.
+ * here: the buses, the panel wiring, the input devices, the PMIC and its rail
+ * plan.
  *
- * What a third board costs. One row in this table, one arm in
- * `FURBLE_LILYGO_BOARD`'s friends in FurbleBoardCaps.h, one profile row in
+ * What another board costs. One row in this table, one arm in
+ * `FURBLE_LILYGO_ROW` in FurbleBoardCaps.h, one profile row in
  * src/FurbleBoard.cpp, one environment, and a simulator row. The panel path
- * already covers both controllers the family uses (`PanelKind`), so a board
- * with an ST7789 or an CO5300 needs no new display code at all. A board with a
- * controller M5GFX 0.2.27 does not carry does need a driver first: the family
- * plan records which LilyGO products that is true for, and they are
- * deliberately absent from this table rather than guessed at.
+ * covers the three controllers the family uses (`PanelKind`), every I2C device
+ * goes through one adapter (include/FurbleI2c.h), and an AXP2101 board's whole
+ * power path is the row's rail plan (include/FurbleAxpPower.h), so a board built
+ * from those parts needs no new code. A board with a controller M5GFX 0.2.27
+ * does not carry, or a PMIC other than the AXP2101, needs a driver first:
+ * plans/387 and plans/394 record which LilyGO products that is true for, and
+ * they are deliberately absent from this table rather than guessed at.
  *
  * Every value below is cited to a LilyGO document in
- * plans/387-lilygo-family-port.md, which also lists what the vendor does not
- * settle. Nothing here is inferred from a similar board.
+ * plans/387-lilygo-family-port.md, plans/390-tbeam-supreme-port.md and
+ * plans/394-lilygo-hal.md, which also list what the vendor does not settle.
+ * Nothing here is inferred from a similar board.
  */
 namespace Furble {
 namespace LilyGo {
 
-/** The LilyGO products this port has a fact row for. */
+/** The LilyGO products this port has a fact row for, in FURBLE_LILYGO_ROW order. */
 enum class BoardId : uint8_t {
-  TDECK,
-  TWATCH_ULTRA,
+  TDECK = 0,
+  TWATCH_ULTRA = 1,
+  TBEAM_SUPREME = 2,
 };
 
 /** The panel controller, which is also the display code path. */
 enum class PanelKind : uint8_t {
   ST7789_SPI,   // M5GFX lgfx::Panel_ST7789 over SPI
   CO5300_QSPI,  // M5GFX lgfx::Panel_CO5300 over QSPI
+  SH1106_I2C,   // M5GFX lgfx::Panel_SH110x over the row's I2C bus
+};
+
+/** One navigation event, in the three roles the UI's input devices use. */
+enum class Nav : uint8_t {
+  NONE,
+  LEFT,
+  RIGHT,
+  SELECT,
 };
 
 /**
- * The SPI bus an SPI panel hangs from, all -1 on a quad-SPI panel.
+ * The SPI bus an SPI panel hangs from, all -1 on a quad-SPI or I2C panel.
  *
  * `host` is an ESP-IDF `spi_host_device_t` value, not an index: SPI2_HOST is 1
  * and SPI3_HOST is 2, the two general purpose hosts of the ESP32-S3 (SPI0 and
@@ -60,7 +77,7 @@ struct SpiBus {
 
 /**
  * The quad-SPI panel bus: one clock and four data lines, no MISO/MOSI pair,
- * and the host it is driven on. All pins -1 on an SPI panel.
+ * and the host it is driven on. All pins -1 on an SPI or I2C panel.
  */
 struct QspiBus {
   int8_t sck;
@@ -86,12 +103,13 @@ struct QspiBus {
  * An odd rotation needs a controller that can exchange rows and columns. The
  * ST7789 can (MADCTL MV); the CO5300 cannot, because its MADCTL has MY, MX and
  * RGB and no MV bit (CO5300 datasheet V0.01, 7.5.29 MADCTL, p. 172), so that
- * panel is driven at its native rotation 0.
+ * panel is driven at its native rotation 0. An SH1106_I2C panel sits on the
+ * row's I2C bus (`Facts::i2c`) and has no CS, D/C, reset or backlight line.
  */
 struct PanelWiring {
   PanelKind kind;
   int8_t cs;
-  int8_t dc;  // -1 for a QSPI panel, which has no D/C line
+  int8_t dc;  // -1 for a QSPI or I2C panel, which has no D/C line
   int8_t rst;
   int8_t backlight;  // -1 when the panel has no GPIO backlight
   int16_t width;
@@ -112,24 +130,40 @@ constexpr int16_t drivenHeight(const PanelWiring &panel) {
   return (panel.rotation & 1) != 0 ? panel.width : panel.height;
 }
 
-/** The board I2C bus and the devices this port talks to on it. */
+/**
+ * The board I2C bus and the devices this port talks to on it.
+ *
+ * On the T-Beam this is the OLED's bus; its PMIC is on a second bus, which is
+ * `PmicWiring::bus`. On the T-Watch Ultra both are one bus.
+ */
 struct I2cWiring {
-  int8_t sda;
-  int8_t scl;
-  uint8_t port;
+  I2c::Bus bus;
   // 0 when the board has no I2C key matrix. The T-Deck schematic routes a
   // C3_INT net to GPIO46, but the shipped keyboard firmware never drives it,
   // so the controller is polled and no interrupt pin is a fact here.
   uint8_t keyboardAddress;
-  uint8_t pmicAddress;      // 0 when the board has no PMIC
-  uint8_t expanderAddress;  // 0 when the board has no IO expander
+  uint8_t expanderAddress;  // XL9555, 0 when the board has no IO expander
+  int8_t expanderPanelPin;  // the expander output that enables the panel supply, -1 for none
+};
+
+/**
+ * The board's AXP2101 and its power path. `address` 0 means no PMIC, and then
+ * `plan` is null. The plan is the whole bring-up: the rails in order, the
+ * charger, the TS pin, the backup cell and the GPS rail (AxpPower::Plan).
+ */
+struct PmicWiring {
+  I2c::Bus bus;
+  uint8_t address;
+  const AxpPower::Plan *plan;
 };
 
 /**
  * The navigation hardware.
  *
- * A `-1` pin means the board does not have that switch. The T-Watch Ultra has
- * no trackball, so every trackball pin is -1 there.
+ * A `-1` pin means the board does not have that switch. The T-Watch Ultra and
+ * the T-Beam have no trackball, so every trackball pin is -1 there. The side
+ * button (a GPIO switch to ground) and the AXP2101 power key each fill the UI
+ * role their column names; NONE leaves the switch out of the UI.
  */
 struct InputWiring {
   int8_t trackballRight;
@@ -138,14 +172,16 @@ struct InputWiring {
   int8_t trackballDown;
   int8_t trackballClick;
   int8_t sideButton;
+  Nav sideButtonRole;
+  Nav pmicKeyRole;
 };
 
 /**
  * The I2S speaker the board wires.
  *
- * Both boards in this port use a MAX98357A class-D amplifier with no enable
- * pin, so the amplifier is always powered and the fields describe the I2S
- * clocks only. A `-1` data pin means the board has no speaker.
+ * The two boards with a speaker use a MAX98357A class-D amplifier with no
+ * enable pin, so the amplifier is always powered and the fields describe the
+ * I2S clocks only. A `-1` data pin means the board has no speaker.
  */
 struct SpeakerWiring {
   int8_t bck;
@@ -162,10 +198,11 @@ struct Facts {
   BoardId id;
   const char *name;
   SpiBus spi;
-  /** The quad-SPI bus a CO5300 panel hangs from; all -1 on an SPI panel. */
+  /** The quad-SPI bus a CO5300 panel hangs from; all -1 otherwise. */
   QspiBus qspi;
   PanelWiring panel;
   I2cWiring i2c;
+  PmicWiring pmic;
   InputWiring input;
   SpeakerWiring speaker;
   /**
@@ -192,16 +229,8 @@ struct Facts {
 /** The fact row for one board. Valid for every BoardId. */
 const Facts &factsFor(BoardId id);
 
-/** The fact row of the board this image is built for. */
+/** The fact row of the board this image is built for (FURBLE_LILYGO_ROW). */
 const Facts &facts(void);
-
-/** One navigation event, in the three roles the UI's input devices use. */
-enum class Nav : uint8_t {
-  NONE,
-  LEFT,
-  RIGHT,
-  SELECT,
-};
 
 /**
  * Decode one byte from the T-Deck keyboard controller.
@@ -261,14 +290,42 @@ class TrackballSteps {
 };
 
 /**
+ * The AXP2101 power key, turned from its REG 49 latches into a level and taps.
+ *
+ * The platform polls the latches at 50 Hz and each read clears them
+ * (AXP2101::readPowerKey()), so one poll can carry a falling edge, a rising
+ * edge, or both. A falling edge alone starts a hold and a rising edge alone
+ * ends it. Both in one poll is a whole press that LVGL never saw as a level,
+ * so it is a tap and the level stays where it was: a press and a release from
+ * rest, or a release and a new press while held. The short and long press
+ * latches are not used: the UI times a hold itself, as on every other board.
+ */
+class PmicKeySteps {
+ public:
+  struct Step {
+    bool held;
+    bool tap;
+  };
+
+  /** Feed one poll's edge latches. */
+  Step sample(bool falling, bool rising);
+
+  void reset(void) { m_Held = false; }
+
+ private:
+  bool m_Held = false;
+};
+
+/**
  * The board's input devices, sampled once per UI cycle.
  *
  * The three roles are the ones the UI already has: LEFT and RIGHT move the
  * focused row, SELECT activates it. On the T-Deck the trackball drives all
  * three and the keyboard's Enter and Backspace drive SELECT and LEFT; on the
- * T-Watch Ultra the side button drives SELECT. A keyboard key and a trackball
- * step are one-shot events, so they are latched here and consumed by the next
- * read; the click and the side button are real switches and read as levels.
+ * T-Watch Ultra and the T-Beam the side button and the AXP2101 power key drive
+ * the roles their row names. A keyboard key, a trackball step and a power key
+ * tap are one-shot events, so they are latched here and consumed by the next
+ * read; the click, the side button and a held power key read as levels.
  */
 class Buttons {
  public:
@@ -283,12 +340,13 @@ class Buttons {
   /**
    * True when `role` reads as pressed.
    *
-   * The level devices (the trackball click, the side button) answer directly.
-   * A key or trackball event is a one-shot: the first call that sees it reports pressed and arms a
-   * release, and the next call for that role reports released. That keeps a
-   * press alive until LVGL actually reads the input device, which polls at
-   * about 33 ms against this driver's 5 ms sample, so a press cannot be
-   * swallowed between two samples. Not const: a read consumes the event.
+   * The level devices (the trackball click, the side button, a held power key)
+   * answer directly. A key, trackball or power key tap event is a one-shot: the
+   * first call that sees it reports pressed and arms a release, and the next
+   * call for that role reports released. That keeps a press alive until LVGL
+   * actually reads the input device, which polls at about 33 ms against this
+   * driver's 5 ms sample, so a press cannot be swallowed between two samples.
+   * Not const: a read consumes the event.
    */
   bool pressed(Nav role);
 
@@ -303,6 +361,13 @@ class Buttons {
 
   /** Test and simulator seam: feed one navigation event without a bus. */
   void injectNav(Nav nav);
+
+  /**
+   * Feed one poll of the power key's edge latches. The platform owns the PMIC
+   * and its poll rate and calls this; the role is the row's pmicKeyRole, and a
+   * row whose role is NONE ignores the key.
+   */
+  void pmicKey(bool falling, bool rising);
 
   /**
    * Test and simulator seam: hold or release a navigation role.
@@ -322,19 +387,21 @@ class Buttons {
   uint8_t m_Pending = 0;    // key events not yet read by LVGL
   uint8_t m_Releasing = 0;  // key events whose press was read, release next
   uint8_t m_Held = 0;       // simulator-only held roles
+  uint8_t m_PmicLevel = 0;  // the held power key, one bit per Nav role
   uint32_t m_Samples = 0;
   TrackballSteps m_Trackball;
+  PmicKeySteps m_PmicKey;
 };
 
 /**
- * Bring the board's power rails and peripheral gates up.
+ * Bring the board's peripheral gates up, after the platform ran the PMIC plan.
  *
  * The T-Deck needs its peripheral gate, then its idle chip selects high and a
- * settle before the panel's first command. The T-Watch Ultra needs the AXP2101
- * rails its panel, SD, speaker and GNSS hang from, and the XL9555 output that
- * enables the panel supply, before the panel can answer. Returns false when a
- * device the board needs did not answer; the caller keeps the panel off rather
- * than drawing into a dark screen.
+ * settle before the panel's first command. The T-Watch Ultra needs the XL9555
+ * output that enables the panel supply; its AXP2101 rails are the row's plan,
+ * which the platform runs first. Returns false when a device the board needs
+ * did not answer; the caller keeps the panel off rather than drawing into a
+ * dark screen.
  */
 bool powerOn(void);
 

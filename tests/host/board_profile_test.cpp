@@ -223,7 +223,7 @@ const Expected EXPECTED[] = {
 
 }  // namespace
 
-#if FURBLE_LILYGO_BOARD || FURBLE_HAS_AXP2101_HAL
+#if FURBLE_LILYGO_BOARD
 // GPIO26 to GPIO32 are the memory SPI lines, and an octal PSRAM adds D4 to D7
 // and DQS on GPIO33 to GPIO37 (ESP-IDF 5.5
 // components/soc/esp32s3/include/soc/spi_pins.h MSPI_IOMUX_PIN_NUM_CS1 to
@@ -328,7 +328,7 @@ int main() {
   M5.sdCsPin = 4;
   check(Furble::Board::sdChipSelect(core) == 4, "an M5 row takes its SD select from M5Unified");
 
-#if !FURBLE_LILYGO_BOARD && !FURBLE_HAS_AXP2101_HAL
+#if !FURBLE_LILYGO_BOARD
   // profile() is the row for the detected board on an M5 image. A LilyGO image
   // is the exception the block after this one pins: it answers from its build
   // macro, because the detected value is the M5 name pinned only to suppress
@@ -344,7 +344,7 @@ int main() {
   // A row that names no source resolves nothing and claims no pin, which is what
   // keeps the Core's internal I2C bus and the Waveshare W5500 clock out of the
   // UART.
-#if !FURBLE_LILYGO_BOARD && !FURBLE_HAS_AXP2101_HAL
+#if !FURBLE_LILYGO_BOARD
   const struct {
     int32_t pin1;
     int32_t pin2;
@@ -373,8 +373,8 @@ int main() {
   }
 #endif
 
-#if FURBLE_LILYGO_BOARD
-  // The LilyGO rows. No m5::board_t names these boards, so the row comes from
+#if (FURBLE_LILYGO_ROW == 0) || (FURBLE_LILYGO_ROW == 1)
+  // The T-Deck and T-Watch Ultra rows. No m5::board_t names these boards, so the row comes from
   // the build macro through compiledProfile(), and the detected value must not
   // change it: the image pins M5GFX at the display-less StampS3 family only to
   // take the no-probe return, and M5Unified then reports that M5 board. Every
@@ -422,9 +422,10 @@ int main() {
 #elif defined(FURBLE_LILYGO_TWATCH_ULTRA)
     const std::string n = "T-Watch Ultra";
     check(std::strcmp(row.name, "TWatch-U") == 0, n + " name");
-    check(
-        !row.battery.level && !row.battery.voltage && !row.battery.current && !row.battery.charging,
-        n + " claims no battery telemetry: no AXP2101 backend in this port");
+    // The AXP2101 E-gauge, VBAT and REG 01 charge direction through the row's
+    // PMIC plan (plans/394); the part has no current sense.
+    check(row.battery.level && row.battery.voltage && !row.battery.current && row.battery.charging,
+          n + " battery level, voltage and charging from the AXP2101");
     check(row.batteryCapacityMah == 1100, n + " 1100 mAh vendor cell");
     check(!row.rtcBatteryBacked && !row.rtcOnBus, n + " has a PCF85063A this port does not drive");
     check(row.irPin == -1, n + " has no IR emitter");
@@ -440,7 +441,8 @@ int main() {
     check(Furble::Board::sdOwnBus(row.sd) && row.sd.sck == 35 && row.sd.miso == 33
               && row.sd.mosi == 34 && row.sd.host == 1,
           n + " microSD has its own bus on SPI2_HOST");
-    check(!row.canPowerOff && !row.powerOffPath, n + " has no power-off path in this port");
+    check(row.canPowerOff && row.powerOffPath,
+          n + " offers the power policies and cuts power through the AXP2101");
     check(!row.modemSleep, n + " leaves modem sleep to the setting");
     check(row.minBrightness == 16 && row.minBrightness % 16 == 0,
           n + " brightness floor is a slider step multiple");
@@ -483,7 +485,7 @@ int main() {
   check(!Furble::Board::gpsPins(custom, rx, tx), "NONE gps pins do not resolve");
   check(rx == -1 && tx == -1, "NONE leaves both gps pins at -1");
 
-#if FURBLE_HAS_AXP2101_HAL
+#if FURBLE_LILYGO_ROW == 2
   // The T-Beam Supreme image. No M5 board_t names this board, so the row comes
   // from the build macro and the detected value must not change it: the image
   // pins M5GFX at the display-less StampS3 family only to take the no-probe

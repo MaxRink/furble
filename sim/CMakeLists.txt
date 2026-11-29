@@ -254,6 +254,7 @@ target_include_directories(
     "${FURBLE_ROOT}/components/icons"
     "${FURBLE_ROOT}/lib/preferences"
     "${FURBLE_ROOT}/lib/furble"
+    "${FURBLE_ROOT}/lib/hal"
     "${FURBLE_ROOT}/lib/blowfish"
     "${FURBLE_ROOT}/lib/testing/nimble"
     "${FURBLE_ROOT}/lib/testing/peer"

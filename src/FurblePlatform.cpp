@@ -19,7 +19,11 @@
 #endif
 #include "FurbleFeedback.h"
 #include "FurbleIP5306.h"
+#if FURBLE_LILYGO_BOARD
+// The LilyGO facts pull in the lib/hal headers, which the host targets that
+// compile this file for an M5 board do not put on their include path.
 #include "FurbleLilyGo.h"
+#endif
 #include "FurblePlatform.h"
 #include "FurblePlatformPolicy.h"
 #include "FurblePmicIrq.h"
@@ -33,8 +37,9 @@
 #include "FurbleWatchdog.h"
 
 #if FURBLE_HAS_AXP2101_HAL
-#include <lgfx/v1/platforms/common.hpp>
 #include "AXP2101.h"
+#include "FurbleAxpPower.h"
+#include "FurbleI2c.h"
 #endif
 
 namespace Furble {
@@ -45,168 +50,70 @@ bool Platform::m_Ip5306BoostHeld = true;
 namespace {
 
 /*
- * The T-Beam Supreme power backend.
- *
- * Bus: the AXP2101 and the PCF8563 are on the board's I2C bus 1 at SDA 42 and
- * SCL 41 with the PMIC IRQ on GPIO 40, and the OLED is on bus 0
- * (LilyGO T-Beam Supreme pin map and the vendor factory utilities.h
- * I2C1_SDA/I2C1_SCL/PMU_IRQ). M5Unified's In_I2C is not used: this image tells
- * it the board is unknown, so it opens no bus of its own, and the register
- * driver needs only the HalBus seam.
- *
- * Rails follow the vendor factory code for T_BEAM_S3_SUPREME (utilities.h and
- * LoRaBoards.cpp, branch T_BEAM_S3_SUPREME): ALDO4 3300 mV and ALDO3 3300 mV
- * first, the cold-boot 250 ms power cycle of ALDO1, ALDO2 and BLDO1, then
- * ALDO1, ALDO2, BLDO1 and BLDO2 at 3300 mV, DCDC3 and DCDC5 at 3300 mV with
- * DCDC4 at its own maximum, and DCDC2, DLDO1, DLDO2 and the VBACKUP charger
- * off. Two deviations, both recorded in plans/390-tbeam-supreme-port.md:
- * ALDO3 (the SX1262) is left off because furble does not drive the radio and
- * the factory's sleep sequence is a bench item, and the M.2 DCDC3/4/5 group is
- * left off because nothing on furble's side uses the socket and DCDC4's
- * XPOWERS_AXP2101_DCDC4_VOL2_MAX value has no meaning in millivolts here.
- *
- * ALDO1 feeds the OLED (FPC pin 6), the BME280 with its 4.7K I2C pull-ups and
- * the magnetometer, so it is never switched off at runtime: a cut blanks the
- * panel and takes the bus pull-ups with it (plans/322 verification pass,
- * finding 1). The one exception is the vendor's cold-boot bus reset above,
- * which cuts ALDO1, ALDO2 and BLDO1 for 250 ms and then restores them before
- * anything is drawn.
+ * The AXP2101 power backend, for every LilyGO row with a PMIC: the T-Watch
+ * Ultra and the T-Beam Supreme. The bus, the rail plan, the charger and TS
+ * options and the GPS rail are the row's (LilyGo::Facts::pmic, with the vendor
+ * citations in src/FurbleLilyGo.cpp), and the sequencer and the battery decode
+ * are src/FurbleAxpPower.cpp, so this file owns only the instance, its
+ * readiness and the key poll. M5Unified's In_I2C is not used: these images
+ * report a display-less M5 name to M5Unified, which opens no bus of its own.
  */
-class AxpBus: public HAL::RegisterBus {
- public:
-  explicit AxpBus(int port) : m_Port(port) {}
+constexpr uint32_t PMIC_I2C_FREQ = 400000;
 
-  bool read(uint8_t reg, uint8_t *data, size_t length) override {
-    if ((data == nullptr) || (length == 0)) {
-      return false;
-    }
-    return lgfx::i2c::readRegister(m_Port, HAL::AXP2101::ADDRESS, reg, data, length, I2C_FREQ)
-        .has_value();
-  }
+const AxpPower::Plan &axpPlan(void) {
+  return *LilyGo::facts().pmic.plan;
+}
 
-  bool write(uint8_t reg, const uint8_t *data, size_t length) override {
-    if ((data == nullptr) || (length == 0) || (length >= (sizeof(m_Packet) - 1))) {
-      return false;
-    }
-    m_Packet[0] = reg;
-    memcpy(&m_Packet[1], data, length);
-    return lgfx::i2c::transactionWrite(m_Port, HAL::AXP2101::ADDRESS, m_Packet,
-                                       static_cast<uint8_t>(length + 1), I2C_FREQ)
-        .has_value();
-  }
+struct AxpBackend {
+  AxpBackend(void)
+      : bus(LilyGo::facts().pmic.bus, LilyGo::facts().pmic.address, PMIC_I2C_FREQ),
+        pmic(bus, axpPlan().protectedRails) {}
 
- private:
-  static constexpr uint32_t I2C_FREQ = 400000;
-  int m_Port;
-  uint8_t m_Packet[8] = {};
+  I2c::Device bus;
+  HAL::AXP2101 pmic;
 };
 
-constexpr int8_t PMIC_PORT = 1;
-constexpr int8_t PMIC_SDA = 42;
-constexpr int8_t PMIC_SCL = 41;
+AxpBackend &axp(void) {
+  static AxpBackend backend;
+  return backend;
+}
 
-AxpBus g_AxpBus(PMIC_PORT);
-// DCDC1 is the SoC: the driver refuses to switch it off.
-HAL::AXP2101 g_Axp(g_AxpBus, HAL::AXP2101::railBit(HAL::AXP2101::Rail::DCDC1));
 bool g_AxpReady = false;
 uint32_t g_AxpPollMs = 0;
-bool g_AxpKeyHeld = false;
 
-// BOOT is the board's only GPIO key: GPIO0, button to ground, external pull-up
-// (LilyGO T-Beam Supreme pin map, "BOOT Button 0", and the vendor utilities.h
-// BUTTON_PIN 0 with GPIO_SEL_0). M5Unified's StampS3 arm reads GPIO0 into BtnA
-// in M5.update() too (M5Unified.cpp _update()), and Platform::update() then
-// writes the same pin's level, so the two writers always agree; the pin is
-// configured here so the level is defined before either runs.
-constexpr gpio_num_t BOOT_BUTTON_GPIO = GPIO_NUM_0;
-bool g_BootButtonReady = false;
-
-void bootButtonBegin(void) {
-  (void)gpio_set_direction(BOOT_BUTTON_GPIO, GPIO_MODE_INPUT);
-  (void)gpio_set_pull_mode(BOOT_BUTTON_GPIO, GPIO_PULLUP_ONLY);
-  g_BootButtonReady = true;
+void axpDelay(uint32_t ms) {
+  vTaskDelay(pdMS_TO_TICKS(ms));
 }
 
 bool axpSwitch(HAL::AXP2101::Rail rail, bool on) {
-  if (!g_AxpReady) {
-    return false;
-  }
-  bool state = false;
-  for (uint8_t attempt = 0; attempt < 2; ++attempt) {
-    if (g_Axp.setRail(rail, on) && g_Axp.railEnabled(rail, state) && (state == on)) {
-      return true;
-    }
-  }
-  return false;
+  return g_AxpReady && AxpPower::switchRail(axp().pmic, rail, on);
 }
 
 bool axpBringUp(void) {
-  if (!lgfx::i2c::init(PMIC_PORT, PMIC_SDA, PMIC_SCL).has_value()) {
+  if ((LilyGo::facts().pmic.plan == nullptr) || !axp().bus.open()) {
     ESP_LOGE(LOG_TAG, "AXP2101 bus did not start");
     return false;
   }
-  // The first transaction after an idle bus wakes the PMIC and can be the one
-  // that fails, the same failure mode the M5PM1 path retries. Three attempts,
-  // because losing this read disables the rails, the gauge and power off while
-  // the board row still advertises a power-off path.
-  bool identified = false;
-  for (uint8_t attempt = 0; (attempt < 3) && !identified; ++attempt) {
-    identified = g_Axp.probe();
-    if (!identified) {
-      vTaskDelay(pdMS_TO_TICKS(2));
-    }
-  }
-  if (!identified) {
-    ESP_LOGE(LOG_TAG, "AXP2101 did not answer at 0x34");
+  const bool coldBoot = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_UNDEFINED;
+  const AxpPower::Result result = AxpPower::bringUp(axp().pmic, axpPlan(), coldBoot, axpDelay);
+  if (!result.identified) {
+    ESP_LOGE(LOG_TAG, "AXP2101 did not answer at 0x%02x", LilyGo::facts().pmic.address);
     return false;
   }
-
-  // The GPS rail is first: the receiver's supply is what the port needs before
-  // the GNSS can be probed, and it is the only rail furble switches later.
-  const bool gps = g_Axp.setLdoVoltage(HAL::AXP2101::Rail::ALDO4, 3300U)
-                   && g_Axp.setRail(HAL::AXP2101::Rail::ALDO4, true);
-
-  // Vendor bus reset: on a cold boot the SD card and the QMC sensor are
-  // power-cycled so neither holds the bus. 250 ms, from LoRaBoards.cpp.
-  if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_UNDEFINED) {
-    (void)g_Axp.setRail(HAL::AXP2101::Rail::ALDO1, false);
-    (void)g_Axp.setRail(HAL::AXP2101::Rail::ALDO2, false);
-    (void)g_Axp.setRail(HAL::AXP2101::Rail::BLDO1, false);
-    vTaskDelay(pdMS_TO_TICKS(250));
-  }
-
-  bool rails = gps;
-  for (auto rail : {HAL::AXP2101::Rail::ALDO1, HAL::AXP2101::Rail::ALDO2, HAL::AXP2101::Rail::BLDO1,
-                    HAL::AXP2101::Rail::BLDO2}) {
-    rails = g_Axp.setLdoVoltage(rail, 3300U) && g_Axp.setRail(rail, true) && rails;
-  }
-
-  // The rails furble does not use stay off, and the backup-cell charger stays
-  // off because no cell is fitted; the GNSS backup is fed from the battery.
-  for (auto rail : {HAL::AXP2101::Rail::DCDC2, HAL::AXP2101::Rail::DCDC3, HAL::AXP2101::Rail::DCDC4,
-                    HAL::AXP2101::Rail::DCDC5, HAL::AXP2101::Rail::ALDO3, HAL::AXP2101::Rail::DLDO1,
-                    HAL::AXP2101::Rail::DLDO2}) {
-    (void)g_Axp.setRail(rail, false);
-  }
-  rails = g_Axp.setBackupCharge(false) && rails;
-
-  // The power key is the board's only user input besides BOOT. Its short press
-  // is what getPWRClickCount() reports, so both the press bit and the two edge
-  // bits are enabled: a latched key status holds the IRQ line until it is read.
-  const bool key = g_Axp.enablePowerKeyIrq(true);
-  if (!key) {
-    ESP_LOGW(LOG_TAG, "AXP2101 power-key interrupt enable failed");
-  }
-
+  // Ready once identified, even when a step failed: the rails that did come up
+  // are the plan's, and the battery, the key and power off still work.
   g_AxpReady = true;
-  if (!rails) {
-    ESP_LOGW(LOG_TAG, "AXP2101 rail setup was incomplete");
+  if (result.failedSteps != 0) {
+    ESP_LOGW(LOG_TAG, "AXP2101 rail plan incomplete, failed steps 0x%08lx",
+             static_cast<unsigned long>(result.failedSteps));
   }
-  bool present = false;
-  uint8_t percent = 0;
-  const bool gauge = g_Axp.batteryPresent(present) && present && g_Axp.batteryPercent(percent);
-  ESP_LOGI(LOG_TAG, "AXP2101 ready, battery %s, gauge %s", present ? "present" : "absent",
-           gauge ? "readable" : "unreadable");
+  if (!result.optionsApplied) {
+    ESP_LOGW(LOG_TAG, "AXP2101 charger, monitor or key setup was incomplete");
+  }
+  const AxpPower::Battery battery = AxpPower::readBattery(axp().pmic);
+  ESP_LOGI(LOG_TAG, "AXP2101 ready, gauge %s, %u mV",
+           battery.levelValid ? "readable" : "unreadable",
+           battery.voltageValid ? static_cast<unsigned>(battery.millivolts) : 0U);
   return true;
 }
 }  // namespace
@@ -354,6 +261,15 @@ Platform &Platform::getInstance(void) {
     M5.begin(cfg);
 
 #if FURBLE_LILYGO_BOARD
+#if FURBLE_HAS_AXP2101_HAL
+    // The row's PMIC plan first: the panel, the card, the speaker and the GNSS
+    // hang from its rails. A failure does not abort: a remote with no working
+    // PMIC still pairs and fires, the panel is still tried, and the log is the
+    // only place the operator can see which part of the board was missing.
+    if (!axpBringUp()) {
+      ESP_LOGE(LOG_TAG, "AXP2101 backend unavailable, no battery or rail control");
+    }
+#endif
     // The board panel. M5.begin() ran M5GFX's autodetect against the pinned
     // display-less name, so nothing has touched the real panel yet; this opens
     // the board's own bus and controller. A failure leaves the UI without a
@@ -362,7 +278,7 @@ Platform &Platform::getInstance(void) {
     if (!Display::begin()) {
       ESP_LOGE(LOG_TAG, "LilyGO panel did not answer (%s).", LilyGo::facts().name);
     }
-    {
+    if (LilyGo::facts().speaker.dataOut >= 0) {
       // The board's MAX98357A over its own I2S pins. M5Unified's speaker owns
       // the tone generation and the volume curve; only the transport is board
       // specific, so the feedback path is unchanged.
@@ -399,20 +315,7 @@ Platform &Platform::getInstance(void) {
       M5.Rtc.disableIRQ();
     }
 
-#if FURBLE_HAS_AXP2101_HAL
-    // The board's own panel and PMIC. This runs before the display timeline mark
-    // so a panel that did not answer is recorded as such, and neither failure
-    // aborts: a remote with no working panel still pairs and fires, and the log
-    // is the only place the operator can see which part of the board was
-    // missing.
-    if (!axpBringUp()) {
-      ESP_LOGE(LOG_TAG, "AXP2101 backend unavailable, no battery or rail control");
-    }
-    bootButtonBegin();
-    if (!Display::begin()) {
-      ESP_LOGE(LOG_TAG, "SH1106 did not answer at 0x3C or 0x3D, the panel stays dark");
-    }
-#else
+#if !FURBLE_LILYGO_BOARD
     // M5Unified enables every AXP192 ADC channel at 25 Hz. Trim the unused
     // channels, but only when the detected PMIC really is an AXP192: Core2 v1.1
     // keeps the board ID while carrying an AXP2101, where these registers are
@@ -831,7 +734,7 @@ bool Platform::powerOff(void) {
     ESP_LOGW(LOG_TAG, "AXP2101 unavailable, power off refused");
     return false;
   }
-  if (g_Axp.powerOff()) {
+  if (axp().pmic.powerOff()) {
     return true;
   }
   ESP_LOGW(LOG_TAG, "AXP2101 power off refused, staying alive");
@@ -1527,18 +1430,23 @@ uint8_t Platform::railHolders(Rail rail) {
 
 bool Platform::switchRailLocked(bool on) {
 #if FURBLE_HAS_AXP2101_HAL
-  // The only Rail is EXT_5V, and on this board the receiver's rail is the
-  // AXP2101 ALDO4 output: the GNSS VCC pin, 3.3 V, with its own enable bit and
-  // no shared net. The request is verified by reading the enable bit back, so a
-  // failed cut is reported rather than assumed, and the GPS driver restarts a
-  // receiver it stopped for a cut that did not take.
-  if (axpSwitch(HAL::AXP2101::Rail::ALDO4, on)) {
+  // The only Rail is EXT_5V, and on an AXP2101 row it is the plan's GPS rail
+  // (ALDO4 on the T-Beam: the GNSS VCC pin, 3.3 V, with its own enable bit and
+  // no shared net). A row without one never gets here, because its profile
+  // column gpsRail is false. The request is verified by reading the enable bit
+  // back, so a failed cut is reported rather than assumed, and the GPS driver
+  // restarts a receiver it stopped for a cut that did not take.
+  const AxpPower::Plan &plan = axpPlan();
+  if (!plan.hasGpsRail) {
+    return false;
+  }
+  if (axpSwitch(plan.gpsRail, on)) {
     m_RailOn = on;
     return true;
   }
   bool state = false;
-  m_RailOn = g_AxpReady && g_Axp.railEnabled(HAL::AXP2101::Rail::ALDO4, state) && state;
-  ESP_LOGW(LOG_TAG, "ALDO4 %s did not take, the rail is %s", on ? "on" : "off",
+  m_RailOn = g_AxpReady && axp().pmic.railEnabled(plan.gpsRail, state) && state;
+  ESP_LOGW(LOG_TAG, "GPS rail %s did not take, the rail is %s", on ? "on" : "off",
            m_RailOn ? "on" : "off");
   return false;
 #elif FURBLE_HAS_M5PM1
@@ -1676,7 +1584,8 @@ bool Platform::readRailState(bool *on) {
 #elif FURBLE_HAS_AXP2101_HAL
 bool Platform::readRailState(bool *on) {
   bool state = false;
-  if (!g_AxpReady || !g_Axp.railEnabled(HAL::AXP2101::Rail::ALDO4, state)) {
+  const AxpPower::Plan &plan = axpPlan();
+  if (!g_AxpReady || !plan.hasGpsRail || !axp().pmic.railEnabled(plan.gpsRail, state)) {
     return false;
   }
   *on = state;
@@ -1706,23 +1615,15 @@ Platform::battery_t Platform::readBattery(void) {
   if (!g_AxpReady) {
     return battery;
   }
-  if (m_BatteryCaps.level) {
-    uint8_t percent = 0;
-    if (g_Axp.batteryPercent(percent)) {
-      battery.level = percent;
-    }
+  const AxpPower::Battery reading = AxpPower::readBattery(axp().pmic);
+  if (m_BatteryCaps.level && reading.levelValid) {
+    battery.level = reading.level;
   }
-  if (m_BatteryCaps.voltage) {
-    uint16_t millivolts = 0;
-    if (g_Axp.batteryVoltage(millivolts)) {
-      battery.voltage = millivolts;
-    }
+  if (m_BatteryCaps.voltage && reading.voltageValid) {
+    battery.voltage = reading.millivolts;
   }
   if (m_BatteryCaps.charging) {
-    HAL::AXP2101::Charge charge = HAL::AXP2101::Charge::STANDBY;
-    if (g_Axp.chargeState(charge)) {
-      battery.charging = charge == HAL::AXP2101::Charge::CHARGING;
-    }
+    battery.charging = reading.charging;
   }
   return battery;
 #else
@@ -1806,22 +1707,16 @@ Platform::battery_status_t Platform::getBatteryStatus(void) {
   // reported VBUS level is the battery voltage the gauge gives and the adapter
   // state is what the bit says; BatteryStatus::vbus() only carries a level on
   // boards that can measure the port.
-  uint8_t percent = 0;
-  uint16_t millivolts = 0;
-  HAL::AXP2101::Charge charge = HAL::AXP2101::Charge::STANDBY;
-  bool vbus = false;
+  AxpPower::Battery reading = {};
   if (g_AxpReady) {
-    (void)g_Axp.batteryPercent(percent);
-    (void)g_Axp.batteryVoltage(millivolts);
-    (void)g_Axp.chargeState(charge);
-    (void)g_Axp.vbusGood(vbus);
+    reading = AxpPower::readBattery(axp().pmic);
   }
-  raw.level = percent;
-  raw.voltage = millivolts;
+  raw.level = reading.levelValid ? reading.level : 0;
+  raw.voltage = reading.voltageValid ? reading.millivolts : 0;
   raw.current = 0;
-  raw.charging = static_cast<int>(charge == HAL::AXP2101::Charge::CHARGING);
+  raw.charging = static_cast<int>(reading.charging);
   battery_status_t status = BatteryStatus::gate(getBatteryCaps(), raw);
-  status.vbus = BatteryStatus::vbus(true, vbus ? millivolts : 0);
+  status.vbus = BatteryStatus::vbus(true, (reading.vbusValid && reading.vbus) ? raw.voltage : 0);
   return status;
 #else
   raw.level = M5.Power.getBatteryLevel();
@@ -1856,22 +1751,21 @@ void Platform::update(void) {
   }
   watchdogFeed();
 #elif FURBLE_HAS_AXP2101_HAL
-  // The power key is the second of the board's two inputs. The PMIC latches a
-  // short press, a long press and both edges, and reading the status register
-  // clears them, so one poll both counts the presses getPWRClickCount() reports
-  // and tracks the held state the long-press path needs. 50 Hz matches the M5PM1
-  // poll: faster is bus traffic for a human-speed input, slower can drop an edge.
+  // The power key is one of the board's two inputs. The PMIC latches a short
+  // press, a long press and both edges, and reading the status register clears
+  // them, so one poll feeds the UI role the row names (LilyGo::Buttons, which
+  // turns the edges into a held level and taps) and the short presses
+  // getPWRClickCount() counts. M5.BtnPWR is not fed: no LilyGO input path reads
+  // it, and the UI's long press is timed on the Buttons level. 50 Hz matches the
+  // M5PM1 poll: faster is bus traffic for a human-speed input, slower can drop an
+  // edge. The latch was drained at bring-up, so the first poll reports only
+  // what happened on this boot.
   const uint32_t now = tick();
   if (PlatformPolicy::pm1PollDue(now, g_AxpPollMs)) {
     g_AxpPollMs = now;
     HAL::AXP2101::PowerKey key = {};
-    if (g_AxpReady && g_Axp.readPowerKey(key)) {
-      if (key.falling) {
-        g_AxpKeyHeld = true;
-      }
-      if (key.rising || key.shortPress || key.longPress) {
-        g_AxpKeyHeld = false;
-      }
+    if (g_AxpReady && axp().pmic.readPowerKey(key)) {
+      LilyGo::Buttons::getInstance().pmicKey(key.falling, key.rising);
       if (key.shortPress) {
         if ((now - m_PMICClickTime) < PWR_CLICK_THRESHOLD_MS) {
           m_PMICClickCount++;
@@ -1880,12 +1774,7 @@ void Platform::update(void) {
         }
         m_PMICClickTime = now;
       }
-      M5.BtnPWR.setRawState(now, g_AxpKeyHeld);
     }
-  }
-  if (g_BootButtonReady) {
-    // Active low: the key shorts GPIO0 to ground through its external pull-up.
-    M5.BtnA.setRawState(now, gpio_get_level(BOOT_BUTTON_GPIO) == 0);
   }
 #else
   if (m_PMICHack && M5.BtnPWR.wasClicked()) {

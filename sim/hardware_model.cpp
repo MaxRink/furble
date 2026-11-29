@@ -155,12 +155,15 @@ const board_caps_t TDECK = {.mcu = "esp32s3",
 // (an APS6404L, schematic V1.0 p. 2), a 410x502 portrait CO5300 AMOLED, an
 // AXP2101 PMIC with a 1100 mAh cell, an XL9555 expander, an MIA-M10Q GNSS, a
 // PCF85063A RTC, a MAX98357A speaker, a microSD slot on its own SPI bus, a
-// CST9217 touch panel this port has no driver for and one BOOT switch. No battery telemetry and no
-// software power off in this port, so both capability columns are false.
+// CST9217 touch panel this port has no driver for, BOOT and the AXP2101 power
+// key. The row's AXP2101 plan (plans/394) reads the E-gauge, VBAT, REG 01's
+// charge direction and the VBUS-good bit and cuts power with the soft power
+// off, so the model carries the same gauge, VBUS and power-off columns as the
+// T-Beam Supreme, which runs the same backend.
 const board_caps_t TWATCH_ULTRA = {.mcu = "esp32s3",
                                    .flashKb = 16384,
                                    .pmic = "axp2101",
-                                   .gauge = "none",
+                                   .gauge = "voltage_charge",
                                    .psram = "quad",
                                    .usb = "usb",
                                    .display = "410x502",
@@ -174,15 +177,15 @@ const board_caps_t TWATCH_ULTRA = {.mcu = "esp32s3",
                                    .ir = false,
                                    .sd = true,
                                    .rtc = true,
-                                   .vbus = false,
+                                   .vbus = true,
                                    .poe = false,
                                    .rtcOnBus = false,
-                                   .canPowerOff = false,
+                                   .canPowerOff = true,
                                    .gpsPinSource = "profile",
                                    .gpsRxPin = 44,
                                    .gpsTxPin = 43,
-                                   .powerOff = "none",
-                                   .powerOffPath = false,
+                                   .powerOff = "axp2101-off",
+                                   .powerOffPath = true,
                                    .ext5vShared = false};
 /*
  * Facts the firmware owns per board and the panel build cannot carry.
