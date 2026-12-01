@@ -18,11 +18,17 @@ class MockEthNetif final: public Furble::Ethernet::Transport {
   bool init(EventCallback callback) override;
   bool start(void) override;
   void stop(void) override;
+  std::string assignedAddress(void) override { return m_Address; }
 
   void emitLinkUp(void);
   void emitLinkDown(void);
   void emitGotIp(const std::string &ip);
   void emitIpLost(void);
+
+  // Move the netif address without an event, as a DHCP lease loss does: the
+  // address goes to zero at once and IP_LOST follows only from the ip-lost
+  // timer. emitGotIp sets it and emitLinkDown, emitIpLost and stop clear it.
+  void setAddress(const std::string &ip) { m_Address = ip; }
 
   // Simulate an event already queued by the real event loop before stop().
   // Ordinary emit* methods remain transport-faithful and require started().
@@ -50,6 +56,7 @@ class MockEthNetif final: public Furble::Ethernet::Transport {
 
  private:
   EventCallback m_Callback;
+  std::string m_Address;
   std::vector<EventCallback> m_Callbacks;
   bool m_InitResult = true;
   bool m_StartResult = true;
