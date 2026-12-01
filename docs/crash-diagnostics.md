@@ -30,7 +30,10 @@ environments pass `-DLOG_LOCAL_LEVEL=ESP_LOG_VERBOSE` and compile the DEBUG and
 VERBOSE strings as well; those lines reach the tail once a console
 `log <tag> debug` raises the runtime level. Compiling a lane at a lower maximum
 removes those lines from the record as well as from the console, which is why
-`platformio.ini` keeps every debug lane at VERBOSE (plans/347).
+`platformio.ini` keeps furble's code at VERBOSE on every debug lane (plans/347).
+The dual-OTA `m5stack-core-debug` image scopes the flag to `src/` and `lib/`, so
+its ESP-IDF components and libdeps libraries emit INFO and above;
+`m5stack-core-usb-debug` keeps their DEBUG and VERBOSE lines.
 
 Every board sets `CONFIG_HEAP_ABORT_WHEN_ALLOCATION_FAILS`, so a failed
 allocation aborts at once, and the panic handler's "Mem alloc fail" line never

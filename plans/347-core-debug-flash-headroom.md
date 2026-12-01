@@ -215,3 +215,157 @@ dead weight there too, but their part inventory needs checking against each
 variant before a lane opts out. The same holds for `m5stack-core2`, which this
 PR keeps on the driver for the reason in Cost: settle whether every Core2 and
 Tough revision carries an MPU6886 before dropping its define.
+
+## Follow-up: scope the debug log level to furble's code
+
+State: implemented on `fix/347-core-debug-headroom`.
+
+### Problem
+
+On master `8feaf591` the lane built at 1,740,496 bytes, 304 under the
+1,740,800-byte slot. PR #556 adds 432 bytes and fails CI with "flash 1,740,832
+bytes exceeds flash_slot 1,740,800 by 32", and about ten more firmware PRs are
+queued behind it. The lane needed headroom measured in KiB, not bytes, without
+removing a feature, weakening a release image, shrinking the OTA layout or
+leaving dual OTA.
+
+### What the flag was meant to do
+
+Plan 00b introduced `-DLOG_LOCAL_LEVEL=ESP_LOG_VERBOSE` "so `ESP_LOGD` and
+`ESP_LOGV` in furble sources compile in" (`plans/implemented/00b-dev-usb-debug.md`).
+Because it sits in `build_flags`, it reaches every ESP-IDF component and every
+libdeps library as well, which this plan's Cause section already found. The
+original 24,832-byte trade above measured the whole image going to INFO,
+furble included. This follow-up separates the two halves.
+
+### Candidates measured
+
+Every row is a built image of this tree on master `8feaf591`, `FURBLE_VERSION=dev
+FURBLE_TEST=0 pio run -e m5stack-core-debug`, measured with
+`tools/check_size_budget.py`. Row 3 is a reference build, not a shipped option.
+
+| # | Configuration | `firmware.bin` | Headroom | Delta to master |
+| ---: | :--- | ---: | ---: | ---: |
+| 1 | master: `-DLOG_LOCAL_LEVEL=ESP_LOG_VERBOSE` in `build_flags`, image-wide | 1,740,496 | 304 | 0 |
+| 2 | **chosen**: the define in `build_src_flags`, and `patches/furble_log_level.py` adds it to `lib/` | 1,718,432 | 22,368 | -22,064 |
+| 3 | reference: no `LOG_LOCAL_LEVEL` at all, the whole image at INFO | 1,715,424 | 25,376 | -25,072 |
+
+So 22,064 of the 25,072 bytes the image-wide flag costs belong to components
+that are not furble, and furble's own DEBUG and VERBOSE logging costs 3,008
+bytes. Static RAM moves with it: DRAM 56,284 to 56,036 and IRAM 119,036 to
+118,496, both inside their unchanged budgets.
+
+Where the 22,064 bytes come from, from the two link maps (row 1 against row 2).
+ld merges `.rodata.str1.1` image-wide and books the merged pool against its
+first input, so the strings are one row and the code that formats them is
+attributed per archive:
+
+| Source | Bytes |
+| :--- | ---: |
+| merged string pool (every component's DEBUG and VERBOSE format strings) | 11,338 |
+| `libsdmmc.a` | 5,043 |
+| `libesp_netif.a` | 2,878 |
+| `libbt.a` (ESP NimBLE port glue; the host itself is capped by its own Kconfig) | 2,132 |
+| `libfatfs.a` | 1,728 |
+| `libnvs_flash.a` | 1,374 |
+| `libesp_driver_sdspi.a` | 1,339 |
+| `libesp_hw_support.a` | 1,319 |
+| `libesp_driver_i2s.a` | 1,110 |
+| `libheap.a`, `libesp_driver_rmt.a`, `libesp_phy.a`, `libesp_driver_spi.a` and smaller | under 900 each |
+
+Section sums in a map include alignment and relaxation, so the rows do not add
+up to the `firmware.bin` delta to the byte; the `firmware.bin` figure is the
+claim.
+
+What the chosen row keeps and drops, read from the two `firmware.bin` files:
+
+| String | Origin | Level | master | chosen |
+| :--- | :--- | :--- | ---: | ---: |
+| `Reaped %u zombie target(s)` | `src/FurbleControl.cpp` | DEBUG | 1 | 1 |
+| `Dropped camera command %d` | `src/FurbleControl.cpp` | DEBUG | 1 | 1 |
+| `Lumix GPS characteristic unavailable` | `lib/furble/Lumix.cpp` | DEBUG | 1 | 1 |
+| `ATT MTU poll cancelled` | `lib/furble/Camera.cpp` | DEBUG | 1 | 1 |
+| `APLL will working at` | ESP-IDF `clk_ctrl_os.c` | DEBUG | 1 | 0 |
+| `device registered on bus` | ESP-IDF `spi_bus_lock.c` | VERBOSE | 1 | 0 |
+
+The `lib/furble/` rows are the proof that the middleware works: those files are
+PlatformIO libraries, not part of the `src` component, and `build_src_flags`
+alone never reaches them.
+
+Other dead weight in this lane, checked against the built ELF:
+
+| Candidate | Finding | Bytes |
+| :--- | :--- | ---: |
+| NimBLE host and esp-nimble-cpp debug logs | already compiled out by their own Kconfig, `CONFIG_BT_NIMBLE_LOG_LEVEL=2` and `CONFIG_NIMBLE_CPP_LOG_LEVEL=1` in `sdkconfig.m5stack-core`, whatever `LOG_LOCAL_LEVEL` says. The flag scope changes no NimBLE debugging workflow | 0 |
+| Montserrat fonts | `lv_font_montserrat_14` is already dropped by `--gc-sections`; 10, 12, 16, 22 and 28 are referenced from `src/` and linked | 0 |
+| M5GFX panels | the image links `Panel_ILI9342` only, plus the `Panel_Device`, `Panel_LCD` and `Panel_NULL` bases, and no touch driver; the plan 352 pin already took the rest | 0 |
+| `-Os -g2 -ggdb2` | `-g2` is debug information in the ELF, not in `firmware.bin`. `-Oz` was measured identical to `-Os` (CLAUDE.md Build) | 0 |
+| `sdkconfig.debug` diagnostics | heap tracing 851, LVGL sysmon 288 and perf monitor 305, PM profiling 357, FreeRTOS run-time stats 152, the stack watchpoint 135 bytes of symbols. Kept: they are the lane's purpose and together are about 2 KB | 2,088 kept |
+| plan 106 item 3, newlib nano | 20 to 40 KB, but it changes float and width formatting against the release image and needs its own sim and hardware pass. Rejected here | not taken |
+| plan 106 group C feature gates | each is a user-visible capability change on the Core. Rejected | not taken |
+
+### Decision
+
+Row 2. It is the only candidate with a large saving and no lost capability on
+the code this repository owns: every furble `ESP_LOGD` and `ESP_LOGV` site in
+`src/`, `lib/furble/` and `lib/hal/` still compiles, so `log <tag> debug` and
+the crash record's retained tail behave as before for furble's tags.
+
+What it costs, stated plainly: on this one image the ESP-IDF components and the
+libdeps libraries (LVGL, M5GFX, M5Unified, TinyGPSPlus, M5PM1) are capped at
+their sdkconfig maximum, INFO, so `log <component> debug` no longer raises
+`sdmmc`, `esp_netif`, `fatfs`, `nvs` or a driver tag above INFO there. The
+runtime raise path is unchanged in mechanism; it cannot exceed what a file
+compiled, which was always true. The Core keeps a full component-debug image:
+`m5stack-core-usb-debug` keeps the image-wide flag in its own `build_flags`
+and has 2.3 MB of free factory slot. A Core component problem is reproduced
+there, over USB, which is the case that profile exists for. The other debug
+envs, including the StickC pair that share the 4 MB layout, keep the
+image-wide flag because they fit; nothing here changes them.
+
+This does not contradict the rejection above. That cap sold furble's own
+DEBUG lines along with the components', and this one keeps them.
+
+### Change
+
+1. `[env:m5stack-core-debug]` moves `-DLOG_LOCAL_LEVEL=ESP_LOG_VERBOSE` from
+   `build_flags` to `build_src_flags`. The ESP-IDF builder applies
+   `SRC_BUILD_FLAGS` to the project `src` component only, which also compiles
+   `lib/furble/protocol/ProvisionTLV.cpp` through `src/CMakeLists.txt`.
+2. `patches/furble_log_level.py`, a `pre:` script on that env only, reads the
+   define back from `build_src_flags` and registers a PlatformIO build
+   middleware that recompiles every source under the project `lib/` with it.
+   With no such define it does nothing. It takes the library directory from
+   the project config (`platformio` `lib_dir`) and compares real paths, so a
+   symlinked checkout or a worktree still matches. It returns the object node,
+   not the node list, because the ESP-IDF builder's own middleware runs after
+   it and calls `srcnode()`. That node is an `FS.File`, which `lib_archive = no`
+   would hand to `Object()` again; furble keeps the default archive path.
+   `patches/test_furble_log_level.py` covers a `lib/` source, a
+   `.pio/libdeps/` source, a `src/` source, a `lib/` source reached through a
+   symlink, the no-define case and the callback itself, and
+   `reproducible.yml` runs it with the other patch tests.
+3. The stale `platformio.ini` comment that said the USB profile inherits
+   `-DFURBLE_GPS_TEXT=0` is corrected: it extends `env:m5stack-core`, not this
+   env, and keeps the backend.
+
+The vendor text GNSS backend (about 20 KB) and the dual-band support (about
+2.9 KB) stay compiled out of this lane. Turning them back on would spend the
+headroom the queued PRs need; that is a separate decision once the queue lands.
+
+### Gates
+
+Clean builds of this tree, one env at a time.
+
+| Gate | Result |
+| :--- | :--- |
+| `m5stack-core-debug` | SUCCESS. `PASS m5stack-core-debug: flash 1,718,432/1,740,800, dram 56,036/57,344, iram 118,496/119,808`; `tools/stack_budget.py` PASS on all 11 tasks. Same bytes as the incremental build in row 2 |
+| `m5stack-core-usb-debug` | SUCCESS. `PASS m5stack-core-usb-debug: flash 1,786,480/4,063,232, dram 56,412/57,344, iram 119,756/120,832`; stack budget PASS. `APLL will working at` and `device registered on bus` are still in its `firmware.bin`, so it keeps the image-wide flag |
+| `m5stack-core` (release) | SUCCESS. `PASS m5stack-core: flash 1,644,400/1,740,800, dram 55,308/56,320, iram 115,668/116,736`; stack budget PASS. Its section of `platformio.ini` is unchanged |
+| `m5stick-s3-debug` | SUCCESS. `PASS m5stick-s3-debug: flash 2,322,560/3,145,728, dram 52,028/53,248, iram 135,168/154,624`; stack budget PASS. `device registered on bus` is still linked, so the scope change stays on the Core lane |
+| `tools/size_budget.json` | unchanged. The Core debug RAM figures fell, and measured plus 512 bytes still rounds up to the same KiB budgets |
+| sdkconfig drift | none; no `sdkconfig.*` file changed |
+| `tools/pre_review.py --base origin/master` | `PASS: 14 gates` |
+| rebuild after the review fixes (`lib_dir` from the project config) | `PASS m5stack-core-debug: flash 1,718,416/1,740,800, dram 56,020/57,344, iram 118,496/119,808`, 22,384 bytes of headroom, 16 bytes from the first build and inside the clean-build drift this plan already records |
+| `tools/check_doc_citations.py` | `0 errors of 4011 citations in 214 files` |
+| `sh sim/scripts/check-doc-tokens.sh`, `tools/check_ci_workflows.py`, `tools/check_m5gfx_pinning.py` | all pass |

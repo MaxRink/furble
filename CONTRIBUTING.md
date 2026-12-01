@@ -69,7 +69,10 @@ FURBLE_VERSION=dev FURBLE_TEST=0 pio run -e waveshare-s3-eth
 ```
 
 The plan 314 flash slimming brought `m5stack-core-debug` back inside its
-dual-OTA slot. Set `M5GFX_BOARD` only on an env that runs on exactly one M5
+dual-OTA slot. That env sets `-DLOG_LOCAL_LEVEL=ESP_LOG_VERBOSE` in
+`build_src_flags`, and `pre:patches/furble_log_level.py` adds it to `lib/`, so
+only furble's own code compiles DEBUG and VERBOSE logs there; build
+`m5stack-core-usb-debug` for component debug output (plans/347). Set `M5GFX_BOARD` only on an env that runs on exactly one M5
 board; `post:patches/m5gfx_board.py` applies it to the pinned M5GFX. The
 Waveshare env pins `board_M5StampS3` instead, a board with no M5GFX arm, so the
 patch returns it from the ESP32-S3 section before the first probe and no probe

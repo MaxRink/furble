@@ -221,7 +221,9 @@ The developer-only `m5stack-core-usb-debug` profile is USB-UART only and uses a
 single factory app partition. Keep it out of release and web-installer
 matrices. Normal CI builds two mandatory Core debug profiles: this one and the
 dual-OTA `m5stack-core-debug`, which fits its OTA slot again after the plan 314
-flash slimming. Returning a device from
+flash slimming. That profile compiles `LOG_LOCAL_LEVEL=ESP_LOG_VERBOSE` into
+`src/` and `lib/` only (`build_src_flags` plus `pre:patches/furble_log_level.py`);
+the USB profile keeps component DEBUG and VERBOSE output (plans/347). Returning a device from
 the USB profile to dual OTA requires a USB partition-table reflash.
 
 Single-board images set `M5GFX_BOARD` (`m5stick-c`, `m5stack-core`,
