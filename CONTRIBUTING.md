@@ -47,7 +47,9 @@ There are six release board environments: `m5stick-c`, `m5stick-c-plus`,
 `m5stick-s3`, `m5stack-core`, `m5stack-core2`, and `waveshare-s3-eth`. Each has
 a matching `-debug` environment that adds verbose logging and the USB serial
 console. CI builds the six release environments and their mandatory debug
-profiles. Releases publish the six release images and five OTA-compatible debug
+profiles. Pull requests build only the two mandatory Core debug profiles;
+master pushes and manual runs build every debug environment, so the other
+debug size and stack budgets are checked on master. Releases publish the six release images and five OTA-compatible debug
 images. The Core single-factory USB debug profile remains developer-only.
 
 Normal CI builds both Core debug profiles: the USB-only

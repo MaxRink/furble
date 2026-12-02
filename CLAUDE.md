@@ -10,8 +10,10 @@ CLAUDE.md whose directory it touches.
 - ESP-IDF 5.x via PlatformIO (`framework = espidf`). This is NOT Arduino.
 - Six board envs: m5stick-c, m5stick-c-plus, m5stick-s3, m5stack-core,
   m5stack-core2, and waveshare-s3-eth. Each has a `-debug` variant for
-  development. CI builds the six release envs and mandatory debug profiles;
-  releases build the six release envs and their matching debug profiles.
+  development. CI builds the six release envs and mandatory debug profiles.
+  Pull requests build only the two mandatory Core debug profiles; master
+  pushes and manual runs build every debug env, so the other debug size and
+  stack budgets are checked on master. Releases build the six release envs and their matching debug profiles.
 - `lilygo-tbeam-supreme` is a seventh, bench-only environment: the first
   non-M5 board (LilyGO T-Beam Supreme, ESP32-S3, 8 MB flash, 8 MB quad PSRAM,
   AXP2101, 128x64 SH1106 OLED, GNSS on UART RX 9 / TX 8). It has its own
