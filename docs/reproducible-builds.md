@@ -30,7 +30,12 @@ and compares the SHA-256 of the ELF, firmware, bootloader, partition table, and
 initial OTA data image. The isolated core is important because the project has
 a checked-in NimBLE patch and PlatformIO normally shares framework packages
 between checkouts. The negative test changes `FURBLE_VERSION` and requires at
-least one artifact to change. CI runs the same gate for every release board.
+least one artifact to change. CI runs the same gate for every release board on
+master pushes and manual runs. A pull request runs it on `m5stick-c` and on the
+three S3 environments only this workflow builds (`esp32-s3-headless`,
+`lilygo-tbeam-supreme`, `lilygo-tbeam-supreme-debug`), which halves the
+firmware builds per pull request; the other release boards still get their
+stack and size budgets from the firmware CI matrix.
 
 The shared flags fix GCC's random seed and the ESP-IDF pre-build patch maps both
 logical and real checkout paths. Both are needed on macOS, where `/tmp`

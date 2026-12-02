@@ -70,22 +70,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        environment:
-          - m5stick-c
-          - m5stick-c-plus
-          - m5stack-core
-          - m5stack-core2
-          - m5stick-s3
-          - esp32-s3-headless
-          - waveshare-s3-eth
-          # Bench environment, not a release image: the first non-M5 board has
-          # no device run yet, so it is built here with both budgets rather
-          # than published.
-          - lilygo-tbeam-supreme
-          # The debug variant of the same board: tools/size_budget.json pins its
-          # flash, DRAM and IRAM figures, so a budget nobody builds is a budget
-          # nobody checks.
-          - lilygo-tbeam-supreme-debug
+        # Two clean builds per environment make this the most expensive
+        # workflow per pull request. A pull request compares one classic ESP32
+        # board and the three S3 environments that no other workflow builds,
+        # so the headless and T-Beam stack and size budgets still gate every
+        # pull request. The release boards it skips get their stack and size
+        # budgets from main.yml on the same pull request. Master pushes and
+        # manual runs compare every environment:
+        #   m5stick-c, m5stick-c-plus, m5stack-core, m5stack-core2,
+        #   m5stick-s3, esp32-s3-headless, waveshare-s3-eth,
+        #   lilygo-tbeam-supreme (bench environment, not a release image: the
+        #   first non-M5 board has no device run yet, so it is built here with
+        #   both budgets rather than published) and lilygo-tbeam-supreme-debug
+        #   (tools/size_budget.json pins its flash, DRAM and IRAM figures, so a
+        #   budget nobody builds is a budget nobody checks).
+        environment: >-
+          ${{ fromJSON(github.event_name == 'pull_request'
+          && '["m5stick-c","esp32-s3-headless","lilygo-tbeam-supreme","lilygo-tbeam-supreme-debug"]'
+          || '["m5stick-c","m5stick-c-plus","m5stack-core","m5stack-core2","m5stick-s3","esp32-s3-headless","waveshare-s3-eth","lilygo-tbeam-supreme","lilygo-tbeam-supreme-debug"]') }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
