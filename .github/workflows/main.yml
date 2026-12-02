@@ -237,6 +237,7 @@ jobs:
     env:
       MANDATORY_CORE_DEBUG: m5stack-core-usb-debug
       MANDATORY_CORE_OTA_DEBUG: m5stack-core-debug
+      EVENT_NAME: ${{ github.event_name }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -277,6 +278,17 @@ jobs:
                   if candidate not in environments:
                       raise SystemExit(f"Mandatory debug environment is missing: {candidate}")
                   debug.append(candidate)
+          # Every debug env costs a full firmware build. A pull request builds
+          # only the two mandatory Core debug profiles, which also carry the
+          # tightest debug flash slot. Master pushes and manual runs build
+          # every debug env, so the other debug size and stack budgets are
+          # checked on master only.
+          if os.environ["EVENT_NAME"] == "pull_request":
+              mandatory = {
+                  os.environ["MANDATORY_CORE_DEBUG"],
+                  os.environ["MANDATORY_CORE_OTA_DEBUG"],
+              }
+              debug = [name for name in debug if name in mandatory]
           platforms = release + debug
           matrix = {"platform": platforms}
 
