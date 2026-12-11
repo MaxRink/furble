@@ -116,7 +116,7 @@ Do not copy `addSpinnerPage`. It is 120 lines of per board layout work at
 One `lv_timer` in one shot form. On start:
 
 1. `shutterLock(Control::getInstance())`, which sends `CMD_SHUTTER_PRESS` and
-   sets `m_ShutterLock` (`src/FurbleUI.cpp:2285-2285`).
+   sets `m_ShutterLock` (`src/FurbleUI.cpp:2291-2291`).
 2. Record the end time as `tick() + duration_ms` using
    `SpinValue::toMilliseconds()` and `UI::tick()` (`src/FurbleUI.cpp:380`).
 3. Start a 333 ms refresh timer that renders the remaining time with
@@ -140,10 +140,10 @@ is correct. Verify they are re-enabled after release.
   Confirm that path covers the bulb page too, and add an explicit release on page
   exit if it does not.
 - A disconnect during an exposure must cancel the timer. `doDisconnect` is at
-  `src/FurbleUI.cpp:8852-8898`. Add the timer pause there, next to the existing
+  `src/FurbleUI.cpp:8858-8904`. Add the timer pause there, next to the existing
   `lv_timer_pause(m_ConnectTimer)`.
 - Long exposures interact with the inactivity timer at
-  `src/FurbleUI.cpp:2094-2112`, which only dims the display today. Dimming during
+  `src/FurbleUI.cpp:2100-2118`, which only dims the display today. Dimming during
   a bulb exposure is acceptable. Note it and leave it to PR12.
 
 ### Relationship to the intervalometer

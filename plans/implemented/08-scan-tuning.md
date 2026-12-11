@@ -48,7 +48,7 @@ Verified current state:
 - `src/FurbleUI.cpp:952-960` starts the discovery scan when the Scan page loads.
   `src/FurbleUI.cpp:924` and `:957` stop it on the main and Connected pages.
 - `src/FurbleUI.cpp:1266` stops it on disconnect.
-- `src/FurbleUI.cpp:2213-2219` builds the Settings page children in this order:
+- `src/FurbleUI.cpp:2219-2225` builds the Settings page children in this order:
   Display, Features, GPS, Timer, Theme, TX Power, About.
 
 ## New settings

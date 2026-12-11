@@ -182,12 +182,12 @@ Out of scope:
   `M5.Display.width()`, `M5.Display.height()` and calls `lv_init()` and
   `M5.Display.setBrightness()`. This is the hard dependency that forces the
   whole file out of a headless build rather than a stub.
-- `src/FurbleUI.cpp:2263-2274`, `UI::task`. The headless loop must reproduce
+- `src/FurbleUI.cpp:2269-2280`, `UI::task`. The headless loop must reproduce
   the `Platform::getInstance().update()` call at line 2125 and the 5 ms delay
   at line 2133. `update()` is what services the M5 button and PMIC state.
   Dropping it breaks power button handling on boards that have one.
-- `src/FurbleUI.cpp:2234-2251`, `UI::processInactivity`, and
-  `src/FurbleUI.cpp:2254-2261`, `UI::handleLockScreen`. Both are display only
+- `src/FurbleUI.cpp:2240-2257`, `UI::processInactivity`, and
+  `src/FurbleUI.cpp:2260-2267`, `UI::handleLockScreen`. Both are display only
   and have no headless equivalent.
 - `include/FurbleSettings.h:16-29`, `type_t`. Add `DISPLAY_MODE`.
 - `src/FurbleSettings.cpp:11-24`, `m_Setting`. Add the name, key and namespace.
@@ -226,7 +226,7 @@ because the headless main loop is the thing every later PR here depends on.
 
 ### The headless main loop
 
-`UI::task` at `src/FurbleUI.cpp:2263-2274` is three things in a loop:
+`UI::task` at `src/FurbleUI.cpp:2269-2280` is three things in a loop:
 `Platform::getInstance().update()`, the LVGL handler under `m_Mutex`, and a
 5 ms delay. Only the first and the third survive without a display.
 
@@ -255,7 +255,7 @@ Note it in the PR body as known missing, and make PR33c depend on it.
 ### Runtime toggle mechanics
 
 `CONSOLE` mode should do the same thing `plans/implemented/12-display-off.md` calls true
-display off, not merely set brightness to zero. `src/FurbleUI.cpp:2240`, inside
+display off, not merely set brightness to zero. `src/FurbleUI.cpp:2246`, inside
 `UI::processInactivity`, only calls `M5.Display.setBrightness(m_MinimumBrightness)`,
 which leaves the panel powered.
 
@@ -838,7 +838,7 @@ Out of scope:
   silently when no camera is connected.
 - `include/FurbleControl.h:99` `getTargets()` and `:124` `getState()`. These
   back the status topics.
-- The UI request queue PR27 adds at `src/FurbleUI.cpp:2263-2274`. Anything that
+- The UI request queue PR27 adds at `src/FurbleUI.cpp:2269-2280`. Anything that
   touches LVGL, which includes connect and disconnect via
   `UI::doConnect` at `src/FurbleUI.cpp:1242-1262` and `UI::doDisconnect` at
   `1251-1263`, goes through it. In a headless build it goes through the PR33a

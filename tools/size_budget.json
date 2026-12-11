@@ -119,13 +119,13 @@
       "partitions": "partitions_two_ota_8m.csv",
       "flash_slot": 3145728,
       "dram_bytes": 48128,
-      "iram_bytes": 111616
+      "iram_bytes": 113664
     },
     "lilygo-tbeam-supreme-debug": {
       "partitions": "partitions_two_ota_8m.csv",
       "flash_slot": 3145728,
       "dram_bytes": 53248,
-      "iram_bytes": 131072
+      "iram_bytes": 133120
     }
   }
 }

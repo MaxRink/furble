@@ -9,7 +9,7 @@ Related: [28](28-emulator.md) (the simulator), [165](165-sim-no-touch-layout.md)
 
 ## The gap
 
-The page-name contract in `src/FurbleUI.cpp:5805-5862` lists 57 pages. The
+The page-name contract in `src/FurbleUI.cpp:5811-5868` lists 57 pages. The
 certified `sim/scenarios/e2e` suite asserted 34 of them. The other 23 appeared
 only in `sim/scenarios/bughunt`, which is not part of the certified e2e run: its
 page-matrix walks those pages and asserts their identity and both scroll ends,
@@ -34,8 +34,8 @@ Eight files, grouped by shared setup, covering all 23 pages:
 | `interval-spinner-pages.txt` | interval_count, interval_delay, interval_shutter, interval_wait |
 
 Two pages cannot be reached through `action nav`: `power_off` because its entry
-handler performs the power-off itself (`src/FurbleUI.cpp:3410-3418`), and `ir`
-because it has no navigation entry (`src/FurbleUI.cpp:4415-4463`). Both use the
+handler performs the power-off itself (`src/FurbleUI.cpp:3416-3424`), and `ir`
+because it has no navigation entry (`src/FurbleUI.cpp:4421-4469`). Both use the
 page route.
 
 ## Findings recorded, not fixed
@@ -83,7 +83,7 @@ The board matrix is not closed: every entry lists `m5stick-s3`, so neither
 authoring environment, which could not build a variant. `m5stack-core` is a
 different case. There `display-settings-pages.txt` cannot run at all, because
 `legendSelectable()` is false off the Stick boards
-(`src/FurbleUI.cpp:11652-11669`): for the Core the legend is a flex child of the
+(`src/FurbleUI.cpp:11658-11675`): for the Core the legend is a flex child of the
 navigation bar, the Legend child page is never built, and `action nav legend`
 has no route. The other seven are untested on the Core; nothing in this plan
 excludes them there.

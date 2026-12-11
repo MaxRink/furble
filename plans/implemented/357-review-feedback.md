@@ -50,7 +50,7 @@ Held, with the command or file that settles each one:
 | hal-1 and hal-2 merged in #462 on the #460 macros | `fd51e96c` is #462, `f4cf0d32` is #460; both are ancestors of `92618bff` |
 | PENTAX K and DJI Osmo rows exist | `docs/supported-hardware.md:72-73`, `docs/wiki/Supported-Hardware.md:41-42` |
 | The three wiki images are the captured pages | `git ls-tree`: `settings-infrared.png` and `settings-storage.png` are the same blob as `docs/img/`, and `boot-splash.png` matches `docs/img/boot-splash.png` and `docs/img/s3/boot-splash.png` |
-| GPS row order and "GPS Baud (Auto, 9600, or 115200)" | `src/FurbleUI.cpp:9717-9813` in `addGPSMenu`, and `m_GPSBaudOptions` is `"Auto\n9600\n115200"` at `include/FurbleUI.h:855` |
+| GPS row order and "GPS Baud (Auto, 9600, or 115200)" | `src/FurbleUI.cpp:9723-9819` in `addGPSMenu`, and `m_GPSBaudOptions` is `"Auto\n9600\n115200"` at `include/FurbleUI.h:855` |
 | ten pre-review gates | `tools/pre_review.py` at `92618bff` registers 9 fixed gates plus the scanner unit tests |
 
 Finding: `plans/313-sim-only-status.md` still opened with "Status: master is at

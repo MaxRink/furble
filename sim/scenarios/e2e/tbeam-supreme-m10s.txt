@@ -24,7 +24,7 @@ assert hw.gauge voltage_charge
 assert hw.display 128x64
 assert hw.touch no
 assert hw.ir no
-assert hw.sd no
+assert hw.sd yes
 assert hw.audio no
 assert hw.rtc yes
 assert hw.usb serial_jtag

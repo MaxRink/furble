@@ -89,7 +89,7 @@ table (IDF `esp_pm/Kconfig:72-79`).
 |---|---|---|---|
 | `NO_LIGHT_SLEEP` | `control` | Entire connection when `SLEEP_CONN` is off | `src/FurbleControl.cpp:1118-1134` |
 | `NO_LIGHT_SLEEP` | `gps` | Predicted NMEA burst windows, acquisition, resync, probe | `src/FurbleGPS.cpp:485-501` |
-| `NO_LIGHT_SLEEP` | `charging` | While the battery reports charging | `src/FurbleUI.cpp:9906-9914` |
+| `NO_LIGHT_SLEEP` | `charging` | While the battery reports charging | `src/FurbleUI.cpp:9912-9920` |
 | `APB_FREQ_MAX` | `display` | Panel on or dimmed, released only when the panel sleeps | `src/FurbleUI.cpp:511`, `:1879`, `:1900` |
 | `CPU_FREQ_MAX` | none | Never acquired by application code | `include/FurblePower.h:22`, `src/FurblePower.cpp:16-31` |
 
@@ -125,7 +125,7 @@ Approximate periodic wake sources per second, read from the code:
 
 | Source | Period | Owner | Count per second | Citation |
 |---|---|---|---|---|
-| UI loop | 5 ms | main task, priority 1 | 200 | `src/FurbleUI.cpp:10177-10218` |
+| UI loop | 5 ms | main task, priority 1 | 200 | `src/FurbleUI.cpp:10183-10224` |
 | PMIC button read | 20 ms | main task, I2C | 50 | `src/FurblePlatform.cpp:980-996`, `include/FurblePlatformPolicy.h:19-24` |
 | Control queue | 50 ms | control task, priority 4 | 20 | `src/FurbleControl.cpp:379-386` |
 | Target queue | 50 ms per camera | target task, priority 3 | 20 per camera, up to 180 at 9 cameras | `src/FurbleControl.cpp:100-107`, `977` |
@@ -134,7 +134,7 @@ Approximate periodic wake sources per second, read from the code:
 | Inactivity policy | 1000 ms | LVGL timer | 1 | `src/FurbleUI.cpp:413-427` |
 | Battery sample | 5000 ms | LVGL timer | 0.2 | `src/FurbleUI.cpp:575` |
 | Icon refresh | 250 ms | LVGL timer | 4 while the panel is on, 0 while off | `src/FurbleUI.cpp:751`, `:1872`, `:1920` |
-| Connect liveness | 500 ms | LVGL timer | 2 while active, paused when idle | `src/FurbleUI.cpp:5216-5217`, `748-749` |
+| Connect liveness | 500 ms | LVGL timer | 2 while active, paused when idle | `src/FurbleUI.cpp:5222-5223`, `748-749` |
 | Console read | 100 ms | console task, priority 2 | 10, console builds only | `src/FurbleConsole.cpp:68-71`, `2848-2853` |
 | M5PM1 watchdog feed | 1000 ms | main task | 1 | `src/FurblePlatform.cpp:198-212` |
 | Task watchdog | 5 s | ESP-IDF | 0.2 | `sdkconfig.m5stick-s3:2283-2287` |
@@ -502,7 +502,7 @@ This is a documentation and build consistency item, not a separate power lever.
   to 50 ms while the panel is off and no modal or connect is in flight. Apply
   the same change to the headless `vUITask()` loop.
 - **Current behavior:** `UI::task()` calls `vTaskDelay(5 ms)` unconditionally
-  (`src/FurbleUI.cpp:10217`). The headless loop does the same
+  (`src/FurbleUI.cpp:10223`). The headless loop does the same
   (`src/main.cpp:286-297`). Only the icon timer is paused when the panel sleeps
   (`src/FurbleUI.cpp:1872`); the inactivity, battery, GPS, control, target, and
   PMIC reads keep their cadence.
@@ -527,7 +527,7 @@ This is a documentation and build consistency item, not a separate power lever.
   off. Host tests for the UI request queue. Hardware: measure input-to-shutter
   latency at 5, 20, and 50 ms with a camera, confirm double-click and long-press
   still work, and run the analyzer on the screen-off state.
-- **Citation:** `src/FurbleUI.cpp:10177-10218`, `src/main.cpp:286-297`,
+- **Citation:** `src/FurbleUI.cpp:10183-10224`, `src/main.cpp:286-297`,
   `plans/158:168-173`, IDF `sleep_modes.c:152-174`.
 
 ### OS-02 Lengthen the control task queue timeout
@@ -699,7 +699,7 @@ This is a documentation and build consistency item, not a separate power lever.
   (`src/FurblePlatform.cpp:38-45`). The tree's own comment says M5Unified writes
   `PWR_CONF = 0x00` and never enables advanced power save
   (`src/FurbleIMUMotionBMI270.cpp:60-70`). The gyro is only read on the
-  diagnostics page (`src/FurbleUI.cpp:9063-9108`); the level and motion paths
+  diagnostics page (`src/FurbleUI.cpp:9069-9114`); the level and motion paths
   use the accelerometer.
 - **Evidence:** inferred (code-read, datasheet). BMI270 normal accel plus gyro is
   685 uA, accel-only low power is 4 to 10 uA, suspend is 3.5 uA
@@ -714,7 +714,7 @@ This is a documentation and build consistency item, not a separate power lever.
 - **Required test:** `imu-motion-encoding`, the gesture and level simulator
   scenarios, the diagnostics page, and a hardware IMU current measurement with
   the IMU setting on.
-- **Citation:** `src/FurbleIMUMotionBMI270.cpp:56-70`, `src/FurbleUI.cpp:9063-9108`,
+- **Citation:** `src/FurbleIMUMotionBMI270.cpp:56-70`, `src/FurbleUI.cpp:9069-9114`,
   `tools/power-model/board-currents.yaml:407-427`.
 
 ## Locks
@@ -1023,7 +1023,7 @@ These were examined and do not justify a power change on the current evidence.
 | Manual light sleep | No `esp_light_sleep_start()` call exists. Only `esp_pm` automatic sleep is used. | `plans/06:70-80` |
 | Task watchdog and brownout | The 5 s task watchdog does not panic, and brownout detection is at level 7. These are safety settings, not power levers. Removing them would trade a reset or brownout risk for unmeasured microamps. | `sdkconfig.m5stick-s3:2281-2287`, `3819-3835` |
 | PM_SLP_IRAM_OPT and CPU power-down | Both are already enabled and are worth about 310 us per sleep and about 650 uA respectively. Turning them off would be a regression. | `sdkconfig.m5stick-s3:2114-2118`, IDF `esp_pm/Kconfig:62-70`, `122-135` |
-| Charging `NO_LIGHT_SLEEP` lock | The device is on external power while charging, so removing the lock cannot improve battery runtime. It could reduce heat, but that is a separate thermal question. | `src/FurbleUI.cpp:9906-9914`, `plans/implemented/13-auto-off-low-batt.md:160-170` |
+| Charging `NO_LIGHT_SLEEP` lock | The device is on external power while charging, so removing the lock cannot improve battery runtime. It could reduce heat, but that is a separate thermal question. | `src/FurbleUI.cpp:9912-9920`, `plans/implemented/13-auto-off-low-batt.md:160-170` |
 | `CPU_FREQ_MAX` lock | Created but never acquired. Removing it saves a lock object and a diagnostic slot, not energy. | `include/FurblePower.h:22`, `src/FurblePower.cpp:16-31` |
 | Task stacks and priorities | The sizes are 4 to 16 KB per task. Stack size does not change runtime current. Priorities change latency and preemption, not the idle floor. No power lever was found. | `src/main.cpp:364`, `src/FurbleControl.cpp:977`, `src/FurbleGPS.cpp:185`, `src/FurbleConsole.cpp:68-71`, `src/FurbleCompanion.cpp:128`, `src/FurbleMQTT.cpp:220` |
 | Busy waits | No unbounded CPU spin was found. Registration waits poll with `vTaskDelay` (10 to 100 ms), disconnect waits use 20 ms slices, and the scan start probe is host-only. | `lib/furble/Fujifilm.cpp:120-145`, `lib/furble/FujifilmSecure.cpp:456-470`, `lib/furble/Scan.cpp:489-496` |

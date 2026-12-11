@@ -419,7 +419,7 @@ remainder becomes one `NMEA` piece, which is harmless but not what it says.
 ### 9. No refusal reaches any UI
 
 `getTextStatus()` is read only by `src/FurbleConsole.cpp:1672`. The LVGL UI shows
-a fix icon only (`src/FurbleUI.cpp:2411-2414`), and neither the WebUI nor the
+a fix icon only (`src/FurbleUI.cpp:2417-2420`), and neither the WebUI nor the
 companion status carries a GPS text field. So `gnss_refused`, `sbas_refused`,
 `platform_refused` and `psm_refused` are visible on the serial console and in
 `ESP_LOGW` and nowhere else. The PR sets out to stop settings being silently

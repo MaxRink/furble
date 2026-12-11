@@ -120,7 +120,7 @@ page names.
 | Sitronix ST7789 and ST7789V2 | [st7789.md](st7789.md) | board support | Panel on the StickS3 and most M5 boards | M5GFX panel, `src/FurbleUI.cpp` | V1.3 and V1.0 |
 | ILITEK ILI934x | [ili934x.md](ili934x.md) | board support | Panel on the Core2 and the Core | M5GFX panel, `src/FurbleUI.cpp` | ILI9342C V101 |
 | Sino Wealth SH1106 | [sh1106.md](sh1106.md) | simulator-tested | 128x64 1-bit OLED on the T-Beam Supreme, through M5GFX `Panel_SH110x` | `src/FurbleDisplay.cpp` | none committed, a distributor mirror of V2.3 only |
-| CHIPONE CO5300 | [co5300.md](co5300.md) | future | AMOLED for the T-Watch Ultra profile | none yet | V0.00 |
+| CHIPONE CO5300 | [co5300.md](co5300.md) | community | AMOLED on the T-Watch Ultra, 410x502 portrait, through M5GFX `Panel_CO5300` | `src/FurbleDisplay.cpp` | V0.00 and V0.01 |
 | Hynitron CST9217 | [cst9217.md](cst9217.md) | future | Touch for the T-Watch Ultra profile | none yet | none found |
 | Hynitron CST816 | [cst816.md](cst816.md) | board support | Touch controller family M5GFX already supports | M5GFX | CST816D V1.3 |
 | TI TCA8418 | [tca8418.md](tca8418.md) | future | Keypad scanner for the Cardputer Adv and Pager | none yet | SCPS215G |

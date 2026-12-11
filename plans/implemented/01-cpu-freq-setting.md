@@ -65,7 +65,7 @@ current behaviour as the default.
   nullptr, {3, 1}}}` to `UI::m_Menu`.
 - `src/FurbleUI.cpp:1851-1950`, add `addPowerMenu` next to `addDisplayMenu` and
   copy its roller pattern.
-- `src/FurbleUI.cpp:2073-2079`, call `addPowerMenu(menu)` from
+- `src/FurbleUI.cpp:2073-2085`, call `addPowerMenu(menu)` from
   `addSettingsMenu`.
 
 ## New settings
@@ -160,7 +160,7 @@ On device, M5StickS3 over USB:
 5. Power cycle. Confirm the selection persists.
 6. Connect to the Fujifilm camera at 80 MHz and at 160 MHz. Confirm connect
    works and the shutter fires. Note any latency difference by feel and in the
-   log timestamps around `UI::handleShutter` (`src/FurbleUI.cpp:2320-2353`).
+   log timestamps around `UI::handleShutter` (`src/FurbleUI.cpp:2326-2359`).
 
 One AXP192 device, M5StickC Plus, gets the same steps 1 to 5. The frequency path
 is shared code, not board switched, so a smoke test is enough.

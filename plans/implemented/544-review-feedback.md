@@ -67,10 +67,10 @@ is not on master yet, which is expected if 548 adds it.
   (`src/FurbleUIIntervalometer.cpp:78-82`). A stored 30 ms really cannot be told
   from a default, so a safe migration and a complete one are mutually exclusive
   here.
-- **The 0 ms defect is real, exactly as described.** `src/FurbleUI.cpp:7837-7840`
+- **The 0 ms defect is real, exactly as described.** `src/FurbleUI.cpp:7843-7846`
   calls `lv_timer_set_period` only when `next > 0`. `next` is the shutter value
-  at `:7771`, and after a frame the timer still carries the Delay period set at
-  `:7778`, so a 15 s delay becomes a 15 s hold. 0 is inside the documented range
+  at `:7777`, and after a frame the timer still carries the Delay period set at
+  `:7784`, so a 15 s delay becomes a 15 s hold. 0 is inside the documented range
   at `docs/settings-and-controls.md:225` ("0 to 999"). The claim at
   `plans/373:178-185` is load-bearing for #548 and it is correct.
 

@@ -67,8 +67,10 @@ endif()
 # console and esp_driver_usb_serial_jtag are only referenced by the developer
 # console. Nothing references them without FURBLE_CONSOLE, so the linker leaves
 # them out and the release binaries are unchanged.
+# esp_driver_spi is named because FurbleSD brings up a card's own SPI bus on a
+# board whose slot is not on the panel bus (Board::SdWiring).
 set(furble_private_requires
-    console esp_driver_rmt esp_driver_sdspi esp_driver_usb_serial_jtag esp_pm fatfs sdmmc esp_wifi esp_netif esp_event nvs_flash lwip)
+    console esp_driver_rmt esp_driver_sdspi esp_driver_spi esp_driver_usb_serial_jtag esp_pm fatfs sdmmc esp_wifi esp_netif esp_event nvs_flash lwip)
 if(DEFINED FURBLE_MQTT AND FURBLE_MQTT)
   list(APPEND furble_sources FurbleMQTT.cpp)
   list(APPEND furble_private_requires mqtt json)
@@ -82,19 +84,24 @@ if(FURBLE_ETHERNET)
        esp_driver_gpio esp_driver_spi esp_eth esp_event esp_netif)
 endif()
 
-# The LilyGO family seam. The panel, the family facts and the board I/O are one
-# feature: a LilyGO image without them has no display and no input. The profile
-# macro reaches CMake as well as the compiler so the sources and their GPIO/SPI
-# requirements are resolved only for those envs.
+# The LilyGO family seam. The family facts and the board I/O are one feature: a
+# LilyGO image without them has no input and no panel bring-up. The profile
+# macro reaches CMake as well as the compiler so the sources and their GPIO
+# requirement are resolved only for those envs. FurbleDisplay.cpp is in the
+# shared list above because the T-Beam Supreme image builds its panel there
+# too, and every other image compiles it empty.
 if(FURBLE_LILYGO)
   list(APPEND furble_sources
-       FurbleDisplay.cpp
        FurbleLilyGo.cpp
        FurbleLilyGoDevice.cpp)
-  list(APPEND furble_private_requires esp_driver_gpio esp_driver_spi)
+  list(APPEND furble_private_requires esp_driver_gpio)
+elseif(FURBLE_HAS_OWN_PANEL)
+  list(APPEND furble_private_requires esp_driver_gpio)
 endif()
 # lib/hal holds the pure chip drivers (plans/322). It is a private include so
-# no public header pulls a register driver into the exported interface.
+# no public header pulls a register driver into the exported interface, and it
+# is named here so the firmware include path does not depend on PlatformIO's
+# discovery of lib/hal as a library.
 set(furble_hal_include "${CMAKE_CURRENT_LIST_DIR}/../lib/hal")
 
 if(FURBLE_NO_DISPLAY)
@@ -106,12 +113,4 @@ else()
                          PRIV_INCLUDE_DIRS ${furble_hal_include}
                          PRIV_REQUIRES ${furble_private_requires} esp_hw_support
                          REQUIRES icons)
-endif()
-
-# The AXP2101 and XL9555 register drivers are plain sources in lib/hal, which
-# PlatformIO exposes as a library. Name the directory explicitly so the firmware
-# include path does not depend on that library discovery. This has to follow
-# idf_component_register(): before it, COMPONENT_LIB names no target yet.
-if(FURBLE_LILYGO)
-  target_include_directories(${COMPONENT_LIB} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/../lib/hal)
 endif()
