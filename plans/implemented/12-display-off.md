@@ -79,7 +79,7 @@ Out of scope:
 | `DISPLAY_OFF` | `display_off` (11 chars) | `FURBLE_STR` | `uint8_t` | 0 dim only, 1 off, 2 off with remote active | 0 |
 
 `INACTIVITY` is unchanged. It stays `uint8_t` and still means multiples of 30
-seconds (`src/FurbleUI.cpp:2230-2232`). Stored values 0, 1 and 2 keep their
+seconds (`src/FurbleUI.cpp:2236-2238`). Stored values 0, 1 and 2 keep their
 current meaning. New roller entries map to larger multiples, so old NVS content
 stays valid.
 
@@ -143,7 +143,7 @@ at `src/FurbleUI.cpp:57-80`.
 - The header icon timer at `src/FurbleUI.cpp:160-194` keeps running while the
   panel sleeps. Pause it when the display is off to avoid pointless LVGL redraws,
   and resume it on wake.
-- Screen lock handling (`src/FurbleUI.cpp:2254-2261`) is untouched.
+- Screen lock handling (`src/FurbleUI.cpp:2260-2267`) is untouched.
 
 ## Dependencies
 
@@ -162,7 +162,7 @@ under Display.
 - Swallowing input can drop a legitimate press if the state flag is wrong.
   Keep the flag write in one place.
 - LVGL inactivity is measured per display with `lv_disp_get_inactive_time`
-  (`src/FurbleUI.cpp:2238`). Waking without calling `lv_display_trigger_activity`
+  (`src/FurbleUI.cpp:2244`). Waking without calling `lv_display_trigger_activity`
   would put the screen straight back to sleep.
 
 ## Verification

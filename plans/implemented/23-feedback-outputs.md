@@ -130,7 +130,7 @@ the other side: the Plus2 buzzer driver is `Speaker_Class` from M5Unified.
 `Settings::init()` must run before `Platform::init()`. That reorder is already
 specified and justified in PR16, so this PR depends on it rather than repeating
 it. Changing `FB_OUTPUT` between Off and a sound mode needs a restart, same as
-the IMU toggle and the Theme page precedent at `src/FurbleUI.cpp:2113-2122`.
+the IMU toggle and the Theme page precedent at `src/FurbleUI.cpp:2119-2128`.
 
 ### Amplifier power and the IR receiver conflict
 

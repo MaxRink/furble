@@ -125,7 +125,7 @@ style at `src/FurbleUI.cpp:99-113`. Get the S3 orientation right first, then
 correct the AXP192 sticks.
 
 Toggling `IMU` needs a restart because `cfg.internal_imu` is only consumed by
-`M5.begin()`. Copy the Theme page pattern at `src/FurbleUI.cpp:2113-2122`: a
+`M5.begin()`. Copy the Theme page pattern at `src/FurbleUI.cpp:2119-2128`: a
 Restart button that saves the setting and calls `esp_restart()`.
 
 Cameras stay untouched. No BLE code changes.

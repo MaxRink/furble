@@ -902,8 +902,8 @@ range with its basis, not a claim.
   the S3 and one MPU6886 board; `imu live` gyro values when the page opens;
   external current with IMU off, IMU on with gyro, IMU on without gyro.
 - **Citation.** `src/FurblePlatform.cpp:41-48`; `src/FurbleIMU.cpp:59-67`;
-  `src/FurbleIMUMotionBMI270.cpp:70-74`, `:208-215`; `src/FurbleUI.cpp:6136-6137`
-  (level uses accel), `:9067-9072` (live page reads gyro); BMI270 datasheet;
+  `src/FurbleIMUMotionBMI270.cpp:70-74`, `:208-215`; `src/FurbleUI.cpp:6142-6143`
+  (level uses accel), `:9073-9078` (live page reads gyro); BMI270 datasheet;
   MPU-6886 datasheet; `board-currents.yaml`.
 
 ### I-03 Lower the gesture poll when the display is off
@@ -926,7 +926,7 @@ range with its basis, not a claim.
 - **Required test.** 100 taps and 100 shakes at 50, 25 and 10 Hz, count misses
   and false events; measure current with the display off; confirm double-tap
   shutter still fires exactly once.
-- **Citation.** `include/FurbleUI.h:752`; `src/FurbleUI.cpp:9681`;
+- **Citation.** `include/FurbleUI.h:752`; `src/FurbleUI.cpp:9687`;
   `src/FurbleUIGesture.cpp:70-90`; plan 17 lines 128-138.
 
 ### I-04 Use the hardware engine as the shake wake source
@@ -1278,7 +1278,7 @@ current saving.
 | BMI270 engine | `src/FurbleIMUMotionBMI270.cpp:17-181`, `:183-325` |
 | MPU6886 engine | `src/FurbleIMUMotionMPU6886.cpp:17-86`, `:88-233` |
 | Motion API | `include/FurbleIMU.h:28-190` |
-| UI timers and motion consumer | `src/FurbleUI.cpp:415-462`, `:9681` |
+| UI timers and motion consumer | `src/FurbleUI.cpp:415-462`, `:9687` |
 | Gesture thresholds | `include/FurbleUIGesture.h:45-53`, `src/FurbleUIGesture.cpp:70-190` |
 | Platform IMU and wake path | `src/FurblePlatform.cpp:51-58`, `:412-616`, `:685-751` |
 | Defaults | `src/FurbleSettings.cpp:545-760` |

@@ -45,7 +45,7 @@ Out of scope:
 - `src/FurbleUI.cpp:2042-2060`, `addAboutMenu`. Currently two labels: version
   from `FURBLE_VERSION` at line 2052 and the device ID from
   `Device::getStringID()` at line 2057. Add the new rows here.
-- `src/FurbleUI.cpp:2062-2082`, `addSettingsMenu`. Add the `addDiagnosticsMenu`
+- `src/FurbleUI.cpp:2062-2088`, `addSettingsMenu`. Add the `addDiagnosticsMenu`
   call next to the existing seven `add*Menu` calls at lines 2073-2079.
 - `src/FurbleUI.cpp:53-76`, `UI::m_Menu`. Add entries for Diagnostics and its
   sub pages with their `{col,row}` values.

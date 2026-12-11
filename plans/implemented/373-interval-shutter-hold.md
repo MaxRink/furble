@@ -17,10 +17,10 @@ camera to acquire focus and start the shutter".
 The Shutter value is the remote's press-to-release window. It is not a wait for
 the camera to finish autofocus, and it is not a timeout on the camera.
 
-- `UI::intervalometer()` in `src/FurbleUI.cpp:7764-7773` enters
+- `UI::intervalometer()` in `src/FurbleUI.cpp:7770-7779` enters
   `STATE_SHUTTER_OPEN`, posts `CMD_SHUTTER_PRESS`, sets the LVGL timer period to
   the Shutter value, and moves to `STATE_DELAY`.
-- `src/FurbleUI.cpp:7775-7778` enters `STATE_DELAY`, posts
+- `src/FurbleUI.cpp:7781-7784` enters `STATE_DELAY`, posts
   `CMD_SHUTTER_RELEASE`, then sets the timer period to the Delay value.
 - The run page label for that state reads SHUTTER, from `src/FurbleUI.cpp:360-361`
   and `docs/ui-walkthrough.md:221-226`.
@@ -179,7 +179,7 @@ default cannot simply be changed:
 Both are recorded here so the next reader does not have to rediscover them.
 
 1. **A configured Shutter of 0 is not an immediate release.**
-   `src/FurbleUI.cpp:7837-7840` only calls `lv_timer_set_period` when `next > 0`,
+   `src/FurbleUI.cpp:7843-7846` only calls `lv_timer_set_period` when `next > 0`,
    so the Shutter state inherits whatever period the timer already had. With
    Shutter set to 0 the release is therefore scheduled at the previous period,
    which after a frame is the Delay value: a 15 s delay becomes a 15 s shutter

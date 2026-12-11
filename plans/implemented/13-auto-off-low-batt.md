@@ -195,7 +195,7 @@ at `src/FurbleUI.cpp:53-76`. Only one of the two PRs creates the page.
 - Reuse the existing 1000 ms LVGL timer at `src/FurbleUI.cpp:112-117`. Adding a
   second timer for this is not worth the RAM.
 - Idle is `lv_disp_get_inactive_time(m_Display)`, the same source already used at
-  `src/FurbleUI.cpp:2098`. Auto off compares it against `AUTO_OFF * 60000`.
+  `src/FurbleUI.cpp:2104`. Auto off compares it against `AUTO_OFF * 60000`.
 - Disconnected is `Control::getInstance().getState() == Control::STATE_IDLE`
   (`include/FurbleControl.h:24-37`, `:124`).
 - Important interaction. With Infinite-ReConnect enabled, the control task keeps

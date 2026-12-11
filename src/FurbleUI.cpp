@@ -2077,6 +2077,12 @@ void UI::displayFlush(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map
   }
   Sim::profilerFlushedPixels(static_cast<uint64_t>(w) * h);
 #endif
+#if FURBLE_HAS_OWN_PANEL
+  if (!Display::ready()) {
+    lv_disp_flush_ready(disp);
+    return;
+  }
+#endif
   lv_draw_sw_rgb565_swap(px_map, w * h);
   Display::screen().pushImageDMA<uint16_t>(area->x1, area->y1, w, h,
                                            reinterpret_cast<uint16_t *>(px_map));

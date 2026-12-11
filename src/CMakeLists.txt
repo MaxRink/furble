@@ -95,6 +95,8 @@ if(FURBLE_LILYGO)
        FurbleLilyGo.cpp
        FurbleLilyGoDevice.cpp)
   list(APPEND furble_private_requires esp_driver_gpio)
+elseif(FURBLE_HAS_OWN_PANEL)
+  list(APPEND furble_private_requires esp_driver_gpio)
 endif()
 # lib/hal holds the pure chip drivers (plans/322). It is a private include so
 # no public header pulls a register driver into the exported interface, and it

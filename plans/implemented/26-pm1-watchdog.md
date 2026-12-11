@@ -90,7 +90,7 @@ Out of scope:
 - `include/FurblePlatform.h:7-58`, `class Platform`. Add the public feed and
   enable entry points next to `update()` (line 31), `powerOff()` (line 36) and
   `setSleep()` (line 41). `M5PM1 m_M5PM1` is the private member at line 52.
-- `src/FurbleUI.cpp:2123-2134`, `UI::task`. Line 2125 calls
+- `src/FurbleUI.cpp:2129-2140`, `UI::task`. Line 2125 calls
   `Platform::getInstance().update()` and line 2133 is the `vTaskDelay(5 ms)`
   that bounds the loop. This is the loop whose death is the failure being
   guarded against.
@@ -203,7 +203,7 @@ change beyond the two declarations.
 Feed from `Platform::update()` (`src/FurblePlatform.cpp:1842-1902`), rate limited
 to once per second using `Platform::tick()` (`src/FurblePlatform.cpp:647-649`).
 
-`Platform::update()` is called from `UI::task` at `src/FurbleUI.cpp:2125`, once
+`Platform::update()` is called from `UI::task` at `src/FurbleUI.cpp:2131`, once
 every loop, and the loop delays 5 ms at line 2133. So the feed is attempted
 about 200 times a second and actually issued once a second. It also already does
 an I2C transaction on the S3 at line 86, so the feed adds one more register
@@ -242,7 +242,7 @@ with `light_sleep_enable` at lines 65-72. `CONFIG_PM_ENABLE=y`
 Automatic light sleep does not break the feed. The ESP-IDF power management
 documentation states that sleep duration is computed from FreeRTOS tasks blocked
 with finite timeouts, and the chip wakes before the nearest one. `UI::task`
-blocks on a 5 ms `vTaskDelay` (`src/FurbleUI.cpp:13826`), so today the longest
+blocks on a 5 ms `vTaskDelay` (`src/FurbleUI.cpp:13832`), so today the longest
 the chip can sleep between two feeds is 5 ms. The 10 s timeout has enormous
 margin.
 

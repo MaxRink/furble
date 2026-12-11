@@ -102,7 +102,7 @@ Done on `fix/sd-writer-ack`, including the review pass recorded in
 - Defect and fix: `src/FurbleSD.cpp` (`POWER_OFF_WAIT_MS`,
   `POWER_OFF_EXTENDED_WAIT_MS`, `WRITER_TASK_NAME`, `SD::powerOff()`),
   `src/FurblePlatform.cpp` (`Platform::powerOff()`),
-  `src/FurbleUI.cpp:13348` (`UI::doPowerOff()`) and
+  `src/FurbleUI.cpp:13354` (`UI::doPowerOff()`) and
   `include/FurbleAutoOff.h` (the retry backoff predicate).
 - Boundary double: `tests/host/boundaries/sd_driver_test.cpp` holds
   `esp_vfs_fat_sdcard_unmount()` behind a condition variable, so a hung writer

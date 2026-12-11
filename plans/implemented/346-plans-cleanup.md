@@ -51,8 +51,8 @@ code the plan claims, on master. Branch-only and unmerged work was not moved.
 Plan 167 was considered and left at top level. It is implemented as written, but
 it carries a `## Follow-up, not in this change` section with four open UI gaps,
 and the multi-connect list still does not wrap: `addMenuItem()` returns on the
-checkbox branch at `src/FurbleUI.cpp:2816`, before the `wrapText` branch that
-opens at `:2843` and sets the long mode at `:2858`. Archiving it would claim work
+checkbox branch at `src/FurbleUI.cpp:2822`, before the `wrapText` branch that
+opens at `:2849` and sets the long mode at `:2864`. Archiving it would claim work
 is complete that is not.
 
 Plans 323 and 324 archive without a parent plan staying open. Their parents are
@@ -187,7 +187,7 @@ their state. Neither this plan nor its review record is listed against itself.
 | [159-camera-peer-certification.md](../159-camera-peer-certification.md) | "The implementation and acceptance steps below remain pending where their gates are unrun." |
 | [161-sim-real-control.md](../161-sim-real-control.md) | Open: gap 7, a mid-session restart scenario, and gap 1, a `ble-kill` liveness probe. |
 | [165-sim-no-touch-layout.md](../165-sim-no-touch-layout.md) | "Deriving the simulator default from the compiled board is still open." |
-| [167-fujifilm-device-name.md](../167-fujifilm-device-name.md) | Implemented as written, but it carries a `## Follow-up, not in this change` section with four open UI gaps. The multi-connect list still does not wrap: `addMenuItem()` returns on the checkbox branch at `src/FurbleUI.cpp:2816`, before the `wrapText` branch at `:2843`, whose long mode is set at `:2858`. Deciding what "complete" means here is not this cleanup's call, so the plan stays where its follow-ups are visible. |
+| [167-fujifilm-device-name.md](../167-fujifilm-device-name.md) | Implemented as written, but it carries a `## Follow-up, not in this change` section with four open UI gaps. The multi-connect list still does not wrap: `addMenuItem()` returns on the checkbox branch at `src/FurbleUI.cpp:2822`, before the `wrapText` branch at `:2849`, whose long mode is set at `:2864`. Deciding what "complete" means here is not this cleanup's call, so the plan stays where its follow-ups are visible. |
 | [168-notouch-layout-overflows.md](../168-notouch-layout-overflows.md) | Carries a `## Still open` section and unclosed 320x240 and Display page items. |
 | [17-imu-gestures.md](../17-imu-gestures.md) | Merged as #45, but it names the StickS3 deep wake path as "for a later PR. Not implemented here", and no other plan owns that work. |
 | [173-review-feedback.md](../173-review-feedback.md) | Stays with plan 173. |
