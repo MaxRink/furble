@@ -990,18 +990,25 @@ void eventHandler(void *, esp_event_base_t eventBase, int32_t eventId, void *eve
   // storage: a queued NTP start declines while g_GotIp is clear. This path
   // stays allocation-free and non-blocking, like the rest of the handler.
   if ((eventBase == IP_EVENT) && (eventId == IP_EVENT_STA_LOST_IP)) {
-    bool lost = false;
+    bool cleared = false;
+    bool held = false;
     {
       std::lock_guard<std::mutex> lock(g_StateMutex);
       // A deliberate stop already cleared the cache; that is not a lease loss.
       if (g_ConnectRequested) {
+        held = g_GotIp;
         g_GotIp = false;
         g_Ip.clear();
-        lost = true;
+        cleared = true;
       }
     }
-    if (lost) {
+    // esp-netif arms the ip-lost timer at every DHCP start, so a station that
+    // never held an address still gets this event on each retry. Only a held
+    // address is a loss worth a warning.
+    if (held) {
       ESP_LOGW(LOG_TAG, "WiFi lost its IP address, waiting for DHCP");
+    }
+    if (cleared) {
       notify(NOTIFY_EVENT);
     }
     return;
@@ -1270,21 +1277,28 @@ WiFi::status_t WiFi::getStatus(void) {
   return status;
 }
 
-bool WiFi::hasAssignedAddress(void) {
+std::string WiFi::assignedAddress(void) {
   // Ask esp-netif rather than the cache: this is the same live question
-  // MQTT::networkReady() asks of every netif, and it stays false while a lease
-  // is lost even before the event handler runs.
+  // MQTT::networkReady() asks of every netif, and it stays empty while a lease
+  // is lost even before the event handler runs. The string comes from the same
+  // read as the answer, so a caller never sees an address without a lease or a
+  // lease without its address.
   esp_netif_t *netif = nullptr;
   {
     const std::lock_guard<std::mutex> lock(g_InitMutex);
     netif = g_StaNetif;
   }
   if ((netif == nullptr) || !esp_netif_is_netif_up(netif)) {
-    return false;
+    return {};
   }
 
   esp_netif_ip_info_t info = {};
-  return (esp_netif_get_ip_info(netif, &info) == ESP_OK) && (info.ip.addr != 0);
+  if ((esp_netif_get_ip_info(netif, &info) != ESP_OK) || (info.ip.addr == 0)) {
+    return {};
+  }
+  char ip[16] = {};
+  esp_ip4addr_ntoa(&info.ip, ip, sizeof(ip));
+  return ip;
 }
 
 #if defined(FURBLE_WIFI_HOST_TEST)

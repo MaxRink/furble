@@ -2358,6 +2358,7 @@
         "eth.reset",
         "eth.dhcp",
         "eth.reconnect",
+        "eth.lease_lost_live",
         "wifi.fallback"
       ],
       "status": "modeled",

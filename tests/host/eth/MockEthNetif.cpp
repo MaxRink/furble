@@ -37,6 +37,7 @@ bool MockEthNetif::start(void) {
 
 void MockEthNetif::stop(void) {
   m_StopCalls.fetch_add(1);
+  m_Address.clear();
   m_Started = false;
 }
 
@@ -85,6 +86,7 @@ void MockEthNetif::emitLinkUp(void) {
 }
 
 void MockEthNetif::emitLinkDown(void) {
+  m_Address.clear();
   if (m_Started && m_Callback) {
     m_Callback(Event::LINK_DOWN, "");
   }
@@ -92,11 +94,13 @@ void MockEthNetif::emitLinkDown(void) {
 
 void MockEthNetif::emitGotIp(const std::string &ip) {
   if (m_Started && m_Callback) {
+    m_Address = ip;
     m_Callback(Event::GOT_IP, ip);
   }
 }
 
 void MockEthNetif::emitIpLost(void) {
+  m_Address.clear();
   if (m_Started && m_Callback) {
     m_Callback(Event::IP_LOST, "");
   }

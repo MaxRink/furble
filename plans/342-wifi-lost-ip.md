@@ -1,6 +1,9 @@
 # 342 - WebUI network state after a DHCP lease loss
 
-Status: implemented on `fix/wifi-lost-ip`, host coverage and docs included. It
+Status: merged as #485 (`7caf0468`). The four follow-ups that review rows 3 to
+6 recorded are implemented on `fix/342-status-ip-race`, see
+[Follow-up: one live answer for connected and ip](#follow-up-one-live-answer-for-connected-and-ip).
+The original PR, with host coverage and docs included,
 touches `src/FurbleWiFi.cpp`, `src/FurbleWebUI.cpp`, `include/FurbleWiFi.h`,
 `include/FurbleWebUI.h`, the WiFi and WebUI host doubles and tests,
 `sim/FurbleWiFi.cpp` and the matching docs. No hardware run: the defect and the
@@ -198,7 +201,8 @@ Recorded so the next reader does not rediscover them:
   `GOT_IP` filling the cache the page sends `connected:true` with an empty `ip`,
   which the embedded page renders as " -42 dBm" (`src/FurbleWebUI.cpp:157`). The
   window is one event-handler hop wide. The fix is a live string sibling of
-  `hasAssignedAddress()` that returns the address from the same query.
+  `hasAssignedAddress()` that returns the address from the same query; the
+  follow-up below implements it as `WiFi::assignedAddress()`.
 
 ## Docs
 
@@ -210,3 +214,148 @@ Recorded so the next reader does not rediscover them:
 
 Plan number 342 follows the branch sequence; plans merged in this checkout stop
 at 325 and 326-338 are in flight on other branches.
+
+## Follow-up: one live answer for connected and ip
+
+State: implemented on `fix/342-status-ip-race`, host coverage and docs
+included. No hardware run, for the same reason as the original PR: the defect
+and the fix are interface bookkeeping, and the host doubles drive the
+production handler, the production WebUI and the production W5500 transport.
+It closes review rows 3 to 6 of [342-review-feedback.md](342-review-feedback.md).
+
+### Defects confirmed in code
+
+- `/api/status` took `connected` from the live netif
+  (`WiFi::hasAssignedAddress()`) and `ip` from the cache (`WiFi::getStatus().ip`),
+  two reads of two sources. Between esp-netif writing the lease and the
+  `GOT_IP` handler filling `g_Ip` the page sent `connected:true` with an empty
+  `ip`. The new `webui-handler` case empties the cache while the live address
+  is held and fails on the pre-fix `src/FurbleWebUI.cpp` with
+  `FAIL: the status page sent connected:true with an empty ip before GOT_IP`.
+- The wired half was a cache and two reads. `Ethernet::isConnected()` and
+  `Ethernet::getIP()` returned the event-maintained `g_Connected` and `g_IP`,
+  which only `IP_EVENT_ETH_LOST_IP` cleared, and that event waits for the
+  120 s ip-lost timer. The WebUI and `/api/status` also called the two getters
+  under separate lock acquisitions, so an `IP_LOST` between them gave the same
+  connected-with-empty-ip pair. `WiFi`'s wired deferral (`wiredNetworkActive()`)
+  read the same stale cache, so a wired lease loss held the station off for up
+  to two minutes.
+- The netif-up half of `hasAssignedAddress()` was untested: the double
+  returned true unconditionally.
+- "WiFi lost its IP address, waiting for DHCP" was logged on every DHCP retry
+  with no address held.
+
+### Fix
+
+- `WiFi::assignedAddress()` replaces the body of `hasAssignedAddress()`: one
+  `esp_netif_is_netif_up` plus `esp_netif_get_ip_info` read, formatted with
+  `esp_ip4addr_ntoa`, empty when there is no lease. `hasAssignedAddress()` is
+  now its inline wrapper, so the gate and the page cannot disagree. The
+  simulator implements `assignedAddress()` from its fake station state.
+- `/api/status` takes `ip` from that answer, falls back to `Ethernet::getIP()`
+  on a wired build, and sets `connected` to `!ip.empty()`. The cached
+  `WiFi::status_t` is read only for the RSSI.
+- `Ethernet::Transport` gained `assignedAddress()`, the netif's live address.
+  `EspEthTransport` answers it from the same two esp-netif calls, which are
+  plain loads of the lwIP netif in the pinned SDK, so they are safe under the
+  state lock. `Ethernet::getIP()` returns it while the events say link-up and
+  connected, under `g_StateMutex`, and `isConnected()` is `!getIP().empty()`.
+  The lock is what keeps the transport alive for the call: `stop()` clears
+  `g_Transport` under it before stopping and freeing the transport. The cached
+  `g_IP` stays only for the network-up callback's change detection.
+- The lost-IP handler captures the previous `g_GotIp` under `g_StateMutex` and
+  logs only when an address was held. The cache clear and the worker wake are
+  unchanged.
+
+The public API did not grow on the Ethernet side: `getIP()` and
+`isConnected()` keep their names and became one answer.
+
+One behaviour change follows from that. `wiredNetworkActive()` in
+`src/FurbleWiFi.cpp` reads `Ethernet::isConnected()`, so a DHCP NAK or an
+expired wired lease now ends the station deferral on the next 5 s
+`serviceWiredDeferral()` check instead of after `IP_LOST`. The station re-arms
+its join, and `serviceConnectedWired()` hands the network back when the wire's
+next lease arrives. A loss shorter than the 120 s timer used to be invisible to
+the station, so a flapping DHCP server now costs one station join per real
+lease loss. That is the intended direction: the node keeps a working network
+instead of advertising a dead wired one.
+
+`tools/stack_budget.json` gained an `indirect` rule for the new virtual call:
+`Ethernet::getIP()` to `EspEthTransport::assignedAddress()`, the only
+`Transport` the firmware links. Without it the walk stopped at `getIP()` and
+reported a silent lower bound for `main`, `wifi` and `webui` on
+waveshare-s3-eth. The rule is unscoped because every task that reaches
+`getIP()` reaches the same implementation; the review proposed scoping it to
+`wifi` and `webui`, which would have left `main` unresolved. The demangled
+caller is `static std::string Furble::Ethernet::getIP()`, so the pattern is
+anchored at the end only. The two unlabelled indirect sites the walk lists in
+each `assignedAddress()` body are ROM `memset` longcalls (`l32r` then `callx8`
+to `0x400011e8`) for the zeroed `info` and `ip[16]`; the call graph also
+carries `memset` as a direct edge, so they need no rule.
+
+### Tests
+
+| Target | New case | Reverted behaviour | Result |
+| :--- | :--- | :--- | :--- |
+| `webui-handler` | cache empty, live address held | pre-fix `src/FurbleWebUI.cpp` | `FAIL: the status page sent connected:true with an empty ip before GOT_IP` |
+| `ethernet-transport` | `MockEthNetif::setAddress("")` with no event | `getIP()`/`isConnected()` read the cache | `FAIL: a silent lease loss keeps Ethernet connected` |
+| `boundary-ethernet-w5500` | netif address zeroed with no event, then netif down with an address | same | three `ETH FAIL` lines, including `a lost lease kept Ethernet connected until IP_LOST` |
+| `real-wifi-lifecycle` | a second `LOST_IP` with no address held | log gated on `cleared` instead of `held` | `FAIL: a DHCP retry with no address held logged a lost IP` |
+| `real-wifi-lifecycle` | `station_up = false` with an address | `esp_netif_is_netif_up` check removed | `FAIL: a down netif with an address read ready` |
+| `webui-handler-eth` | wired-only node: live wired address, then a lease lost with no event | `getIP()` reads the cache | `FAIL: the network gate stayed open after a wired lease loss` and `FAIL: the status page kept a lost wired lease` |
+
+`webui-handler-eth` builds the same `webui_handler_test.cpp` with
+`FURBLE_ETHERNET=1` and links the production `src/FurbleEthernet.cpp` over
+`MockEthNetif`, so the wired branches of `networkReady()` and `/api/status`
+run. It asserts `"connected":true,"ip":"198.51.100.20","rssi":null` on a lease
+and `"connected":false,"ip":""` after the silent loss. The W5500 boundary run
+prints `eth.lease_lost_live connected=0 ip=empty before_event=1`, which
+`run-boundary-conformance.sh`, `hw-boundary-waveshare-eth.txt` and the
+`boundary.waveshare_eth` entry in `sim/coverage/hardware_quirks.json` now
+require.
+
+`real-wifi-lifecycle` also asserts `assignedAddress()` returns the live address
+before `GOT_IP` fills the cache. The W5500 boundary double gained
+`esp_netif_is_netif_up` and `esp_netif_get_ip_info` over a netif state that the
+link and IP emitters move as esp-netif does, and `MockEthNetif` tracks its
+address the same way (set on `GOT_IP`, cleared on link down, `IP_LOST` and
+stop).
+
+### Not included
+
+The console `eth status` command from plan 349 needs speed and duplex through
+`esp_eth_ioctl`, a new transport call, a console command and three doc
+surfaces. It shares only `getIP()` with this change, so it stays in plan 349.
+
+### Validation
+
+- Host suite: `ctest` passes 238 of 238.
+  `sh tools/run_sanitized_host_tests.sh --clean` passes 234 of 234 under ASan
+  and UBSan.
+- `sh sim/scripts/run-boundary-conformance.sh`: 29 of 31 pass. The two others,
+  `boundary-platform-rail` and `boundary-platform-timed-wake`, report "Not
+  Run" because the runner's `--target` list does not build them; it predates
+  #493 and #533, which added them. Both pass in the full host build above.
+  This gap is on master and is not changed here.
+- `sim/scripts/run-e2e.sh sim/scenarios/e2e` on the StickS3 simulator: all 289
+  scenarios pass. `sh sim/scripts/check-doc-tokens.sh` passes.
+- `FURBLE_VERSION=dev FURBLE_TEST=0 pio run -e m5stick-s3` and
+  `-e waveshare-s3-eth` build, and `tools/check_size_budget.py` passes both:
+  m5stick-s3 flash 1,898,912, DRAM 46,800 of 48,128; waveshare-s3-eth flash
+  1,561,440, DRAM 46,240 of 48,128. `tools/stack_budget.py --env
+  waveshare-s3-eth` passes the three WebUI tasks. No sdkconfig changed.
+- `python3 tools/pre_review.py --base origin/master` passes.
+
+After the review round (stack rule, `webui-handler-eth`, the new token):
+
+- `ctest` passes 239 of 239, the extra one being `webui-handler-eth`.
+  `run_sanitized_host_tests.sh --clean` passes 235 of 235.
+- `run-boundary-conformance.sh` is unchanged at 29 of 31, with the same two
+  "Not Run" targets, and finds the `eth.lease_lost_live` token.
+- `pio run -e waveshare-s3-eth` and `-e waveshare-s3-eth-debug` build.
+  `check_size_budget.py` passes both: the debug image is flash 2,029,056,
+  DRAM 55,360 of 56,320. `stack_budget.py` passes both with no unresolved
+  `getIP()` site; with the rule removed from a manifest copy the debug walk
+  lists one on each of `main`, `wifi` and `webui`. Worst cases are unchanged:
+  debug `wifi` 3,760 of 4,352 and `webui` 3,920 of 4,352, release `wifi` 2,960
+  and `webui` 3,056 of 4,096.
