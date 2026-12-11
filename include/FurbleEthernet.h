@@ -39,7 +39,7 @@ class Ethernet {
      * cache alone keeps a dead address. Called under the Ethernet state lock:
      * it must not block or emit a callback.
      */
-    virtual std::string assignedAddress(void) = 0;
+    virtual std::string assignedAddress(void) { return {}; }
   };
 
   using NetworkUpCallback = std::function<void(const std::string &)>;
