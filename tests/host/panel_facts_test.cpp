@@ -75,7 +75,7 @@ void checkList(const uint8_t (&list)[N], const std::vector<Expected> &expected, 
     const auto &g = got[i];
     const auto &e = expected[i];
     const bool same = g.command == e.command && g.argCount == e.args.size()
-                      && std::memcmp(g.args, e.args.data(), e.args.size()) == 0
+                      && (e.args.empty() || std::memcmp(g.args, e.args.data(), e.args.size()) == 0)
                       && g.hasDelay == (e.delayMs >= 0) && (!g.hasDelay || g.delayMs == e.delayMs);
     if (!same) {
       std::fprintf(stderr, "FAIL: %s entry %zu (command 0x%02X)\n", name, i, e.command);
