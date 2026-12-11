@@ -234,6 +234,23 @@ Images shared by two boards (StickC Plus/Plus2, Core2/Tough) must not set it.
 before the first probe and nothing drives the W5500 pins GPIO 9 to 14.
 Assigning the pin alone did not suppress them; plan 352 records the defect.
 The headless S3 profile stays unpinned because it may run on a StickS3.
+The three LilyGO images also pin `board_M5StampS3` and answer the board row
+from `Board::compiledProfile()`.
+
+The three LilyGO environments are single-board images outside the release,
+Pages and web-installer matrices, and none has run on a device.
+`lilygo-tdeck` (octal PSRAM) and `lilygo-twatch-ultra` (quad PSRAM) are in the
+`main.yml` firmware matrix with their `-debug` profiles, so CI builds all four
+and checks them against `tools/size_budget.json` and `tools/stack_budget.json`.
+`lilygo-tbeam-supreme` and its `-debug` profile are built only by
+`reproducible.yml`, against the same two budgets. Each LilyGO `-debug` env
+merges `sdkconfig.debug`, the stack protector, the PSRAM memtest and the flash
+coredump. A LilyGO sdkconfig's PSRAM mode is a board fact: `lilygo-family` and
+`board-profile-lilygo-*` read it and fail a facts or row pin on the memory SPI
+lines that mode takes. All three pass `-DFURBLE_LILYGO=1` to CMake, which links
+the facts, the shared I2C adapter on `esp_driver_i2c` and the AXP2101 rail-plan
+backend; `lilygo-family-*`, `axp-power` and `i2c-adapter` are their host tests
+(plan 394).
 `python3 tools/check_m5gfx_pinning.py --env <env> --require-source` runs after
 each firmware build and fails when a pin stops taking effect.
 

@@ -112,8 +112,8 @@
       }
     },
     "profile-tbeam-supreme": {
-      "min_internal_free": 197264,
-      "min_internal_largest": 197264,
+      "min_internal_free": 196128,
+      "min_internal_largest": 196128,
       "max_leaks": 0,
       "components": {
         "main_stack": 12288,

@@ -1195,10 +1195,12 @@ class UI {
    *
    * The UI's three roles are LEFT, SELECT and RIGHT: two directions and an
    * activate. A LilyGO board fills them from its own hardware through
-   * Furble::LilyGo::Buttons, which merges the trackball, the side button and
-   * the keyboard's Enter and Backspace into the same three roles. The
-   * trackball's up and down switches take the LEFT and RIGHT roles because
-   * every list in the UI is one-dimensional.
+   * Furble::LilyGo::Buttons, which merges the trackball, the side button, the
+   * AXP2101 power key and the keyboard's Enter and Backspace into the same
+   * three roles. A roll of the trackball's up and down lines steps LEFT and
+   * RIGHT because every list in the UI is one-dimensional. A two-control board
+   * (the T-Watch Ultra, the T-Beam) leaves one role with no switch, which then
+   * reads released forever; the focus still moves, one way, and wraps.
    */
   static void navLeftRead(lv_indev_t *drv, lv_indev_data_t *data);
   static void navSelectRead(lv_indev_t *drv, lv_indev_data_t *data);
@@ -1211,8 +1213,6 @@ class UI {
   static void buttonBRead(lv_indev_t *drv, lv_indev_data_t *data);
   static void buttonCRead(lv_indev_t *drv, lv_indev_data_t *data);
   static void touchRead(lv_indev_t *drv, lv_indev_data_t *data);
-  /** A key this board does not have: always released, never a press. */
-  static void buttonAbsentRead(lv_indev_t *drv, lv_indev_data_t *data);
 
   /** Get the navigation key assigned to an input device. */
   uint32_t inputKey(lv_indev_t *drv) const;

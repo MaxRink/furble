@@ -133,13 +133,13 @@ when the user was not on the Connected page.
 
 Four settings pages do something that disturbs an active connection:
 
-- Theme, `src/FurbleUI.cpp:2109-2122`, has a Restart button that calls
+- Theme, `src/FurbleUI.cpp:2103-2118`, has a Restart button that calls
   `esp_restart()`.
-- Touch calibration, `src/FurbleUI.cpp:2055-2067`, takes over the screen.
+- Touch calibration, `src/FurbleUI.cpp:2049-2061`, takes over the screen.
 - GPS enable and GPS baud, `src/FurbleUI.cpp:1530` and `:1531-1546`, call
   `reloadSetting()`, which cycles the Grove 5 V rail through
   `M5.Power.setExtOutput` at `src/FurbleGPS.cpp:118` and `:128`.
-- TX Power, `src/FurbleUI.cpp:2140-2176`, calls `control.setPower()` on release,
+- TX Power, `src/FurbleUI.cpp:2125-2161`, calls `control.setPower()` on release,
   which changes the radio while connected.
 
 Show a message box when one of these pages is opened during an active

@@ -47,8 +47,8 @@ Verified current state:
 - `lib/furble/Camera.cpp:27-30` stores the level passed to `connect()`.
 - `src/FurbleControl.cpp:106` passes `m_Power`, set by
   `Control::setPower()` at `src/FurbleControl.cpp:1806` from the UI slider at
-  `src/FurbleUI.cpp:12419`.
-- `src/FurbleUI.cpp:1997-2040` is the TX Power page: a slider with range 0 to 2
+  `src/FurbleUI.cpp:12404`.
+- `src/FurbleUI.cpp:1991-2034` is the TX Power page: a slider with range 0 to 2
   that saves on `LV_EVENT_RELEASED`.
 - No file in `src/`, `include/` or `lib/` calls `getRssi()` today. RSSI is only
   logged for advertisements at `lib/furble/Scan.cpp:31`.

@@ -93,7 +93,7 @@ minor.
   lingers with no connection indicator in the header (#40). The header has no
   connection icon (only reconnect/gps/battery, lines 303-306).
 - Harness note: the existing `ui.connected` query gates on
-  `getState()==STATE_ACTIVE` (`src/FurbleUI.cpp:1923-1932`), which is stricter
+  `getState()==STATE_ACTIVE` (`src/FurbleUI.cpp:1917-1926`), which is stricter
   than the human-visible UI, so a lingering connected page would NOT be caught by
   that query. A laxer "page shows connected controls regardless of Control state"
   query is needed to test #40 once the drop hook exists.
@@ -122,7 +122,7 @@ minor.
 ### F6 - Remote shutter page (non-touch) leaves Back hidden and disabled (NEW, low)
 
 - Severity: minor / potential trap.
-- Static evidence: `src/FurbleUI.cpp:1701-1708`. Arriving from the connected page
+- Static evidence: `src/FurbleUI.cpp:1703-1710`. Arriving from the connected page
   (which disables+hides Back), the non-touch branch only adds HIDDEN and never
   clears DISABLED, so escape depends entirely on the hardware left long-press
   (`navigateBack`). Touch path re-enables correctly.

@@ -14,15 +14,29 @@ CLAUDE.md whose directory it touches.
   Pull requests build only the two mandatory Core debug profiles; master
   pushes and manual runs build every debug env, so the other debug size and
   stack budgets are checked on master. Releases build the six release envs and their matching debug profiles.
-- `lilygo-tbeam-supreme` is a seventh, bench-only environment: the first
-  non-M5 board (LilyGO T-Beam Supreme, ESP32-S3, 8 MB flash, 8 MB quad PSRAM,
-  AXP2101, 128x64 SH1106 OLED, GNSS on UART RX 9 / TX 8). It has its own
-  `-debug` variant, is not in the release, Pages or web-installer matrices, and
-  is built by `reproducible.yml` with both budgets. It pins M5GFX at the
-  display-less StampS3 only to take the no-probe return, answers the board row
-  from `Board::compiledProfile()`, drives the AXP2101 through `lib/hal` over
-  `HalBus`, the OLED through M5GFX's `Panel_SH110x`, and draws through the
-  `Furble::Display` seam. See `plans/390-tbeam-supreme-port.md`.
+- Three LilyGO single-board envs, none in the release, Pages or web-installer
+  matrices and none run on a device. `lilygo-tdeck` (T-Deck and T-Deck Plus,
+  16 MB flash, 8 MB octal PSRAM) and `lilygo-twatch-ultra` (16 MB flash, 8 MB
+  quad PSRAM, CO5300 at its native 410x502 portrait) take 6 MiB dual-OTA slots
+  and are in the `main.yml` firmware matrix with their `-debug` profiles, so CI
+  builds all four and runs both budgets on them. `lilygo-tbeam-supreme`
+  (ESP32-S3, 8 MB flash, 8 MB quad PSRAM, AXP2101, 128x64 SH1106 OLED, GNSS on
+  UART RX 9 / TX 8) is the bench env, built with its `-debug` profile only by
+  `reproducible.yml`, with both budgets. All three pin M5GFX at the
+  display-less StampS3 only to take the no-probe return, answer the board row
+  from `Board::compiledProfile()` and draw through the `Furble::Display` seam
+  (`FURBLE_HAS_OWN_PANEL`). All three take their wiring from their
+  `include/FurbleLilyGo.h` facts row, which `FURBLE_LILYGO_ROW` picks: the Ultra
+  and the T-Beam run their AXP2101 rail plan through `lib/hal`, and every
+  LilyGO I2C device except the T-Beam OLED (M5GFX's `Panel_SH110x`) goes through
+  the one `I2c::Device` adapter on the ESP-IDF I2C master driver
+  (`plans/394-lilygo-hal.md`). Every LilyGO
+  `-debug` env merges `sdkconfig.debug`, the stack protector, the PSRAM memtest
+  and the flash coredump. `lilygo-family` and `board-profile-lilygo-*` read
+  each committed sdkconfig and fail a pin on the memory SPI lines its PSRAM
+  mode takes, so an octal setting on a quad board is a test failure, not a
+  boot loop. See `plans/387-lilygo-family-port.md` and
+  `plans/390-tbeam-supreme-port.md`.
 - The three 4 MB debug envs use size-optimized debug flags (`-Os -g2 -ggdb2`)
   to keep dual-OTA slots while retaining debug symbols, the assert() check and
   abort, the full `ESP_LOG_VERBOSE` log maximum and the `sdkconfig.debug`
@@ -449,14 +463,14 @@ check.
   `ESP_PM_APB_FREQ_MAX` (`components/esp_driver_rmt/src/rmt_common.c:230`).
   `src/FurbleIR.cpp` never sets `with_dma`, and furble raises the PM CPU
   maximum itself, 160 MHz by default
-  (`include/FurblePlatform.h:25-28`, `src/FurblePlatform.cpp:95`), where APB is
+  (`include/FurblePlatform.h:25-28`, `src/FurblePlatform.cpp:218`), where APB is
   80 MHz. The sdkconfig boot default is not what pins it. Setting `with_dma` on
   the S3 would swap that lock for `ESP_PM_NO_LIGHT_SLEEP` and let the 38 kHz
   carrier drift. When touching power management, audit every peripheral clock
   source.
 - Display sleep: the display releases `ESP_PM_APB_FREQ_MAX` while the panel
   sleeps and must reacquire it before `M5.Display.wakeup()`
-  (`src/FurbleUI.cpp:1879`, `src/FurbleUI.cpp:1900`). The dwell rule is per
+  (`src/FurbleUI.cpp:1873`, `src/FurbleUI.cpp:1894`). The dwell rule is per
   panel. ILI9342C needs 120 ms in both directions, Sleep Out to the next Sleep
   In and Sleep In to the next Sleep Out (V101 sections 8.2.11 and 8.2.12,
   pages 100 and 101), and the ILI9341 copy carries the same pair. ST7789V
@@ -471,13 +485,13 @@ check.
   (`src/lgfx/v1/panel/Panel_LCD.cpp:101-107`,
   `src/lgfx/v1/LGFXBase.hpp:1436-1437`), so both 120 ms waits are furble's:
   `UI::sleepDisplay()` refuses a sleep within 120 ms of the last wake
-  (`src/FurbleUI.cpp:1950-1994`) and `UI::wakeDisplay()` waits the same interval
-  (`src/FurbleUI.cpp:1866-1910`) and `UI::wakeDisplay()` waits the same interval
-  before SLPOUT (`src/FurbleUI.cpp:1894-1897`). Together they satisfy all four
+  (`src/FurbleUI.cpp:1944-1988`) and `UI::wakeDisplay()` waits the same interval
+  (`src/FurbleUI.cpp:1860-1904`) and `UI::wakeDisplay()` waits the same interval
+  before SLPOUT (`src/FurbleUI.cpp:1888-1891`). Together they satisfy all four
   panels. The 5 ms needs no separate delay: after SLPIN the next panel command
   is the SLPOUT that the wake gate holds back 120 ms, and after SLPOUT the wake
   path writes only the brightness, which is the backlight, not a panel command
-  (`src/FurbleUI.cpp:1901`, `:1905`).
+  (`src/FurbleUI.cpp:1895`, `:1899`).
 - Never hold the Control mutex across a delay. The reconnect cancel deadlock
   bricked the device (buttons and USB dead) because furble disables all M5PM1
   power button gestures at boot. A retained `DL_LOCK` is cleared only by true
@@ -591,8 +605,11 @@ check.
 - `src/` + `include/`: app layer (tasks, UI, settings, GPS, platform).
 - `lib/furble/`: BLE camera protocol library, one class per vendor mode.
 - `lib/blowfish/`, `lib/preferences/`: support libs used by lib/furble.
-- `lib/hal/`: pure, host-tested chip drivers (AXP2101, BQ27220, XL9555,
-  SX1262 sleep) behind a register-bus seam. See plans/322. The SX1262 timing is
+- `lib/hal/`: pure, host-tested chip drivers (AXP2101, BQ25896, BQ27220,
+  CST9217, TCA8418, TCA9554, XL9555, SX1262 sleep) behind a register-bus seam.
+  See plans/322 and plans/401. No board wires BQ25896, CST9217, TCA8418 or
+  TCA9554 yet. The CST9217 register protocol is vendor-code-derived (SensorLib
+  at 93d109d3), because the Hynitron datasheet has no register map. The SX1262 timing is
   document-only: NRESET low typically 100 us (DS.SX1261-2.W.APP Rev 2.2, 8.1
   p. 53), BUSY 600 ns maximum from the NSS rising edge and held high through
   20 kOhm in sleep (8.3.1 p. 55), and the switching table 8-2 p. 56 gives the

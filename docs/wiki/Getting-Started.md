@@ -11,30 +11,32 @@ furble runs on these ESP32 boards:
 - M5Stack Core (320x240)
 - M5Stack Core2 (320x240, touch)
 - M5Tough (320x240, touch, untested)
-- LilyGO T-Beam Supreme (128x64 1-bit OLED, bench port, no device run yet)
 
-and on these LilyGO ESP32-S3 handhelds:
+and on these LilyGO ESP32-S3 boards, none of which has run on a device yet:
 
 - LilyGO T-Deck (320x240, trackball and keyboard)
 - LilyGO T-Deck Plus (the same board plus an onboard MIA-M10Q GNSS)
-- LilyGO T-Watch Ultra (502x410 AMOLED, one button, onboard GNSS)
+- LilyGO T-Watch Ultra (410x502 portrait AMOLED, BOOT and the power key,
+  onboard GNSS)
+- LilyGO T-Beam Supreme (128x64 1-bit OLED, BOOT and the PMIC key, L76K or
+  MAX-M10S GNSS)
 
-On the T-Deck the trackball moves the focus and its center switch activates the
-focused row; the keyboard's Enter activates and Backspace goes back, because the
-keyboard has no arrow keys. On the T-Watch Ultra the touch panel has no driver
-yet, so the single BOOT button can activate the focused row but cannot move the
-focus.
+On the T-Deck a roll of the trackball steps the focus and its center switch
+activates the focused row; the keyboard's Enter activates and Backspace goes
+back, because the keyboard has no arrow keys. On the T-Watch Ultra the touch
+panel has no driver yet: BOOT activates the focused row, a click of the power
+key moves the focus (it wraps at the top), and holding the power key for 0.8 s
+goes back. On the T-Beam Supreme BOOT moves the focus and the power key
+activates. All three LilyGO boards mount a microSD card, and the T-Watch Ultra
+and the T-Beam Supreme report their battery and can power off from the menu.
 
-furble defines eight firmware environments. Six are the release images;
+furble defines nine firmware environments. Six are the release images;
 M5Unified detects the exact M5 board at runtime, so one image covers an M5 board
-family. Each LilyGO board has its own image and those two are new: they are not
-in the release matrix or the web installer yet. See
-furble builds six release images plus one bench image. M5Unified detects the
-exact M5 board at runtime, so one image covers a board family. The T-Beam
-Supreme is not an M5 board and is not a release image yet: M5Unified cannot
-detect it, so that image carries its own board row and drives the AXP2101 PMIC
-and the SH1106 OLED directly. Its GPS receiver is detected at start, so an L76K
-unit and a MAX-M10S unit run the same image. See
+family. Each LilyGO board has its own image, and none of the three is in the
+release matrix or the web installer: CI builds the T-Deck and T-Watch Ultra
+images, and the reproducible build workflow builds the T-Beam Supreme bench
+image. The T-Beam's GPS receiver is detected at start, so an L76K unit and a
+MAX-M10S unit run the same image. See
 [Supported Hardware](Supported-Hardware) for the board to environment matrix.
 
 ## Flashing

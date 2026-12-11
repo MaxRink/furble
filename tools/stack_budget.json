@@ -117,7 +117,10 @@
       ],
       "envs": [
         "m5stack-core",
-        "m5stack-core2"
+        "m5stack-core2",
+        "lilygo-tdeck",
+        "lilygo-twatch-ultra",
+        "lilygo-tbeam-supreme"
       ]
     },
     {
@@ -132,7 +135,10 @@
         "m5stick-s3",
         "m5stack-core2",
         "waveshare-s3-eth",
-        "esp32-s3-headless"
+        "esp32-s3-headless",
+        "lilygo-tdeck",
+        "lilygo-twatch-ultra",
+        "lilygo-tbeam-supreme"
       ]
     },
     {
@@ -152,7 +158,10 @@
         "m5stick-s3",
         "m5stack-core2",
         "waveshare-s3-eth",
-        "esp32-s3-headless"
+        "esp32-s3-headless",
+        "lilygo-tdeck",
+        "lilygo-twatch-ultra",
+        "lilygo-tbeam-supreme"
       ]
     },
     {
@@ -172,7 +181,10 @@
         "m5stick-s3",
         "m5stack-core2",
         "waveshare-s3-eth",
-        "esp32-s3-headless"
+        "esp32-s3-headless",
+        "lilygo-tdeck",
+        "lilygo-twatch-ultra",
+        "lilygo-tbeam-supreme"
       ]
     },
     {
@@ -187,7 +199,10 @@
         "m5stick-s3",
         "m5stack-core2",
         "waveshare-s3-eth",
-        "esp32-s3-headless"
+        "esp32-s3-headless",
+        "lilygo-tdeck",
+        "lilygo-twatch-ultra",
+        "lilygo-tbeam-supreme"
       ]
     },
     {
@@ -202,7 +217,10 @@
         "m5stick-s3",
         "m5stack-core2",
         "waveshare-s3-eth",
-        "esp32-s3-headless"
+        "esp32-s3-headless",
+        "lilygo-tdeck",
+        "lilygo-twatch-ultra",
+        "lilygo-tbeam-supreme"
       ]
     }
   ],
@@ -273,6 +291,21 @@
         "::_connect\\(\\)$"
       ],
       "why": "Camera::connect calls the pure virtual Camera::_connect() (lib/furble/Camera.cpp:608), and GCC writes an indirect call there, so without this rule the walk stops at the wrapper and follows none of the vendor connect implementations. The rule names every linked _connect(), which over-approximates the other three indirect sites in the same function (the NimBLEClient virtuals at Camera.cpp:610, 651 and 665) and is the safe direction. The control task spends its life in this path."
+    },
+    {
+      "caller": "^(bool Furble::HAL::(RegisterBus|AXP2101|XL9555)::|Furble::AxpPower::)",
+      "targets": [
+        "^virtual bool Furble::I2c::Device::(read|write)\\(",
+        "^virtual void Furble::I2c::Device::delayUs\\("
+      ],
+      "why": "The lib/hal drivers reach their bus only through the RegisterBus virtuals (lib/hal/HalBus.h), and on the LilyGO images the one RegisterBus is I2c::Device, the shared I2C adapter (src/FurbleI2c.cpp, plan 394). The M5 images link no Device, so the rule matches nothing there."
+    },
+    {
+      "caller": "^Furble::AxpPower::Result Furble::AxpPower::bringUp\\(",
+      "targets": [
+        "Furble::\\{anonymous\\}::axpDelay\\(uint32_t\\)$"
+      ],
+      "why": "The only DelayMs the firmware passes is axpDelay, from axpBringUp() in src/FurblePlatform.cpp; the host test passes its own."
     }
   ],
   "panic": {

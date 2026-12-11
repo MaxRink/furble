@@ -9,16 +9,18 @@ wait 300
 assert hw.profile twatch-ultra
 assert hw.mcu esp32s3
 assert hw.flash_kb 16384
-assert hw.display 502x410
+assert hw.display 410x502
+assert hw.psram quad
 assert board.name TWatch-U
 
-# The AXP2101 is present and its rails are brought up, but this port does not
-# read its battery registers, so no telemetry column is claimed.
+# The AXP2101 runs the row's rail plan and reports the E-gauge, VBAT and the
+# charge direction (plans/394), so both sides claim the telemetry the T-Beam's
+# identical backend claims.
 assert hw.pmic axp2101
-assert hw.gauge none
+assert hw.gauge voltage_charge
 assert hw.battery present
-assert board.battery_voltage no
-assert board.battery_charging no
+assert board.battery_voltage yes
+assert board.battery_charging yes
 assert board.battery_mah 1100
 
 # A PCF85063A exists on the bus and this port does not drive it.
@@ -35,10 +37,10 @@ assert board.audio yes
 assert hw.ir no
 assert board.ir no
 
-# No power-off path in this port.
-assert hw.can_power_off no
-assert board.can_power_off no
-assert board.power_off_path no
+# The AXP2101 soft power off is the path, so the UI offers the policies.
+assert hw.can_power_off yes
+assert board.can_power_off yes
+assert board.power_off_path yes
 assert board.timed_wake none
 
 # The onboard MIA-M10Q, on the row's own pins.

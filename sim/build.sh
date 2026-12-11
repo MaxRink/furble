@@ -142,6 +142,7 @@ INCLUDES="\
 -I$ROOT/components/icons \
 -I$ROOT/lib/preferences \
 -I$ROOT/lib/furble \
+-I$ROOT/lib/hal \
 -I$ROOT/lib/blowfish \
 -I$ROOT/lib/testing/nimble \
 -I$ROOT/lib/testing/peer \
