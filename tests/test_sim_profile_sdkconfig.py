@@ -27,6 +27,7 @@ PROFILE_ENV = {
     # and current Basic units ship 16 MB, so the profile names the build.
     "core-4mb": "m5stack-core",
     "core2": "m5stack-core2",
+    "cores3": "m5stack-cores3",
     "headless-s3": "esp32-s3-headless",
     "waveshare-s3-eth": "waveshare-s3-eth",
 }

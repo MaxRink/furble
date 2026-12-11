@@ -50,9 +50,11 @@
 #endif
 
 // The console runs on the ESP32-S3 USB Serial/JTAG port, not on UART0. Every
-// LilyGO board here is an ESP32-S3 with the native USB port.
+// LilyGO board here is an ESP32-S3 with the native USB port, and so is the
+// CoreS3: its schematic routes the USB-C data pair to GPIO19/20 through 22 ohm
+// resistors, with no USB-UART bridge (plans/393-cores3-port.md).
 #if defined(FURBLE_M5STICKS3) || FURBLE_LILYGO_BOARD || defined(FURBLE_USB_CONSOLE) \
-    || defined(FURBLE_LILYGO_TBEAM_SUPREME)
+    || defined(FURBLE_LILYGO_TBEAM_SUPREME) || defined(FURBLE_M5STACK_CORES3)
 #define FURBLE_HAS_USB_SERIAL_JTAG_CONSOLE 1
 #else
 #define FURBLE_HAS_USB_SERIAL_JTAG_CONSOLE 0
@@ -114,9 +116,10 @@
 #define FURBLE_PANEL_135X240 0
 #endif
 
-// A 320x240 landscape panel. The Core family reaches it through M5Unified and
-// the T-Deck reaches it through its own lgfx device, but the UI layout tier is
-// the same, which is why the T-Deck port reuses the densest existing layout.
+// A 320x240 landscape panel. The Core family, the CoreS3 included, reaches it
+// through M5Unified and the T-Deck reaches it through its own lgfx device, but
+// the UI layout tier is the same, which is why the T-Deck port reuses the
+// densest existing layout.
 #if defined(FURBLE_M5COREX) || defined(FURBLE_LILYGO_TDECK)
 #define FURBLE_PANEL_320X240 1
 #else

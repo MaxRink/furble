@@ -23,6 +23,19 @@ CLAUDE.md whose directory it touches.
   from `Board::compiledProfile()`, drives the AXP2101 through `lib/hal` over
   `HalBus`, the OLED through M5GFX's `Panel_SH110x`, and draws through the
   `Furble::Display` seam. See `plans/390-tbeam-supreme-port.md`.
+- `m5stack-cores3` is an M5 board that is not yet in the release: the M5Stack
+  CoreS3 (not the SE), ESP32-S3, 16 MB flash, 8 MB quad PSRAM, AXP2101,
+  AW9523B, FT6336U touch, AW88298 speaker. M5Unified detects it, so the row is
+  `profileFor(board_M5StackCoreS3)`, and it takes the 320x240 Core tier with
+  `FURBLE_M5COREX` plus `FURBLE_M5STACK_CORES3`, which puts the console on USB
+  Serial/JTAG. It pins M5GFX at its own arm, which still tells the SE apart.
+  It has no front buttons, so the touch panel is its input and no
+  `setTouchButtonHeightByRatio()` strip is taken; the AXP2101 power key is
+  read as `M5.BtnPWR`, and a double click toggles the screen lock as on the
+  Core2. A CoreS3 SE on this image takes the same touch arm and the
+  conservative unknown row: untested, but operable. CI (`main.yml`) builds it and
+  its `-debug` variant with both budgets; release, Pages and the web installer
+  do not until a unit has run it. See `plans/393-cores3-port.md`.
 - The three 4 MB debug envs use size-optimized debug flags (`-Os -g2 -ggdb2`)
   to keep dual-OTA slots while retaining debug symbols, the assert() check and
   abort, the full `ESP_LOG_VERBOSE` log maximum and the `sdkconfig.debug`
@@ -462,11 +475,14 @@ check.
   pages 100 and 101), and the ILI9341 copy carries the same pair. ST7789V
   sections 9.1.11 and 9.1.12 and ST7796S V1.0 sections 9.2.12 and 9.2.13 need
   120 ms from Sleep Out to the next Sleep In only, plus 5 ms after SLPIN and
-  after SLPOUT before any other command. ILI9342C is the panel on three of
-  the seven board rows: the Core (whose image is also `m5stack-core-usb-debug`),
-  the Core2 and the Tough, which the Core2 image also serves. M5GFX 0.2.27 maps
-  all three rows to `Panel_ILI9342`, so the reverse wait is required on them and
-  the code keeps it.
+  after SLPOUT before any other command. ILI9342C is the panel on four of
+  the eight M5 display rows: the Core (whose image is also
+  `m5stack-core-usb-debug`), the Core2, the Tough, which the Core2 image also
+  serves, and the CoreS3, whose later units carry the ILI9342E. The ILI9342E
+  V100 carries the same 120 ms pair (sections 5.2.12 and 5.2.13, pages 165 and
+  166). M5GFX 0.2.27 maps all four rows to `Panel_ILI9342` (the CoreS3 through
+  its `Panel_M5StackCoreS3` subclass), so the reverse wait is required on them
+  and the code keeps it, for every board alike.
   M5GFX 0.2.27 sends the bare command and no delay
   (`src/lgfx/v1/panel/Panel_LCD.cpp:101-107`,
   `src/lgfx/v1/LGFXBase.hpp:1436-1437`), so both 120 ms waits are furble's:
@@ -510,12 +526,12 @@ check.
   mains power (plans/363).
 - M5Unified instantiates an RTC only when its writes to the PCF8563 family at
   0x51 are acknowledged. A BM8563 answers on the StickC, the StickC Plus, the
-  StickC Plus2, the Core2 and the Tough, so `M5.Rtc.isEnabled()` is true on
-  those five rows, and the AXP192's internal RTC is never reachable. Guard RTC
-  writes with `Board::profile().rtcOnBus`, not with the timed-wake kind, and do
-  not assume the flag tracks the timed wake: the boot IRQ clear is
-  `rtcOnBus && timedWake != RTC_ALARM`, which is live on the StickC, Core2 and
-  Tough.
+  StickC Plus2, the Core2, the Tough and the CoreS3, so `M5.Rtc.isEnabled()` is
+  true on those six rows, and the AXP192's internal RTC is never reachable. Guard
+  RTC writes with `Board::profile().rtcOnBus`, not with the timed-wake kind, and
+  do not assume the flag tracks the timed wake: the boot IRQ clear is
+  `rtcOnBus && timedWake != RTC_ALARM`, which is live on the StickC, Core2,
+  Tough and CoreS3.
 - S3 native USB Serial/JTAG resets the chip on each host port open: the host
   sets RTS 1 with DTR 0 (ESP32-S3 TRM v1.8, Table 33.3-2 p. 1248), and SRST
   resets the digital system but not the USB Serial/JTAG controller, so the port

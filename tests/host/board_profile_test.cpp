@@ -10,8 +10,9 @@
 //   knownBatteryBackedRtc()        TimeKeeper RTC backing
 //   Platform::getInstance()        RTC IRQ clear at boot, gated on the
 //                                  reachable RTC chip: a BM8563 answers at
-//                                  0x51 on the StickC, Plus, Plus2, Core2 and
-//                                  Tough and on no other row (plan 386)
+//                                  0x51 on the StickC, Plus, Plus2, Core2,
+//                                  Tough and CoreS3 and on no other row (plan
+//                                  386, plan 393)
 //   pinForBoard()                  IR pin
 //   isCoreBoard()                  SD slot
 //   boardName()                    boot screen name
@@ -63,6 +64,24 @@
 // belongs to another peripheral: the Core, where it is the internal I2C bus
 // with the IP5306 and MPU6886 on it, and the Waveshare ESP32-S3-ETH, where
 // GPIO13 is the W5500 SPI clock. See plans/336-gps-pin-seam.md.
+//
+// Plan 393 adds the CoreS3 row. It has no removed switch to copy from either;
+// every column is pinned to the document plans/393-cores3-port.md names for it:
+//
+//   battery     level, voltage and charging through the AXP2101 in M5Unified
+//               0.2.20 Power_Class, and no current, because getBatteryCurrent()
+//               returns 0 for the AXP2101 on the ESP32-S3. 500 mAh, CoreS3 page.
+//   rtc         a BM8563 at 0x51 on the internal bus (CoreS3 page I2C map), so
+//               rtcOnBus; its INT is the AXP2101 IRQ net, which reaches no SoC
+//               pin, so no timed wake; its backup footprint BAT1 is NC on the
+//               v1.0 schematic, so the row claims no backed calendar.
+//   sd, sound   a microSD slot on the panel SPI bus (CS G4) and the AW88298.
+//   gps         Port A G1/G2 from M5Unified's table, and the BUS_OUT 5 V pin
+//               that setExtOutput() switches through AW9523B P0_1.
+//   none        IR emitter, software LED, vibration motor, motion wake.
+//
+// The CoreS3 SE is a different board and this port does not claim it: it keeps
+// the unknown row.
 
 #include <cstring>
 #include <iostream>
@@ -183,7 +202,8 @@ const BootClear BOOT_CLEAR[] = {
     {m5::board_t::board_M5Tough, false},     // the alarm flag is the wake evidence
     {m5::board_t::board_M5StampS3, false},   // no chip on the bus
     {m5::board_t::board_unknown, false},     // no chip on the bus
-    {m5::board_t::board_M5StackCoreS3, false}, // falls to the unknown row
+    {m5::board_t::board_M5StackCoreS3, true},  // reachable chip, no alarm wake
+    {m5::board_t::board_M5StackCoreS3SE, false}, // falls to the unknown row
 };
 // clang-format on
 
@@ -213,10 +233,12 @@ const Expected EXPECTED[] = {
    MotionWake::NONE, -1, TimedWake::NONE, -1, false, false, false, false, false, 32,
    false, false, false, -1, false, false, false,
    GpsPinSource::NONE, -1, -1},
-  // Every other board the CoreS3 included.
+    {m5::board_t::board_M5StackCoreS3, "CoreS3", true, true, false, true, 500, false, true, -1, MotionWake::NONE, -1, TimedWake::NONE, -1, false, true, true, true, false, 32, true, false, false, -1, true, false, false,
+   GpsPinSource::BOARD_SUPPORT, -1, -1},
+  // Every other board, the CoreS3 SE included.
     {m5::board_t::board_unknown, "M5", false, false, false, false, 0, false, false, -1, MotionWake::NONE, -1, TimedWake::NONE, -1, false, false, true, true, false, 32, false, false, false, -1, false, true, false,
    GpsPinSource::BOARD_SUPPORT, -1, -1},
-    {m5::board_t::board_M5StackCoreS3, "M5", false, false, false, false, 0, false, false, -1, MotionWake::NONE, -1, TimedWake::NONE, -1, false, false, true, true, false, 32, false, false, false, -1, false, true, false,
+    {m5::board_t::board_M5StackCoreS3SE, "M5", false, false, false, false, 0, false, false, -1, MotionWake::NONE, -1, TimedWake::NONE, -1, false, false, true, true, false, 32, false, false, false, -1, false, true, false,
    GpsPinSource::BOARD_SUPPORT, -1, -1},
 };
 // clang-format on
@@ -438,6 +460,40 @@ int main() {
   tx = -2;
   check(!Furble::Board::gpsPins(custom, rx, tx), "NONE gps pins do not resolve");
   check(rx == -1 && tx == -1, "NONE leaves both gps pins at -1");
+
+#if defined(FURBLE_M5STACK_CORES3)
+  // The CoreS3 image. Unlike the LilyGO rows, this board is detected, so the
+  // row follows M5.getBoard() and the build's capabilities are what the board
+  // needs: the 320x240 Core tier, a microSD stack, VBUS sense through the
+  // AXP2101, M5Unified's internal I2C bus and the console on the native USB
+  // Serial/JTAG port, because the USB-C pair goes to GPIO19/20 directly.
+  {
+    static_assert(FURBLE_PANEL_320X240 && !FURBLE_PANEL_NARROW, "CoreS3 is the 320x240 tier");
+    static_assert(FURBLE_HAS_SD, "CoreS3 builds the SD stack");
+    static_assert(FURBLE_HAS_VBUS_SENSE, "CoreS3 reads VBUS through the AXP2101");
+    static_assert(FURBLE_HAS_INTERNAL_I2C, "CoreS3 opens M5Unified's internal bus");
+    static_assert(FURBLE_HAS_USB_SERIAL_JTAG_CONSOLE, "CoreS3 console is USB Serial/JTAG");
+    static_assert(!FURBLE_HAS_M5PM1 && !FURBLE_HAS_AXP2101_HAL && !FURBLE_LILYGO_BOARD,
+                  "CoreS3 power is M5Unified's, not a furble backend");
+    M5.board = m5::board_t::board_M5StackCoreS3;
+    const Profile &row = Furble::Board::profile();
+    check(&row == &Furble::Board::profileFor(m5::board_t::board_M5StackCoreS3),
+          "the CoreS3 image answers with the detected CoreS3 row");
+    check(&Furble::Board::compiledProfile() == &row, "compiledProfile follows detection on M5");
+    check(std::strcmp(row.name, "CoreS3") == 0, "CoreS3 name");
+    check(Furble::Board::clearsStaleRtcAlarm(row), "CoreS3 clears a stale BM8563 alarm flag");
+    M5.portAPin1 = 1;
+    M5.portAPin2 = 2;
+    int8_t rx = -2;
+    int8_t tx = -2;
+    check(Furble::Board::gpsPins(rx, tx) && rx == 1 && tx == 2,
+          "CoreS3 GPS pins are M5Unified's Port A, G1 and G2");
+    M5.board = m5::board_t::board_M5StackCoreS3SE;
+    check(&Furble::Board::profile() == &Furble::Board::profileFor(m5::board_t::board_unknown),
+          "the CoreS3 SE on this image gets the unknown row");
+    M5.board = m5::board_t::board_unknown;
+  }
+#endif
 
 #if FURBLE_HAS_AXP2101_HAL
   // The T-Beam Supreme image. No M5 board_t names this board, so the row comes
