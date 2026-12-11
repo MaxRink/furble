@@ -93,7 +93,7 @@ setTouchCalibrate`, `M5.getBoard()`, `M5.Power.getBatteryLevel/
 getBatteryCurrent`, `M5.Touch.isEnabled/getCount/getDetail`, and
 `M5.BtnPWR/BtnA/BtnB/BtnC` with `isPressed/isReleased/wasDoubleClicked`. Every
 one of those exists in the M5Unified PC build. The display flush at
-`src/FurbleUI.cpp:371-378` calls `M5.Display.pushImageDMA<uint16_t>`, which
+`src/FurbleUI.cpp:372-379` calls `M5.Display.pushImageDMA<uint16_t>`, which
 `Panel_sdl` implements. So the display and the buttons need no furble change at
 all.
 
@@ -152,8 +152,8 @@ What it buys:
 
 - Menu and layout iteration measured in seconds.
 - All five board geometries from one machine, by changing one build flag.
-- Deterministic screenshots. `src/FurbleUI.cpp:83` already calls
-  `lv_tick_set_cb(tick)` and `src/FurbleUI.cpp:380-382` routes that to
+- Deterministic screenshots. `src/FurbleUI.cpp:84` already calls
+  `lv_tick_set_cb(tick)` and `src/FurbleUI.cpp:381-383` routes that to
   `Platform::tick()`. The host build controls `Platform::tick()`, so it controls
   LVGL's clock. That makes animations and the 250 ms icon timer reproducible,
   which is what a golden image test needs.
@@ -197,13 +197,13 @@ What it does not model, and this is where furble dies:
   and it is a device that does not exist on real silicon, so using it means
   writing a QEMU-only display path that no hardware ever runs.
 - No BLE controller. There is no Bluetooth device in the machine at all.
-  `Furble::Device::init()` at `src/main.cpp:29` calls into NimBLE, which
+  `Furble::Device::init()` at `src/main.cpp:30` calls into NimBLE, which
   initialises the controller. That fails.
 - No IMU, no PMIC, no AXP. All of those are I2C anyway.
 
 To get a usable boot you would need a QEMU-specific build that skips
 `M5.begin()`, skips NimBLE, and routes the LVGL flush at
-`src/FurbleUI.cpp:371-378` to `esp_lcd_qemu_rgb` instead of
+`src/FurbleUI.cpp:372-379` to `esp_lcd_qemu_rgb` instead of
 `M5.Display.pushImageDMA`. That is the same abstraction layer Option 1 needs,
 built a second time, on an emulator that renders a display furble does not have,
 and it still cannot test BLE. Estimated two days minimum, with a permanent
@@ -216,7 +216,7 @@ above, so this is hypothetical.
 
 There is a narrower use that costs almost nothing: a CI job that boots the built
 image far enough to reach `app_main` and prints the version line at
-`src/main.cpp:25`, as a smoke test that the image is not corrupt and the
+`src/main.cpp:26`, as a smoke test that the image is not corrupt and the
 partition table is sane. That is worth maybe an hour and catches a real if rare
 class of bug. It is not a UI story.
 
@@ -270,7 +270,7 @@ disconnects with no real hardware in the room.
 The new idea here is a screenshot command over that console. It is cheaper than
 it sounds, and it does not need `LV_USE_SNAPSHOT`.
 
-`src/FurbleUI.cpp:371-378` is the flush callback. It receives every rendered
+`src/FurbleUI.cpp:372-379` is the flush callback. It receives every rendered
 region as an `lv_area_t` plus an RGB565 buffer, already byte swapped by
 `lv_draw_sw_rgb565_swap` on line 375. A debug build sets a capture flag from a
 console command, and the flush callback then writes each region to the console
@@ -281,7 +281,7 @@ a full frame, unswaps the bytes and writes a PNG.
 
 Cost and size. A StickS3 frame is 135 x 240 x 2, which is 64800 bytes, or about
 86 KB base64. Over USB-Serial/JTAG that is well under a second. Zero extra RAM,
-because the existing partial render buffers at `src/FurbleUI.cpp:125-126` are
+because the existing partial render buffers at `src/FurbleUI.cpp:126-127` are
 reused. Zero LVGL config change. Roughly 80 lines of firmware and 60 lines of
 host Python.
 
@@ -326,13 +326,13 @@ Files, all new:
   prefix handling, `-DM5GFX_BOARD=board_M5StickS3`, `-DM5GFX_SCALE=2`,
   `-DFURBLE_M5STICKS3`, `-DFURBLE_SIM`.
 - `sim/main.cpp`. The `lgfx::Panel_sdl::main(user_func, ...)` entry point from
-  M5Unified's `sdl_main.cpp`, calling the same sequence as `src/main.cpp:21-40`.
+  M5Unified's `sdl_main.cpp`, calling the same sequence as `src/main.cpp:21-41`.
 - `sim/shim/` on the include path: `M5PM1.h`, `driver/uart.h`,
   `esp_pm.h`, `esp_sleep.h`, `esp_bt.h`, `esp_random.h`, `esp_mac.h`,
   `esp_timer.h`, `esp_heap_caps.h`, `esp_log.h`, `nvs_flash.h`,
   `freertos/FreeRTOS.h` and `freertos/task.h`. Roughly 300 lines in total,
   mostly typedefs and no-ops. `heap_caps_aligned_alloc` maps to
-  `std::aligned_alloc` for `src/FurbleUI.cpp:125-126`.
+  `std::aligned_alloc` for `src/FurbleUI.cpp:126-127`.
 - `sim/shim/nimble/`. Declaration-only `NimBLEAddress.h`, `NimBLEClient.h`,
   `NimBLEDevice.h`, `NimBLEScan.h`, `NimBLEUUID.h`, `NimBLEConnInfo.h`,
   `NimBLEAdvertisedDevice.h`, `NimBLERemoteCharacteristic.h`,
@@ -377,7 +377,7 @@ thirty minute experiment and it decides the whole plan.
 Scope. Make the simulator reproducible and make it produce PNGs.
 
 - `sim/FurblePlatformSim.cpp` gains a virtual clock that only advances when the
-  driver says so. `src/FurbleUI.cpp:83` already routes LVGL's tick through
+  driver says so. `src/FurbleUI.cpp:84` already routes LVGL's tick through
   `UI::tick`, so this needs no furble change.
 - `sim/driver.cpp`. Reads a script of steps: press a key, advance the clock,
   capture. Uses `lv_indev` injection or synthetic SDL events.
@@ -414,9 +414,9 @@ Scope. Make the hard-to-reach UI states reachable from a script.
 - `sim/FurbleControlSim.cpp` gains commands to force each of the six
   `Control::state_t` values at `include/FurbleControl.h:24-37`.
 - `sim/FurblePlatformSim.cpp` gains a settable battery level and current for the
-  icon timer at `src/FurbleUI.cpp:159-181`.
+  icon timer at `src/FurbleUI.cpp:160-182`.
 - `sim/FurbleGPSSim.cpp` gains fix, no fix and stale fix modes for
-  `src/FurbleUI.cpp:1555-1589`.
+  `src/FurbleUI.cpp:1556-1590`.
 
 Effort: one day.
 
@@ -428,7 +428,7 @@ These are exactly the states that regress silently today.
 Depends on PR27. Independent of phases A to D and can be done by a different
 person.
 
-- `src/FurbleUI.cpp:371-378`, `UI::displayFlush`. Add a capture hook behind the
+- `src/FurbleUI.cpp:372-379`, `UI::displayFlush`. Add a capture hook behind the
   same compile-time gate PR27 uses.
 - `src/FurbleConsole.cpp` from PR27. Add a `screenshot` command that arms the
   hook, invalidates the active screen and disarms when the frame is complete.
@@ -442,7 +442,7 @@ remote UI verification for boards the developer does not own.
 ### Phase F, optional and much later: QEMU boot smoke test
 
 Only worth doing if someone wants it. A CI job that runs the built image under
-Espressif's QEMU and checks that the version line from `src/main.cpp:25`
+Espressif's QEMU and checks that the version line from `src/main.cpp:26`
 appears before the first crash. It will crash, at `M5.begin()` or at NimBLE
 init. The value is limited to catching a broken image or a broken partition
 table. Do not build a UI story on it.

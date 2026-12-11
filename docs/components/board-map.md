@@ -212,34 +212,34 @@ three.
 
 The panel datasheets require 120 ms between Sleep Out and the next Sleep In, and
 M5GFX does not enforce it, so the firmware does (`include/FurbleUI.h:1136`,
-`src/FurbleUI.cpp:1841-1844,1887-1894`).
+`src/FurbleUI.cpp:1842-1845,1887-1894`).
 
 | Rule | Behaviour | Citation |
 | :--- | :--- | :--- | :--- |
-| Sleep too soon after wake | refused, and the inactivity timer retries | `src/FurbleUI.cpp:1841-1845` |
-| Wake too soon after sleep | the UI task delays the remainder, then wakes | `src/FurbleUI.cpp:1887-1894` |
-| Frame in flight | `M5.Display.waitDMA()` before `sleep()` so the panel is never commanded to sleep mid transfer | `src/FurbleUI.cpp:1860-1863` |
-| Backlight | `ESP_PM_APB_FREQ_MAX` is released only after the panel is asleep and acquired before `wakeup()`, because M5GFX restores the backlight during wakeup | `src/FurbleUI.cpp:1881-1882,1897-1898` |
+| Sleep too soon after wake | refused, and the inactivity timer retries | `src/FurbleUI.cpp:1842-1846` |
+| Wake too soon after sleep | the UI task delays the remainder, then wakes | `src/FurbleUI.cpp:1888-1895` |
+| Frame in flight | `M5.Display.waitDMA()` before `sleep()` so the panel is never commanded to sleep mid transfer | `src/FurbleUI.cpp:1861-1864` |
+| Backlight | `ESP_PM_APB_FREQ_MAX` is released only after the panel is asleep and acquired before `wakeup()`, because M5GFX restores the backlight during wakeup | `src/FurbleUI.cpp:1882-1883,1897-1898` |
 | Dim then off | `DIM_TO_OFF_MS` is 30 s, measured from the moment the display entered DIM, so activity that restores the panel also restarts the dim dwell | `include/FurbleDisplayPolicy.h:11-23` |
 
 ### LVGL buffers
 
 Both draw buffers are `MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL` because they feed
-the SPI panel and cannot live in PSRAM (`src/FurbleUI.cpp:571-583`).
+the SPI panel and cannot live in PSRAM (`src/FurbleUI.cpp:572-584`).
 
 | Rule | Value | Citation |
 | :--- | :--- | :--- | :--- |
 | Largest panel | 320x240, the bound used for clamping | `include/FurbleUIMemory.h:12-13` |
 | Partial rows divisor | 15 | `include/FurbleUIMemory.h:20` |
 | Narrow panel width | at or below 160 px | `include/FurbleUIMemory.h:23` |
-| Single buffer | narrow panels use one buffer and wait for DMA before reporting the flush complete | `include/FurbleUIMemory.h:36-38`, `src/FurbleUI.cpp:580-604` |
+| Single buffer | narrow panels use one buffer and wait for DMA before reporting the flush complete | `include/FurbleUIMemory.h:36-38`, `src/FurbleUI.cpp:581-605` |
 | Bytes per buffer | width times partial lines, halved again on a narrow panel | `include/FurbleUIMemory.h:56-64` |
-| Second buffer missing | falls back to single buffering with a warning instead of aborting | `src/FurbleUI.cpp:594-604` |
-| First buffer missing | logs and aborts, because every sdkconfig aborts on a failed allocation | `src/FurbleUI.cpp:584-589` |
+| Second buffer missing | falls back to single buffering with a warning instead of aborting | `src/FurbleUI.cpp:595-605` |
+| First buffer missing | logs and aborts, because every sdkconfig aborts on a failed allocation | `src/FurbleUI.cpp:585-590` |
 
 Why it matters: the old fixed 320x240 pair wasted 11.8 KiB on the StickS3 and
 17.3 KiB on the StickC, all of it internal DMA-capable RAM that the optional
-HTTPS server needs (`src/FurbleUI.cpp:571-577`).
+HTTPS server needs (`src/FurbleUI.cpp:572-578`).
 
 ### Brightness floor
 

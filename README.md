@@ -341,6 +341,18 @@ HTTPS download is linked in this build, so the topic reports
 `transport_unavailable` and `ota status` still shows the last attempt and the
 boot rollback verdict.
 
+Every dual-OTA image checks its own health at boot. An image the bootloader
+started as pending verification is marked valid once NVS, the platform, BLE,
+the control task, 100 UI or headless loop passes and the internal heap floor
+all pass after 20 seconds of uptime, so WiFi, MQTT and the boot autoconnect
+have run first. A gate still failing 60 seconds after boot logs its name and
+returns the device to the previous slot, and a pending image that crashes or
+is reset before it is marked valid falls back too. That includes a power-off
+or a restart during the first 20 seconds of a healthy update. A factory image
+and an image already marked valid are never written. The verdict is logged
+under `ota_boot` and is not yet published on `state/ota`; see
+[MQTT and Home Assistant](docs/protocols/mqtt.md#ota-command-and-status).
+
 The same 8 MB and 16 MB profiles include an opt-in authenticated HTTPS WebUI.
 It stays closed until a companion password is configured. On the M5StickS3
 debug image, WiFi plus Bluetooth left about 6.8 KiB of internal RAM free before

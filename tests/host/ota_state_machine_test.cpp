@@ -412,17 +412,12 @@ bool testRollbackHealthContract() {
   healthy.serviceTicks = OTA::BootHealth::MIN_SERVICE_TICKS;
   healthy.freeHeap = 50000;
   healthy.heapFloor = 40000;
-  healthy.resetReason = OTA::ResetReason::PowerOn;
+  healthy.largestBlock = 10000;
+  healthy.largestBlockFloor = 6144;
+  healthy.uptimeSoaked = true;
   const OTA::BootDecision accepted = OTA::evaluateBootHealth(healthy);
   check(accepted.action == OTA::BootAction::MarkValid, "a healthy pending image is marked valid");
   check(accepted.failure == OTA::BootFailure::None, "healthy boot has no failure");
-
-  for (const OTA::ResetReason reason : {OTA::ResetReason::Software, OTA::ResetReason::DeepSleep}) {
-    OTA::BootHealth restart = healthy;
-    restart.resetReason = reason;
-    check(OTA::evaluateBootHealth(restart).action == OTA::BootAction::MarkValid,
-          "a non-crash restart can confirm a healthy image");
-  }
 
   const auto expectFailure = [](OTA::BootHealth input, OTA::BootFailure expectedFailure,
                                 const char *message) {
@@ -459,17 +454,16 @@ bool testRollbackHealthContract() {
   failed = healthy;
   failed.heapFloor = 0;
   expectFailure(failed, OTA::BootFailure::Heap, "missing heap floor rolls back at the deadline");
-  for (const OTA::ResetReason reason :
-       {OTA::ResetReason::Unknown, OTA::ResetReason::ExternalPin, OTA::ResetReason::Brownout,
-        OTA::ResetReason::Panic, OTA::ResetReason::TaskWatchdog,
-        OTA::ResetReason::InterruptWatchdog, OTA::ResetReason::OtherWatchdog,
-        OTA::ResetReason::Sdio, OTA::ResetReason::Usb, OTA::ResetReason::Jtag,
-        OTA::ResetReason::Efuse, OTA::ResetReason::PowerGlitch, OTA::ResetReason::CpuLockup}) {
-    failed = healthy;
-    failed.resetReason = reason;
-    expectFailure(failed, OTA::BootFailure::UnsafeReset,
-                  "unsafe or unknown reset rolls back conservatively at the deadline");
-  }
+  failed = healthy;
+  failed.largestBlock = failed.largestBlockFloor - 1;
+  expectFailure(failed, OTA::BootFailure::Heap,
+                "fragmented heap below largest-block floor rolls back at the deadline");
+  failed = healthy;
+  failed.uptimeSoaked = false;
+  const OTA::BootDecision soaking = OTA::evaluateBootHealth(failed);
+  check(soaking.action == OTA::BootAction::WaitForHealth,
+        "a healthy image is not marked valid before the soak uptime");
+  check(soaking.failure == OTA::BootFailure::Soak, "the soak is the named waiting gate");
 
   return g_Failures == before;
 }
@@ -479,7 +473,6 @@ bool testRollbackHealthNoOpOutsidePending() {
   const int before = g_Failures;
 
   OTA::BootHealth input;
-  input.resetReason = OTA::ResetReason::Panic;
   for (const OTA::RollbackState state :
        {OTA::RollbackState::Undefined, OTA::RollbackState::Valid, OTA::RollbackState::Invalid,
         OTA::RollbackState::Aborted}) {
@@ -491,23 +484,26 @@ bool testRollbackHealthNoOpOutsidePending() {
           "settled image reports that validation is not pending");
   }
 
-  input.rollbackState = OTA::RollbackState::ReadError;
-  check(OTA::evaluateBootHealth(input).action == OTA::BootAction::WaitForHealth,
-        "a rollback-state read error remains retryable");
-  check(OTA::evaluateBootHealth(input).failure == OTA::BootFailure::StateRead,
-        "a rollback-state read error is diagnosed distinctly");
-  input.validationDeadlineReached = true;
-  check(OTA::evaluateBootHealth(input).action == OTA::BootAction::MarkInvalidRollbackAndReboot,
-        "a rollback-state read error fails closed at the deadline");
-  input.rollbackState = OTA::RollbackState::New;
-  input.validationDeadlineReached = false;
-  check(OTA::evaluateBootHealth(input).action == OTA::BootAction::WaitForHealth,
-        "an unexpected NEW state remains retryable");
-  check(OTA::evaluateBootHealth(input).failure == OTA::BootFailure::UnexpectedState,
-        "an unexpected NEW state is diagnosed distinctly");
-  input.validationDeadlineReached = true;
-  check(OTA::evaluateBootHealth(input).action == OTA::BootAction::MarkInvalidRollbackAndReboot,
-        "an unexpected NEW state fails closed at the deadline");
+  // A mark would rewrite the active otadata entry, which need not be the
+  // running slot, so an unreadable or NEW state is reported and left alone.
+  struct UnusableCase {
+    OTA::RollbackState state;
+    OTA::BootFailure failure;
+  };
+  for (const UnusableCase entry : {
+           UnusableCase {OTA::RollbackState::ReadError, OTA::BootFailure::StateRead      },
+           UnusableCase {OTA::RollbackState::New,       OTA::BootFailure::UnexpectedState}
+  }) {
+    input.rollbackState = entry.state;
+    for (const bool deadline : {false, true}) {
+      input.validationDeadlineReached = deadline;
+      const OTA::BootDecision decision = OTA::evaluateBootHealth(input);
+      check(decision.action == OTA::BootAction::NoAction,
+            "an unusable rollback state never marks the image, even at the deadline");
+      check(decision.failure == entry.failure,
+            "an unusable rollback state is diagnosed distinctly");
+    }
+  }
 
   return g_Failures == before;
 }
@@ -523,18 +519,12 @@ bool testRollbackHealthTimingContract() {
         "the deadline is reached at the configured window");
   check(OTA::BootHealth::deadlineReached(OTA::BootHealth::VALIDATION_WINDOW_MS + 1),
         "time after the deadline remains expired");
-
-  check(OTA::validationWindowFitsWatchdog(0),
-        "a board without an external watchdog has no timing conflict");
-  check(OTA::validationWindowFitsWatchdog(OTA::BootHealth::VALIDATION_WINDOW_MS + 1),
-        "a watchdog outliving the window is compatible");
-  check(!OTA::validationWindowFitsWatchdog(OTA::BootHealth::VALIDATION_WINDOW_MS),
-        "a watchdog ending at the deadline has no scheduling margin");
-
-  // The StickS3 PM1 watchdog now outlives the validation window with a 15
-  // second scheduling margin, allowing rollback integration to run safely.
-  check(OTA::validationWindowFitsWatchdog(Furble::Watchdog::PM1_TIMEOUT_MS),
-        "the 45 second StickS3 watchdog covers the 30 second window");
+  check(OTA::BootHealth::MIN_UPTIME_MS == 20000 && OTA::BootHealth::VALIDATION_WINDOW_MS == 60000,
+        "the soak and the deadline are the documented 20 s and 60 s");
+  // The window outlives the watchdog on purpose: the loop that polls the check
+  // feeds it, and a watchdog reset of a pending image is a bootloader rollback.
+  check(Furble::Watchdog::PM1_TIMEOUT_MS < OTA::BootHealth::VALIDATION_WINDOW_MS,
+        "a wedged pending StickS3 boot is reset by the watchdog before the deadline");
 
   return g_Failures == before;
 }
@@ -542,35 +532,6 @@ bool testRollbackHealthTimingContract() {
 bool testEspIdfAdaptersAndDiagnostics() {
   std::cout << "test: ESP-IDF values and boot diagnostics have exhaustive stable mappings\n";
   const int before = g_Failures;
-
-  struct ResetCase {
-    int raw;
-    OTA::ResetReason expected;
-  };
-  const ResetCase resetCases[] = {
-      {0,  OTA::ResetReason::Unknown          },
-      {1,  OTA::ResetReason::PowerOn          },
-      {2,  OTA::ResetReason::ExternalPin      },
-      {3,  OTA::ResetReason::Software         },
-      {4,  OTA::ResetReason::Panic            },
-      {5,  OTA::ResetReason::InterruptWatchdog},
-      {6,  OTA::ResetReason::TaskWatchdog     },
-      {7,  OTA::ResetReason::OtherWatchdog    },
-      {8,  OTA::ResetReason::DeepSleep        },
-      {9,  OTA::ResetReason::Brownout         },
-      {10, OTA::ResetReason::Sdio             },
-      {11, OTA::ResetReason::Usb              },
-      {12, OTA::ResetReason::Jtag             },
-      {13, OTA::ResetReason::Efuse            },
-      {14, OTA::ResetReason::PowerGlitch      },
-      {15, OTA::ResetReason::CpuLockup        },
-  };
-  for (const ResetCase &entry : resetCases) {
-    check(OTA::resetReasonFromIdf(entry.raw) == entry.expected,
-          "each documented ESP-IDF reset reason is mapped");
-  }
-  check(OTA::resetReasonFromIdf(99) == OTA::ResetReason::Unknown,
-        "future reset reasons fail closed as unknown");
 
   struct RollbackCase {
     uint32_t raw;
@@ -608,11 +569,149 @@ bool testEspIdfAdaptersAndDiagnostics() {
       {OTA::BootFailure::Control,         "control"         },
       {OTA::BootFailure::ServiceLoop,     "service-loop"    },
       {OTA::BootFailure::Heap,            "heap"            },
-      {OTA::BootFailure::UnsafeReset,     "unsafe-reset"    },
+      {OTA::BootFailure::Soak,            "soak"            },
   };
   for (const FailureCase &entry : failureCases) {
     check(std::string(OTA::bootFailureName(entry.failure)) == entry.name,
           "every boot failure has a stable diagnostic name");
+  }
+
+  return g_Failures == before;
+}
+
+OTA::BootHealth healthyProbes() {
+  OTA::BootHealth probes;
+  probes.nvsReady = true;
+  probes.platformReady = true;
+  probes.bleReady = true;
+  probes.controlReady = true;
+  probes.freeHeap = 50000;
+  probes.heapFloor = 40000;
+  // poll() owns these four, so stale caller values must not leak through.
+  probes.rollbackState = OTA::RollbackState::Valid;
+  probes.serviceTicks = UINT32_MAX;
+  probes.uptimeSoaked = true;
+  probes.validationDeadlineReached = true;
+  return probes;
+}
+
+bool testBootMonitor() {
+  std::cout << "test: the boot monitor acts once, only after the health gates\n";
+  const int before = g_Failures;
+
+  // The slot read decides what can ever be pending.
+  check(OTA::rollbackStateFromSlotRead(OTA::SlotRead::Ok, 1U) == OTA::RollbackState::PendingVerify,
+        "an OTA slot read passes the raw state through");
+  check(OTA::rollbackStateFromSlotRead(OTA::SlotRead::NotOta, 1U) == OTA::RollbackState::Undefined,
+        "a factory image is never pending");
+  check(
+      OTA::rollbackStateFromSlotRead(OTA::SlotRead::NoRecord, 1U) == OTA::RollbackState::Undefined,
+      "a slot without an otadata record is never pending");
+  check(OTA::rollbackStateFromSlotRead(OTA::SlotRead::Failed, 1U) == OTA::RollbackState::ReadError,
+        "any other read failure stays a read error");
+
+  // Factory, unrecorded and settled images settle at once and are never written.
+  for (const OTA::SlotRead read : {OTA::SlotRead::NotOta, OTA::SlotRead::NoRecord}) {
+    OTA::BootMonitor monitor(OTA::rollbackStateFromSlotRead(read, 0U));
+    const OTA::BootDecision first = monitor.poll(OTA::BootHealth {}, 0);
+    check(first.action == OTA::BootAction::NoAction, "a non-OTA boot requests no action");
+    check(first.failure == OTA::BootFailure::NotPending, "a non-OTA boot reports not-pending");
+    check(monitor.settled(), "a non-OTA boot settles on the first poll");
+    check(monitor.poll(OTA::BootHealth {}, OTA::BootHealth::VALIDATION_WINDOW_MS).action
+              == OTA::BootAction::NoAction,
+          "a non-OTA boot never reaches the deadline action");
+  }
+  for (const OTA::RollbackState state :
+       {OTA::RollbackState::Valid, OTA::RollbackState::Invalid, OTA::RollbackState::Aborted,
+        OTA::RollbackState::Undefined}) {
+    OTA::BootMonitor monitor(state);
+    check(monitor.poll(healthyProbes(), 0).action == OTA::BootAction::NoAction,
+          "a settled image is never marked again");
+    check(monitor.settled(), "a settled image settles the monitor");
+  }
+
+  // A healthy pending image waits for the service loop and the soak, then is
+  // marked once.
+  {
+    OTA::BootMonitor monitor(OTA::RollbackState::PendingVerify);
+    for (uint32_t tick = 1; tick < OTA::BootHealth::MIN_SERVICE_TICKS; tick++) {
+      monitor.countServiceTick();
+      const OTA::BootDecision waiting = monitor.poll(healthyProbes(), tick);
+      if (waiting.action != OTA::BootAction::WaitForHealth
+          || waiting.failure != OTA::BootFailure::ServiceLoop) {
+        check(false, "a pending image is not marked valid before the service loop proves itself");
+        break;
+      }
+    }
+    monitor.countServiceTick();
+    const OTA::BootDecision soaking = monitor.poll(healthyProbes(), 1000);
+    check(soaking.action == OTA::BootAction::WaitForHealth,
+          "every gate passing before the soak uptime is not enough");
+    check(soaking.failure == OTA::BootFailure::Soak, "the soak is the named waiting gate");
+    check(monitor.poll(healthyProbes(), OTA::BootHealth::MIN_UPTIME_MS - 1).action
+              == OTA::BootAction::WaitForHealth,
+          "the last millisecond of the soak still waits");
+    check(!monitor.settled(), "a waiting monitor is not settled");
+    const OTA::BootDecision accepted =
+        monitor.poll(healthyProbes(), OTA::BootHealth::MIN_UPTIME_MS);
+    check(accepted.action == OTA::BootAction::MarkValid,
+          "the first poll after the soak with every gate passing marks the image valid");
+    check(monitor.settled(), "mark valid settles the monitor");
+    monitor.countServiceTick();
+    check(monitor.poll(healthyProbes(), OTA::BootHealth::MIN_UPTIME_MS + 1000).action
+              == OTA::BootAction::NoAction,
+          "mark valid is returned exactly once");
+  }
+
+  // The deadline comes from poll(), not from the caller's probe.
+  {
+    OTA::BootMonitor monitor(OTA::RollbackState::PendingVerify);
+    OTA::BootHealth stalled = healthyProbes();
+    stalled.controlReady = false;
+    for (uint32_t tick = 0; tick < 2 * OTA::BootHealth::MIN_SERVICE_TICKS; tick++) {
+      monitor.countServiceTick();
+    }
+    const OTA::BootDecision waiting =
+        monitor.poll(stalled, OTA::BootHealth::VALIDATION_WINDOW_MS - 1);
+    check(waiting.action == OTA::BootAction::WaitForHealth,
+          "a failing gate waits inside the window");
+    check(waiting.failure == OTA::BootFailure::Control, "the waiting gate is named");
+    const OTA::BootDecision rollback = monitor.poll(stalled, OTA::BootHealth::VALIDATION_WINDOW_MS);
+    check(rollback.action == OTA::BootAction::MarkInvalidRollbackAndReboot,
+          "a gate still failing at the deadline rolls back");
+    check(rollback.failure == OTA::BootFailure::Control,
+          "the rollback carries the failing gate for the log");
+    check(monitor.settled(), "a rollback settles the monitor");
+    check(monitor.poll(healthyProbes(), OTA::BootHealth::VALIDATION_WINDOW_MS + 1).action
+              == OTA::BootAction::NoAction,
+          "a rollback is requested exactly once, and a late healthy probe cannot undo it");
+  }
+
+  // An unusable slot read settles at once and is never written.
+  for (const OTA::RollbackState state : {OTA::RollbackState::ReadError, OTA::RollbackState::New}) {
+    OTA::BootMonitor monitor(state);
+    check(monitor.poll(healthyProbes(), 0).action == OTA::BootAction::NoAction,
+          "an unusable slot read requests no action");
+    check(monitor.settled(), "an unusable slot read settles the monitor");
+    check(monitor.poll(healthyProbes(), OTA::BootHealth::VALIDATION_WINDOW_MS).action
+              == OTA::BootAction::NoAction,
+          "an unusable slot read is not rolled back at the deadline");
+  }
+
+  // A control task that has not beaten since arm blocks the mark.
+  {
+    OTA::BootMonitor monitor(OTA::RollbackState::PendingVerify);
+    for (uint32_t tick = 0; tick < OTA::BootHealth::MIN_SERVICE_TICKS; tick++) {
+      monitor.countServiceTick();
+    }
+    OTA::BootHealth stalled = healthyProbes();
+    stalled.controlReady = false;
+    check(
+        monitor.poll(stalled, OTA::BootHealth::MIN_UPTIME_MS).failure == OTA::BootFailure::Control,
+        "a stalled control task is the named failing gate");
+    check(monitor.poll(healthyProbes(), OTA::BootHealth::MIN_UPTIME_MS + 250).action
+              == OTA::BootAction::MarkValid,
+          "the image is marked once the control task beats");
   }
 
   return g_Failures == before;
@@ -635,6 +734,7 @@ int main() {
   testRollbackHealthNoOpOutsidePending();
   testRollbackHealthTimingContract();
   testEspIdfAdaptersAndDiagnostics();
+  testBootMonitor();
 
   if (g_Failures != 0) {
     std::cout << "ota state machine harness: FAIL (" << g_Failures << " checks)\n";

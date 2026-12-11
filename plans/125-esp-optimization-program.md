@@ -1,7 +1,15 @@
 # ESP-IDF optimization program
 
 Implementation state (2026-11-13): master has six release envs on espressif32 6.13.0 with ESP-IDF 5.5.3; the IDF 5.4 baseline
-below is historical. `evaluateBootHealth` still has no caller and no `esp_ota_mark_app_*` call.
+below is historical.
+
+Implementation state (2026-11-28): the OTA boot health runtime integration has
+landed (see "OTA boot health runtime integration" below). `app_main()` arms
+`OTABoot`, both service loops poll it, and a PENDING_VERIFY image is marked
+valid only after the health check and a 20 s uptime soak, or rolled back at
+the 60 s deadline. Host
+and simulator gates pass; every hardware gate is still pending. The 125.1 to
+125.16 optimization slices remain documentation only.
 
 ## Motivation
 
@@ -432,6 +440,9 @@ watchdog timeout and feed period live in the dependency-light
 `include/FurbleWatchdog.h`, which is consumed by the firmware, simulator, and
 host test so this safety conclusion cannot drift from the armed PM1 setting.
 The longer timeout still needs a hardware-backed boot and recovery test.
+Superseded (2026-11-28): the runtime integration below moved the window to
+60 s and removed `validationWindowFitsWatchdog()`, because the loop that polls
+the check also feeds the watchdog; see "Watchdog" there.
 
 Latent rollback finding (2026-11-13). Every sdkconfig that builds an OTA
 image (the six release profiles and `esp32-s3-headless`) sets
@@ -454,3 +465,179 @@ Arduino sinks. So the bug is latent. Any future OTA wiring must run this
 health evaluator and call the mark-valid API after a healthy boot, or every
 updated image reverts on its second reboot. Plan 115 and plan 319 depend on
 it.
+
+## OTA boot health runtime integration
+
+Implementation state (2026-11-28): implemented, hardware-pending. A follow-up
+commit on the same branch closed two review findings: mark valid now waits for
+a 20 s uptime soak and the deadline moved to 60 s, and the reset reason is no
+longer a gate.
+
+Motivation. Every sdkconfig sets `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y`:
+the six release profiles, `esp32-s3-headless`, `lilygo-tbeam-supreme`,
+`lilygo-tdeck` and `lilygo-twatch-ultra` (checked with grep). The debug envs
+share those files and `m5stack-core-usb-debug` only replaces the partition
+choice, so it inherits the setting over its single factory app. Without a mark
+call every image an OTA client selects reverts on its second boot (the latent
+finding above). That blocked the plan 115 HTTPS client and plan 319.
+
+What the bootloader already does. Citations are to `framework-espidf@3.50503.0`.
+On every boot it turns a record still in PENDING_VERIFY into ABORTED
+(`components/bootloader_support/src/bootloader_utility.c:397-404`), and it
+moves a NEW record it selects to PENDING_VERIFY (`:447-451`). A pending image
+therefore runs exactly once: any reset before the mark, a crash, a watchdog
+or a user restart, rolls it back to the other slot when that slot holds an
+image. With no factory app and blank otadata it writes a VALID record for ota_0
+(`set_actual_ota_seq()`, `:491-502`), so a USB-flashed image reads VALID. The
+check only has to decide when a running pending image has proved itself, and to
+roll back one that runs but stays unhealthy.
+
+Design. The policy stays pure and host-tested in `include/FurbleOTA.h`:
+
+- `rollbackStateFromSlotRead()` maps how `esp_ota_get_state_partition()`
+  answered (`components/app_update/include/esp_ota_ops.h:394-404`,
+  `components/app_update/esp_ota_ops.c:1007-1040`). `ESP_ERR_NOT_SUPPORTED`
+  (the running app is a factory image) and `ESP_ERR_NOT_FOUND` (no otadata
+  partition, or no CRC-valid record for the running slot) both read as
+  `Undefined`, which settles as not pending. Any other error is `ReadError`.
+- `evaluateBootHealth()` settles `ReadError` and a running `NEW` as NoAction
+  with their own diagnostic names. Neither proves the running slot is the
+  pending one, and `esp_ota_mark_app_invalid_rollback()` rewrites the active
+  otadata entry (`esp_ota_current_ota_is_workable()`, `esp_ota_ops.c:904-942`),
+  which could be a VALID record of the other slot. The bootloader still
+  aborts a pending image the app cannot read.
+- The gates are NVS, platform, BLE, control, at least 100 service passes, the
+  heap floor and an uptime soak of `BootHealth::MIN_UPTIME_MS` (20 s). The
+  reset reason is not a gate: a pending image boots once, so
+  `esp_reset_reason()` describes how the previous image shut down, not this one.
+- `OTA::BootMonitor` drives the evaluator through one boot, state in and
+  action out. `poll()` fills the rollback state, the pass count, the soak and
+  the deadline (`BootHealth::VALIDATION_WINDOW_MS`, 60 s) itself, so a caller
+  cannot pass a stale value. Every decision except WaitForHealth settles it,
+  so a mark is returned at most once and never before every gate passes.
+
+Why 20 s and 60 s. A valid image is never rolled back again, so it must first
+live through the boot work that runs after `app_main()`. Before the soak the
+image was marked about 0.5 s (display, 5 ms loop) or 5 s (headless, 50 ms
+loop) after arm, before WiFi association, the MQTT and TLS connect, the WebUI
+start and the boot camera autoconnect. On the one measured StickS3 debug boot,
+WiFi associated at 4.6 s, took its lease at 5.7 s, MQTT connected at 6.8 s and
+the UI settled at 12.8 s (`docs/boot-timing.md`, Baseline). The first MQTT
+retry gap is 10 s (`MQTT::RETRY_INITIAL_MS`), so a first connect that fails is
+retried inside 20 s too. A crash in any of that work resets the still-pending
+image and the bootloader falls back. The 60 s deadline leaves a healthy board
+40 s after the soak to pass every gate. No per-board measurement of the other
+boards exists; the soak is a hardware gate below.
+
+A network gate was considered and left out. Plan 34 excludes WiFi and camera
+connects from the check on purpose (a device may be updated away from its
+access point or with every camera off), and "the service started" is already
+true when `arm()` runs, because `app_main()` starts WiFi, MQTT, the WebUI and
+the companion before it. What can fail after start is covered by the soak.
+
+The runtime seam is `include/FurbleOTABoot.h` and `src/FurbleOTABoot.cpp`.
+`arm()` runs at the end of `app_main()` after `BootScreen::finish()`. It reads
+the running slot once and records the fixed probes: the furble NVS namespace
+opens read only, `Platform::init()` has returned, the heap floor is the memory
+governor's RED floor (`MemoryPressure::ENTER[RED].freeBytes`, 8,192 bytes,
+which keeps room for one camera connect), and the control heartbeat.
+`service()` runs at the end of every `UI::task()` pass and every headless
+`vUITask()` pass, outside the UI mutex. Its first pass settles a slot that is
+not pending, logs it once and returns at the top of every later pass. For a
+pending image it adds the live probes: `NimBLEDevice::isInitialized()`, a
+control heartbeat newer than the one seen at arm time, and the internal 8-bit
+free heap. On MarkValid it calls `esp_ota_mark_app_valid_cancel_rollback()`.
+On MarkInvalidRollbackAndReboot it logs the failing gate first, calls
+`esp_ota_mark_app_invalid_rollback()`, which selects the previous slot without
+rebooting (`esp_ota_ops.h:362-373`), and restarts through `Platform::restart()`
+so the camera teardown and the watchdog disarm still run. A refused rollback
+(`ESP_ERR_OTA_ROLLBACK_FAILED`, `esp_ota_check_rollback_is_possible()` found no
+other app) is logged and the device keeps running, but the image stays
+PENDING_VERIFY: the next reset marks it ABORTED and the bootloader falls back
+to the other slot if it holds an image. A failed mark valid is logged; the
+next reset then rolls back the same way.
+
+`Control::heartbeat()` is a relaxed counter the control task bumps per loop
+pass. Its idle wait is 250 ms, so a beat after arm proves the task still drains
+its queue, which is the liveness the plan 34 check names, without posting a
+command into the state machine. `FurbleOTABoot.cpp` refuses to build without
+`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`.
+
+Watchdog. The 60 s window outlives the 45 s StickS3 PM1 watchdog on purpose,
+and the old `validationWindowFitsWatchdog()` assert that required the opposite
+is gone. The watchdog is fed by `Platform::update()` in the same loop pass that
+calls `service()`, so it never fires on a boot that can still pass the check.
+If the loop wedges, the watchdog resets a pending image, which the bootloader
+rolls back, which is the right outcome. The host test pins that the watchdog is
+shorter than the deadline, so a wedged pending StickS3 boot falls back within
+45 s. The arm and disarm paths are unchanged: `app_main()` applies the stored
+setting before the check exists and `Platform::restart()` disarms it before a
+rollback restart.
+
+Known cost. Any reset of a pending image before it is marked valid rolls it
+back, healthy or not, because that is how the bootloader treats PENDING_VERIFY.
+A user who restarts, powers off or unplugs a battery-less board during the
+first 20 s after an update gets the previous firmware back and has to update
+again. The soak widens that window from about a second to 20 s.
+
+Deviations from plan 34 and from the plan text above.
+
+- Plan 34 asked for a 30 s `esp_timer` with the reset reason as a gate. The
+  check is polled from the service loops instead, with a 20 s soak, a 60 s
+  deadline and no reset reason gate, for the reasons above. The action runs on
+  the main task with its 12 KiB stack rather than the 3.5 KiB `esp_timer` task,
+  and a rollback can call `Platform::restart()` from the same place the UI
+  restart does.
+- Plan 34 said to compile the check out when rollback is off. Every profile
+  sets it, so the file refuses to build without it instead.
+- Plan 34 named `esp_get_free_heap_size()`. The check reads the internal 8-bit
+  heap, which is what the memory governor sheds against, and uses the
+  governor's derived RED floor rather than a new number. A measured per-board
+  floor is a hardware gate below.
+- The deadline is measured from boot (`esp_timer_get_time()`), so a boot that
+  takes longer than 60 s to reach the service loop rolls back.
+- The verdict is logged under `ota_boot` but not handed to the MQTT status
+  record. `MQTT::setOTABootReport()` writes a member the MQTT owner task reads
+  with no lock, and no OTA handler is attached in production yet, so the hand
+  off lands with the plan 115 client, which must also guard that member.
+
+Evidence.
+
+- Host: `tests/host/ota_state_machine_test.cpp` covers every gate, the soak as
+  the last waiting gate, ReadError and NEW settling without a mark even at the
+  deadline, and in `testBootMonitor()` the slot read mapping, the factory and
+  unrecorded no-op, the pass count and then the soak before mark valid, the
+  first poll at 20 s marking, a mark returned exactly once, the deadline from
+  `poll()` and not from the probe, and the control heartbeat gate.
+  `boundary-headless-service` compiles the production `src/main.cpp` and
+  asserts that `app_main()` arms the check after `boot.finish` and that the
+  headless loop services it every pass.
+- Simulator: `src/FurbleOTABoot.cpp` runs unchanged against
+  `sim/shim/esp_ota_ops.h` and the OTA slot model.
+  `hw-ota-boot-health-valid.txt` keeps a healthy pending image unmarked at 17 s
+  and marks it by 23 s. `hw-ota-boot-health-heap-floor.txt` holds the internal
+  heap below the RED floor, keeps the image unmarked through 50 s and asks for
+  the rollback after 60 s, which the model refuses because it has no fallback,
+  so the image stays pending. `hw-ota-boot-health-factory.txt` proves no mark
+  call reaches a factory slot even past the deadline.
+- Firmware: `m5stick-s3`, `m5stick-s3-debug` and `m5stack-core-usb-debug` build,
+  and pass `check_size_budget.py` and `stack_budget.py`.
+
+Gates still open.
+
+- Simulator: the accepted rollback restart is not followed into the resumed
+  boot, because the OTA slot model lives in RAM and seeds are reapplied after a
+  `restart`. Closing it needs an otadata sidecar like the RTC one.
+- Hardware, StickS3 first: OTA an image, reboot twice and read
+  `esp_ota_get_running_partition()` and the slot state, which must stay on the
+  new slot and read VALID. Repeat with an image forced to fail one gate and
+  confirm the log names the gate and the device returns to the previous slot.
+  Repeat with an image that panics 10 s after boot and confirm the bootloader
+  falls back. Measure WiFi association, the lease, MQTT connect and the boot
+  autoconnect on every board and raise the soak if any lands near 20 s.
+  Confirm the 45 s PM1 watchdog boot and recovery with the longer timeout.
+  Measure the internal heap at the health point on every board and replace the
+  derived floor if it is not a safe margin below the measurement. Confirm the
+  factory image of `m5stack-core-usb-debug` logs not pending and writes nothing.
+- Release: this slice has no OTA client, so no production path can yet select
+  a new image; the gates above run once plan 115 links one.

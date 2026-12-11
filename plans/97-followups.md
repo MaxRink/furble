@@ -67,7 +67,7 @@ remediation batches. The batch is named in each GATED-ON tag.
   queue and posts the disconnect at the front, so a full queue cannot drop it
   (`src/FurbleControl.cpp:104`, 332f711a, #62), and `Control::disconnect()`
   waits on the target tasks with the caller's own bound instead of spinning on
-  the link (`src/FurbleControl.cpp:1056`, 633fd8f4, #128).
+  the link (`src/FurbleControl.cpp:1057`, 633fd8f4, #128).
   `control_disconnect_test` covers the dead-camera and clean-disconnect paths.
 - Force-complete on disconnect timeout. High. On timeout mark targets stopped,
   clear m_Targets under the mutex, setState(IDLE), log loudly. Never leave
@@ -85,7 +85,7 @@ remediation batches. The batch is named in each GATED-ON tag.
   `src/FurbleControl.cpp:42-47, 371-372`. READY-NOW.
   State: already fixed before this tranche, 633fd8f4 (#128). `disconnect()`
   moves the targets into the drain set under the mutex without running a
-  destructor, and `reapZombieTargets()` (`src/FurbleControl.cpp:1319`) frees
+  destructor, and `reapZombieTargets()` (`src/FurbleControl.cpp:1320`) frees
   only a target whose task has published m_Stopped, so the destructor skips
   its radio call while the lock is held. `control_zombie_cancel_test` and
   `control_reclaim_uaf_test` pin the drain and the reclaim.
@@ -178,11 +178,11 @@ remediation batches. The batch is named in each GATED-ON tag.
   CLAUDE.md warns about.
 - setConnSaver fan-out moved off the LVGL task. High leverage. Move the up-to
   18 s HCI fan-out to the control task via a command; document the watchdog
-  feeder decision. Source: plan 96 B9, `src/FurbleControl.cpp:640-645`.
+  feeder decision. Source: plan 96 B9, `src/FurbleControl.cpp:641-646`.
   READY-NOW.
   State: fixed in this tranche, d08621e2, PR #530. setConnSaver() publishes the value
   and wakes the control task, which applies it before any state work
-  (`src/FurbleControl.cpp:1691`, `src/FurbleControl.cpp:1708`), so the LVGL
+  (`src/FurbleControl.cpp:1692`, `src/FurbleControl.cpp:1709`), so the LVGL
   task never enters NimBLE for the toggle. `control_conn_saver_test` is the
   red-first regression. Deviation from the item text: a pending flag applied
   every tick replaces a new command, which keeps the request from being
@@ -194,10 +194,10 @@ remediation batches. The batch is named in each GATED-ON tag.
   stays in batch 7, unchanged.
 - Single cancel-callback registration. Low. Register the cancel event callback
   once at UI build time instead of per connect. Source: plan 96 B10,
-  `src/FurbleUI.cpp:1952-1953`. READY-NOW.
+  `src/FurbleUI.cpp:1953-1954`. READY-NOW.
   State: already fixed before this tranche, b90d5666 (#114). The handler is
   registered once when the connect message box is built
-  (`src/FurbleUI.cpp:9558`), and the cancel-single-disconnect simulator
+  (`src/FurbleUI.cpp:9559`), and the cancel-single-disconnect simulator
   scenario pins one disconnect per click.
 - Small library correctness. Low. gattRead returns true on failed reads;
   FujifilmSecure scan-end race loses a success; Scan::onResult unlocked
@@ -242,7 +242,7 @@ remediation batches. The batch is named in each GATED-ON tag.
 - PR #38 multi-connect row identity plus the fork/master diagnostics-page fix.
   Medium. Rows should store camera identity and re-resolve each tick; pause the
   diagnostics timer with the reconnect box. Source: plan 96 B8,
-  `src/FurbleUI.cpp:3758-3760`. GATED-ON: feat/25-multiconnect-ui (#38).
+  `src/FurbleUI.cpp:3759-3761`. GATED-ON: feat/25-multiconnect-ui (#38).
   State: already fixed before this tranche by #62 and #63. The Cameras rows are
   built from `Control::getTargetCameras()`, which hands out strong camera
   references, and the tick re-resolves them (`UI::camerasUpdate`), so a retired
@@ -396,7 +396,7 @@ remediation batches. The batch is named in each GATED-ON tag.
   destroyed, so nothing can publish into a client being torn down.
 - Hub heap headroom and env-gating. Medium, suspected. Run the min-free-heap
   soak on a non-PSRAM board before merge; consider gating the hub to S3 envs.
-  Source: plan 96 C9, `src/main.cpp:291-292`. GATED-ON: wifi restack.
+  Source: plan 96 C9, `src/main.cpp:292-293`. GATED-ON: wifi restack.
   State: still open, and it is a measurement plus a product decision, not code.
   The concern is a non-PSRAM Stick spending about 45 KB of driver plus a TLS peak
   on top of an already tight heap, and no host test or simulator run can answer
@@ -455,7 +455,7 @@ remediation batches. The batch is named in each GATED-ON tag.
 - Adaptive TX wrong-direction RSSI caveat. Low to medium, design note.
   getRssi measures the camera TX, so the step-down loop is open; document in
   plan 11 and optionally step up on supervision-timeout disconnects. Source:
-  plan 96 B12, `src/FurbleControl.cpp:552-583`. READY-NOW. Present upstream in
+  plan 96 B12, `src/FurbleControl.cpp:552-584`. READY-NOW. Present upstream in
   latent form, see the upstream section.
   State: the documentation half is already done, in
   [implemented/11-adaptive-tx-power.md](implemented/11-adaptive-tx-power.md),
@@ -546,10 +546,10 @@ a defect. Severity is enhancement unless noted.
 Scan of src, include, lib on fork/master.
 
 - FurbleUI.cpp:1550 hardcoded-values cleanup. Low, cosmetic. `@todo Clean up
-  the plethora of hardcoded values here`. Source: `src/FurbleUI.cpp:1550`.
+  the plethora of hardcoded values here`. Source: `src/FurbleUI.cpp:1551`.
   READY-NOW.
 - FurbleUI.cpp:1686 cancel-button clipping. Low. `@todo cancel button bottom is
-  clipped, weird`. Source: `src/FurbleUI.cpp:1686`. READY-NOW.
+  clipped, weird`. Source: `src/FurbleUI.cpp:1687`. READY-NOW.
 - FujifilmBasic.cpp:116 disabled registration wait. Informational. The old
   `#if 0` registration-wait block is the historical false-connected root that
   plan 75 and plan 96 A1 address. Source: `lib/furble/FujifilmBasic.cpp:116`.

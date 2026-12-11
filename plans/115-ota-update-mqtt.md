@@ -105,6 +105,13 @@ device inert until the user runs `ota update` or publishes to `cmd/ota`.
   mark-valid API before it links the sink, or a successful update silently
   reverts after the second reboot. The hardware check is OTA, reboot twice,
   then read `esp_ota_get_running_partition()`.
+  Prerequisite met (2026-11-28): plan 125 "OTA boot health runtime
+  integration" wires `OTA::BootMonitor` to
+  `esp_ota_mark_app_valid_cancel_rollback()` and
+  `esp_ota_mark_app_invalid_rollback()` through `src/FurbleOTABoot.cpp`. The
+  client may now link the sink. It still owes the hand off of the verdict to
+  `MQTT::setOTABootReport()`, whose member must be made safe for a write from
+  the main task first, and the hardware check above.
 - **Rollback masks a broken release.** `ota status` and the `state/ota` topic
   must report a rollback loudly, per `plans/34`.
 - **Pages CDN is a runtime dependency.** `OTA_URL` being configurable is the

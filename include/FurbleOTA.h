@@ -84,31 +84,33 @@ enum class RollbackState : uint8_t {
   Aborted,
 };
 
-/** Reset causes that make a pending image unsafe to confirm. */
-enum class ResetReason : uint8_t {
-  Unknown,
-  PowerOn,
-  ExternalPin,
-  Software,
-  DeepSleep,
-  Brownout,
-  Panic,
-  TaskWatchdog,
-  InterruptWatchdog,
-  OtherWatchdog,
-  Sdio,
-  Usb,
-  Jtag,
-  Efuse,
-  PowerGlitch,
-  CpuLockup,
-};
-
-/** Convert the raw ESP-IDF reset reason without exposing ESP headers to host tests. */
-ResetReason resetReasonFromIdf(int reasonValue);
-
 /** Convert esp_ota_get_state_partition() output; false means the read failed. */
 RollbackState rollbackStateFromIdf(bool readSucceeded, uint32_t stateValue);
+
+/** How esp_ota_get_state_partition() answered for the running app. */
+enum class SlotRead : uint8_t {
+  Ok,
+  /** ESP_ERR_NOT_SUPPORTED: the running app is not in an OTA slot, a factory image. */
+  NotOta,
+  /**
+   * ESP_ERR_NOT_FOUND: no otadata partition, or no CRC-valid record for the
+   * running slot. Blank otadata is not this case on these partition tables:
+   * with no factory app the bootloader writes a VALID record for ota_0 on the
+   * first boot (bootloader_utility.c set_actual_ota_seq()).
+   */
+  NoRecord,
+  /** Any other error, or no running partition at all. */
+  Failed,
+};
+
+/**
+ * Rollback state of the running app from a slot read.
+ *
+ * The bootloader writes PENDING_VERIFY only into a CRC-valid otadata record of
+ * an OTA slot, so a factory image and a slot without a record can never be
+ * pending. Both read as Undefined, which the evaluator treats as settled.
+ */
+RollbackState rollbackStateFromSlotRead(SlotRead read, uint32_t stateValue);
 
 /** Side effect requested after evaluating a pending image. */
 enum class BootAction : uint8_t {
@@ -130,7 +132,7 @@ enum class BootFailure : uint8_t {
   Control,
   ServiceLoop,
   Heap,
-  UnsafeReset,
+  Soak,
 };
 
 /**
@@ -143,14 +145,29 @@ enum class BootFailure : uint8_t {
  */
 struct BootHealth {
   /**
-   * Maximum time allowed for a pending image to prove that it is healthy.
+   * Minimum uptime before a pending image may be marked valid.
    *
-   * Runtime integration must derive validationDeadlineReached from elapsed
-   * boot time with deadlineReached(), rather than choosing an
-   * arbitrary timer at each call site.
+   * A valid image is never rolled back again, so it must first live through
+   * the boot work that runs after app_main(): on the one measured StickS3 boot
+   * WiFi associated at 4.6 s, took its lease at 5.7 s, MQTT connected at 6.8 s
+   * and the UI settled at 12.8 s (docs/boot-timing.md). 20 s leaves margin
+   * for a slow association and the first MQTT retry gap is 10 s
+   * (MQTT::RETRY_INITIAL_MS), so a first attempt that fails still runs again
+   * inside the window. A panic in that work resets the pending image and the
+   * bootloader rolls it back.
    */
-  static constexpr uint32_t VALIDATION_WINDOW_MS = 30000;
+  static constexpr uint32_t MIN_UPTIME_MS = 20000;
+
+  /**
+   * Time since boot at which a pending image still failing a gate is rolled
+   * back. Runtime integration derives validationDeadlineReached from it with
+   * deadlineReached(), rather than choosing a timer at each call site. It
+   * leaves a healthy board 40 s after the soak to pass every gate.
+   */
+  static constexpr uint32_t VALIDATION_WINDOW_MS = 60000;
   static constexpr uint32_t MIN_SERVICE_TICKS = 100;
+  static_assert(MIN_UPTIME_MS < VALIDATION_WINDOW_MS,
+                "a healthy image needs a window after the soak to pass every gate");
 
   static constexpr bool deadlineReached(uint32_t elapsedMs) {
     return elapsedMs >= VALIDATION_WINDOW_MS;
@@ -164,21 +181,11 @@ struct BootHealth {
   uint32_t serviceTicks = 0;
   size_t freeHeap = 0;
   size_t heapFloor = 0;
-  ResetReason resetReason = ResetReason::Unknown;
+  size_t largestBlock = 0;
+  size_t largestBlockFloor = 0;
+  bool uptimeSoaked = false;
   bool validationDeadlineReached = false;
 };
-
-/**
- * Check whether a continuously running watchdog can cover the health window.
- *
- * A zero timeout means that no external watchdog is armed. A finite watchdog
- * must outlive the deadline. Equality is rejected because both events could
- * fire at the same instant, leaving no scheduling margin for the rollback
- * action.
- */
-constexpr bool validationWindowFitsWatchdog(uint32_t watchdogTimeoutMs) {
-  return (watchdogTimeoutMs == 0) || (watchdogTimeoutMs > BootHealth::VALIDATION_WINDOW_MS);
-}
 
 struct BootDecision {
   BootAction action = BootAction::NoAction;
@@ -190,6 +197,35 @@ BootDecision evaluateBootHealth(const BootHealth &health);
 
 /** Stable diagnostic label for logging the decision before any reboot action. */
 const char *bootFailureName(BootFailure failure);
+
+/**
+ * Drives evaluateBootHealth() through one boot: state in, action out.
+ *
+ * The caller reads the running slot once, counts every UI or headless service
+ * loop pass and polls with fresh probes. poll() fills the rollback state, the
+ * pass count, the soak and the deadline itself, so a call site cannot pass a
+ * stale value. Every decision other than WaitForHealth settles the monitor, so
+ * MarkValid or MarkInvalidRollbackAndReboot is returned at most once and a
+ * settled monitor only returns NoAction. The caller performs the side effect
+ * it is handed and nothing else.
+ */
+class BootMonitor {
+ public:
+  explicit BootMonitor(RollbackState state = RollbackState::Undefined) : m_State(state) {}
+
+  /** Count one completed service loop pass. */
+  void countServiceTick(void);
+
+  /** Evaluate fresh probes at elapsedMs since boot. */
+  BootDecision poll(BootHealth probes, uint32_t elapsedMs);
+
+  bool settled(void) const { return m_Settled; }
+
+ private:
+  RollbackState m_State;
+  uint32_t m_ServiceTicks = 0;
+  bool m_Settled = false;
+};
 
 /**
  * Transport-independent OTA lifecycle controller.
