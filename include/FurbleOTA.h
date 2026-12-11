@@ -181,6 +181,8 @@ struct BootHealth {
   uint32_t serviceTicks = 0;
   size_t freeHeap = 0;
   size_t heapFloor = 0;
+  size_t largestBlock = 0;
+  size_t largestBlockFloor = 0;
   bool uptimeSoaked = false;
   bool validationDeadlineReached = false;
 };

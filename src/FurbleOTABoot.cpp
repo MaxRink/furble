@@ -129,6 +129,7 @@ void arm(void) {
   s_Probes.platformReady = true;
   // The governor's RED floor keeps room for one camera connect (plan 314).
   s_Probes.heapFloor = MemoryPressure::ENTER[MemoryPressure::RED].freeBytes;
+  s_Probes.largestBlockFloor = MemoryPressure::ENTER[MemoryPressure::RED].largestBlock;
   s_ControlBeat = Control::getInstance().heartbeat();
 }
 
@@ -143,6 +144,7 @@ void service(void) {
   // it is still draining its queue.
   probes.controlReady = (Control::getInstance().heartbeat() != s_ControlBeat);
   probes.freeHeap = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  probes.largestBlock = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   act(s_Monitor.poll(probes, elapsedMs()));
 }
 

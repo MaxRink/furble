@@ -117,7 +117,9 @@ BootDecision evaluateBootHealth(const BootHealth &health) {
     failure = BootFailure::Control;
   } else if (health.serviceTicks < BootHealth::MIN_SERVICE_TICKS) {
     failure = BootFailure::ServiceLoop;
-  } else if ((health.heapFloor == 0) || (health.freeHeap < health.heapFloor)) {
+  } else if ((health.heapFloor == 0) || (health.freeHeap < health.heapFloor)
+             || ((health.largestBlockFloor != 0)
+                 && (health.largestBlock < health.largestBlockFloor))) {
     failure = BootFailure::Heap;
   } else if (!health.uptimeSoaked) {
     // The reset reason is deliberately not a gate: a pending image boots once,

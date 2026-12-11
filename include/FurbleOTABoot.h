@@ -9,7 +9,7 @@ namespace OTABoot {
  *
  * The policy is OTA::BootMonitor in FurbleOTA.h. This seam only reads the
  * probes and performs the action the monitor returns: it marks a
- * PENDING_VERIFY image valid once every health gate passes inside the 30 s
+ * PENDING_VERIFY image valid once every health gate passes inside the 60 s
  * window, and marks it invalid and restarts into the previous slot when a gate
  * is still failing at the deadline. A factory image, a slot without an otadata
  * record and an image that is already valid settle on the first evaluation and
