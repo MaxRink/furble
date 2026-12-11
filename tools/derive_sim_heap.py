@@ -46,6 +46,7 @@ ENVS = {
     "m5stick-s3": ("esp32s3", 135, 240, "sticks3"),
     "m5stack-core": ("esp32", 320, 240, "core-4mb"),
     "m5stack-core2": ("esp32", 320, 240, "core2"),
+    "m5stack-cores3": ("esp32s3", 320, 240, "cores3"),
     "waveshare-s3-eth": ("esp32s3", 0, 0, "waveshare-s3-eth"),
     # Not a release env, but CI builds it and the simulator models it.
     "esp32-s3-headless": ("esp32s3", 0, 0, "headless-s3"),
@@ -57,10 +58,10 @@ ENVS = {
 # profile names an IR pin (src/FurbleBoard.cpp): StickC and StickC Plus use an
 # internal stack, the StickS3 puts stack and TCB in PSRAM with
 # xTaskCreateWithCaps, so only its queue is internal. SD::init() runs on the
-# boards whose profile has an SD slot, the two Core boards.
+# boards whose profile has an SD slot, the Core boards.
 IR_INTERNAL_TASK = {"m5stick-c", "m5stick-c-plus"}
 IR_QUEUE = {"m5stick-c", "m5stick-c-plus", "m5stick-s3"}
-SD_WRITER = {"m5stack-core", "m5stack-core2"}
+SD_WRITER = {"m5stack-core", "m5stack-core2", "m5stack-cores3"}
 # sizeof(Furble::SD::message_t) from the m5stack-core ELF's DWARF.
 SD_MESSAGE_BYTES = 48
 # Headless builds create the request queue in app_main (src/main.cpp).

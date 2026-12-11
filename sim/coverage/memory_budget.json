@@ -81,6 +81,15 @@
         "lvgl_draw": 20480
       }
     },
+    "profile-cores3": {
+      "min_internal_free": 169448,
+      "min_internal_largest": 169448,
+      "max_leaks": 0,
+      "components": {
+        "main_stack": 12288,
+        "lvgl_draw": 20480
+      }
+    },
     "profile-headless-s3": {
       "min_internal_free": 177816,
       "min_internal_largest": 177816,

@@ -58,7 +58,7 @@ const profile_budget_t BUDGETS[] = {
     // M5Stack CoreS3: the ESP32-S3 memory map, 16 MB flash, 8 MB quad PSRAM
     // and the Core's two 320x16 draw buffers. No IR emitter, so the IR task
     // never runs; the figure keeps the component list in one shape.
-    {"cores3",           512 * 1024, 8 * 1024 * 1024, 16384, 16384, 3840, 10240, 3072, 4096, 320 * 16 * 2,
+    {"cores3",           512 * 1024, 8 * 1024 * 1024, 16384, 12288, 3840, 10240, 3072, 4096, 320 * 16 * 2,
      false,                                                                                                       0,     32768, "esp32s3"},
     {"headless-s3",      512 * 1024, 8 * 1024 * 1024, 8192,  16384, 3840, 10240, 4096, 4096, 0,            false, 0,
      32768,                                                                                                                     "esp32s3"},
