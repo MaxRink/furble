@@ -28,7 +28,7 @@ facts the hardware traps depend on.
 | 1 | The peripheral chapter is 4.2, and each peripheral has its own subsection | S3-DS section 4.2 Peripherals | Whole tree | VERIFIED |
 | 2 | The SoC has three UART interfaces | S3-DS section 4.2.1.1 UART Controller | `src/FurbleGPS.cpp:172` to `:193` | VERIFIED |
 | 3 | The SoC has two I2C interfaces | S3-DS section 4.2.1.2 I2C Interface | `src/FurblePlatform.cpp:126`, `:128` | VERIFIED |
-| 4 | The SoC has an SPI interface with SPI, Dual, Quad, QPI and OPI support | S3-DS section 4.2.1.5 Serial Peripheral Interface | `src/FurbleEthernet.cpp:150` to `:165` | VERIFIED |
+| 4 | The SoC has an SPI interface with SPI, Dual, Quad, QPI and OPI support | S3-DS section 4.2.1.5 Serial Peripheral Interface | `src/FurbleEthernet.cpp:152` to `:167` | VERIFIED |
 | 5 | The SoC has a remote control peripheral, RMT, with transmit and receive | S3-DS section 4.2.1.11 Remote Control Peripheral | `src/FurbleIR.cpp:226` to `:296` | VERIFIED |
 | 6 | The SoC has a USB Serial/JTAG controller, which is the console on this part | S3-DS section 4.2.1.8 USB Serial/JTAG Controller | `src/FurbleConsole.cpp:93` | VERIFIED |
 | 7 | The SoC has an LED PWM controller with up to 8 channels | S3-DS feature list, "LED PWM controller, up to 8 channels". The subsection number was not captured. | Backlight through the board support library, `src/FurbleUI.cpp:509` (count read, subsection number not read) | UNVERIFIED |
@@ -42,7 +42,7 @@ facts the hardware traps depend on.
 - `src/FurbleGPS.cpp:176` to `:186`: the SoC split between crystal and REF_TICK
   clock sources.
 - `src/FurbleIR.cpp:226` to `:296`: RMT channel, carrier and transmit.
-- `src/FurbleEthernet.cpp:131` to `:165`: SPI pins, clock and DMA.
+- `src/FurbleEthernet.cpp:133` to `:167`: SPI pins, clock and DMA.
 - `src/FurbleConsole.cpp:97` and `:3690`: the console UART, which is the USB
   Serial/JTAG port on this part.
 - `src/FurbleUI.cpp:509` to `:512`: the APB lock for the backlight.

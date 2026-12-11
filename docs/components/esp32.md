@@ -26,7 +26,7 @@ tables. Those tables were not read here.
 | # | Fact | Document and section | Code | State |
 | :--- | :--- | :--- | :--- | :--- |
 | 1 | The SoC has three UART interfaces | ESP32-DS section 4.8.3 UART | `src/FurbleGPS.cpp:172` to `:193` (GPS on UART 2) | VERIFIED |
-| 2 | The SoC has an SPI interface with the usual master and slave roles | ESP32-DS section 4.8.2 SPI | `src/FurbleEthernet.cpp:150` to `:165` (SPI2_HOST) | VERIFIED |
+| 2 | The SoC has an SPI interface with the usual master and slave roles | ESP32-DS section 4.8.2 SPI | `src/FurbleEthernet.cpp:152` to `:167` (SPI2_HOST) | VERIFIED |
 | 3 | The SoC has an I2C interface | ESP32-DS section 4.8.4 I2C Interface | `src/FurblePlatform.cpp:126`, `:128` | VERIFIED |
 | 4 | The SoC has a remote control peripheral, RMT | ESP32-DS section 4.8.6 Remote Control Peripheral | `src/FurbleIR.cpp:226` to `:296` | VERIFIED |
 | 5 | The SoC has an LED PWM controller with up to 16 channels | ESP32-DS section 4.8.8 LED PWM Controller | Backlight through the board support library, `src/FurbleUI.cpp:509` | VERIFIED |
@@ -43,7 +43,7 @@ tables. Those tables were not read here.
   routing, newline pattern detection and flush.
 - `src/FurbleIR.cpp:226` to `:296`: RMT channel creation, the copy encoder, the
   carrier, transmit and the bounded wait.
-- `src/FurbleEthernet.cpp:131` to `:165`: the SPI pin map at 20 MHz, then
+- `src/FurbleEthernet.cpp:133` to `:167`: the SPI pin map at 20 MHz, then
   `spi_bus_initialize` with DMA.
 - `src/FurblePlatform.cpp:495` to `:578`: the GPIO interrupt and wake path.
 - `src/FurbleUI.cpp:509` to `:512` and `:1880`: the APB lock around the backlight.

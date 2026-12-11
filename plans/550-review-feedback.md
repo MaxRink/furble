@@ -27,7 +27,7 @@ the PR author, so GitHub refuses a formal request-changes.
 - Detection cannot misread an L1-only part: the plan is only built after the
   probe (`src/FurbleGPS.cpp:1831-1842`), the probe answer overwrites the MON-VER
   hint (`src/FurbleGPSUbx.cpp:163-167`), a later MON-VER cannot reopen it
-  (`:547-549`), and all four keys must answer (`:499-508`). One NAK, held by
+  (`:549-551`), and all four keys must answer (`:501-510`). One NAK, held by
   `gps-ubx-l1-only-refuses-l5.txt:23`.
 - The band-pair rule: IM-F10N 2.1.3 page 10, enforced by both rows sharing one
   `writeSignal`.
@@ -37,11 +37,11 @@ the PR author, so GitHub refuses a formal request-changes.
   `pre_review.py --base origin/master` 13 gates (needs clang-format 21 on PATH);
   the built simulator with `run-e2e.sh`, all 277 scenarios passed, exit 0.
 
-## 1. The UI gate disables the wrong controls (src/FurbleUI.cpp:9708-9721)
+## 1. The UI gate disables the wrong controls (src/FurbleUI.cpp:9711-9724)
 
 `updateGPSPowerCapability()` disables everything in `m_Status.gpsPowerWidgets`,
 and the only members are the GPS Power page's two rollers
-(`src/FurbleUI.cpp:9900`): the "Receiver" policy (`GPS_POWER`, options
+(`src/FurbleUI.cpp:9903`): the "Receiver" policy (`GPS_POWER`, options
 `Always on / Standby (PCAS12) / Rail cycling`, `include/FurbleUI.h:852`) and
 "Sleep between fixes" (`GPS_DUTY`, `include/FurbleUI.h:853`). Neither is a
 u-blox PSM mode, and `Settings::GPS_PSM` is not exposed in the LVGL UI at all
@@ -166,8 +166,8 @@ notes 13 and 28, Tables 15 to 17 page 13, RN-M10 pages 8 and 15.
 
 Verified: no capture script seeds `gps_model`, so all six run the CASIC model
 (`sim/fake_uart.cpp:160`); the new render paths are behind a UBX backend
-(`src/FurbleUI.cpp:10304-10311`) or clear themselves for a non-UBX backend
-(`:9704-9705`); no PNG changes. The claim holds for the pages this PR can reach.
+(`src/FurbleUI.cpp:10307-10314`) or clear themselves for a non-UBX backend
+(`:9707-9708`); no PNG changes. The claim holds for the pages this PR can reach.
 But the capture script's own header says two images depend on the built binary
 ("the Device info and About heap rows come from the modelled allocator"), and
 this PR adds a vector member and a `push_back`, so prove it rather than argue it:
@@ -215,7 +215,7 @@ receiver and asserts `ui.disabled_rollers 0`. Restoring the old gate fails it.
 ### 2. `bands` claimed a write that did not happen
 
 `out.bands` starts at 0 (`lib/furble/protocol/GpsUbx.cpp:612`) and is set only
-where a key is queued: in `writeSignal` (`:725`) and in the B1I row (`:745`).
+where a key is queued: in `writeSignal` (`:731`) and in the B1I row (`:751`).
 `testDualBand()` (`tests/host/gps_ubx_test.cpp:661`) covers all three outcomes: an
 undecided constellation queues no key and leaves `bands` at 0, a decided one
 carries its band, and a refused plan has `signals.empty() && bands == 0`.

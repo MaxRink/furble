@@ -181,14 +181,14 @@ for a module the firmware does not enable.
 
 | Signal | GPIO | Citation |
 | :--- | :--- | :--- | :--- |
-| SPI SCLK | 13 | `src/FurbleEthernet.cpp:131` |
-| SPI MOSI | 11 | `src/FurbleEthernet.cpp:132` |
-| SPI MISO | 12 | `src/FurbleEthernet.cpp:133` |
-| SPI CS | 14 | `src/FurbleEthernet.cpp:134` |
-| Interrupt | 10 | `src/FurbleEthernet.cpp:135` |
-| Reset | 9 | `src/FurbleEthernet.cpp:136` |
-| SPI host | `SPI2_HOST`, DMA channel auto | `src/FurbleEthernet.cpp:165` |
-| SPI clock | 20 MHz | `src/FurbleEthernet.cpp:137,176` |
+| SPI SCLK | 13 | `src/FurbleEthernet.cpp:133` |
+| SPI MOSI | 11 | `src/FurbleEthernet.cpp:134` |
+| SPI MISO | 12 | `src/FurbleEthernet.cpp:135` |
+| SPI CS | 14 | `src/FurbleEthernet.cpp:136` |
+| Interrupt | 10 | `src/FurbleEthernet.cpp:137` |
+| Reset | 9 | `src/FurbleEthernet.cpp:138` |
+| SPI host | `SPI2_HOST`, DMA channel auto | `src/FurbleEthernet.cpp:167` |
+| SPI clock | 20 MHz | `src/FurbleEthernet.cpp:139,176` |
 
 Those six pins are the reason `board_M5StampS3` is pinned for the Waveshare
 image: it has no M5GFX probe, so no probe can drive GPIO 9 to 14

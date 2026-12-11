@@ -34,7 +34,7 @@ file. Both CASIC revisions print `$PCAS10` as a restart and nothing else.
 - The driver sends it in exactly one place, `GPS::restart()`
   (`src/FurbleGPS.cpp:1303`, the write at `:1315`), and the comment above it says
   the same. It is reached from the diagnostics "Hot restart" button
-  (`src/FurbleUI.cpp:10500`, mode 0) and from the simulator driver's restart
+  (`src/FurbleUI.cpp:10503`, mode 0) and from the simulator driver's restart
   step. No configuration path sends it, so no configuration write can be lost
   behind a reboot.
 - `restart()` refuses mode 3 even though both revisions define it. That is
@@ -57,7 +57,7 @@ agent owns. See the fold-in list at the end.
   L1S.
 - The code sends the decimal form. `configure()` stores
   `GPS_CONSTEL` as `m_NavxConstelVal` (`src/FurbleGPS.cpp:1658`) and builds
-  `"PCAS04," + std::to_string(m_NavxConstelVal)` (`:1633` and `:2815`), bounded
+  `"PCAS04," + std::to_string(m_NavxConstelVal)` (`:1669` and `:2880`), bounded
   by `CONSTELLATION_MAX = 7` (`include/FurbleGPS.h:399`). The roller labels in
   `include/FurbleUI.h:848` are the V4.2.0.3 enumeration.
 - An AT6668 therefore receives a value it understands. 1 to 7 are valid hex

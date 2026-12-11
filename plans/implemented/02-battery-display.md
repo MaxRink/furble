@@ -93,7 +93,7 @@ the screen lock message box, and have the 250 ms timer render the cached values.
 ### Board backends
 
 Use the runtime `M5.getBoard()` switch pattern already used at
-`src/FurbleUI.cpp:96-110` and `src/FurblePlatform.cpp:24-32`. Do not compile out
+`src/FurbleUI.cpp:96-110` and `src/FurblePlatform.cpp:26-34`. Do not compile out
 board paths.
 
 - AXP192 boards, `board_M5StickC`, `board_M5StickCPlus`, `board_M5StackCore2`:

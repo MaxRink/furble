@@ -112,7 +112,7 @@ visible in the UI log and in the console.
 
 Callers, all checked:
 
-- `UI::doPowerOff()` (`src/FurbleUI.cpp:13675-13728`) already treated a false return
+- `UI::doPowerOff()` (`src/FurbleUI.cpp:13678-13731`) already treated a false return
   as "stay alive": it logs `Power off failed, resuming.`, restores the PM1
   watchdog and clears `m_PoweringOff`. No change was needed.
 - `Platform::powerOffUntil()` forwards a `seconds == 0` request to `powerOff()`
@@ -302,7 +302,7 @@ The Waveshare pinning and Ethernet behaviour are untouched. Three nearby defects
 belong to separate changes, so a reviewer should not expect them here:
 
 - **W5500 reset timing.** The PHY reset is the `esp_eth` `reset_gpio_num = 9`
-  line (`src/FurbleEthernet.cpp:192`, plan 42 section "esp_eth W5500
+  line (`src/FurbleEthernet.cpp:194`, plan 42 section "esp_eth W5500
   bring-up"). Nothing in this change alters the reset pulse or its timing.
 - **M5.begin probe order.** Plan 42 keeps "M5.begin() on a bare S3-ETH is the
   one unproven assumption" open and asks hardware gate 2 to confirm which board

@@ -447,7 +447,7 @@ range with its basis, not a claim.
   assert the loop counter stops; `gps on` still tracks; the icon shows disabled;
   measure current with GPS off and BLE idle.
 - **Citation.** `src/FurbleGPS.cpp:213-221`, `:138-147` (`wakeGPSService`),
-  `:1942-1992` (`disable`), `:2056-2070` (`startService`).
+  `:2007-2057` (`disable`), `:2121-2135` (`startService`).
 
 ### G-03 Bound the initial acquisition lock and detect a silent fixed-baud receiver
 
@@ -731,7 +731,7 @@ range with its basis, not a claim.
 - **Required test.** A 100 ms rate with the full set for 10 minutes, zero
   `UART_BUFFER_FULL` events, `failedChecksum` flat.
 - **Citation.** `include/FurbleGPS.h:356-357`; `src/FurbleGPS.cpp:249-256`,
-  `:2680-2707`.
+  `:2745-2772`.
 
 ### G-15 A custom parser is not worth it
 
@@ -903,7 +903,7 @@ range with its basis, not a claim.
   external current with IMU off, IMU on with gyro, IMU on without gyro.
 - **Citation.** `src/FurblePlatform.cpp:43-50`; `src/FurbleIMU.cpp:59-67`;
   `src/FurbleIMUMotionBMI270.cpp:70-74`, `:208-215`; `src/FurbleUI.cpp:6144-6145`
-  (level uses accel), `:9068-9073` (live page reads gyro); BMI270 datasheet;
+  (level uses accel), `:9071-9076` (live page reads gyro); BMI270 datasheet;
   MPU-6886 datasheet; `board-currents.yaml`.
 
 ### I-03 Lower the gesture poll when the display is off
@@ -926,7 +926,7 @@ range with its basis, not a claim.
 - **Required test.** 100 taps and 100 shakes at 50, 25 and 10 Hz, count misses
   and false events; measure current with the display off; confirm double-tap
   shutter still fires exactly once.
-- **Citation.** `include/FurbleUI.h:752`; `src/FurbleUI.cpp:9689`;
+- **Citation.** `include/FurbleUI.h:752`; `src/FurbleUI.cpp:9692`;
   `src/FurbleUIGesture.cpp:70-90`; plan 17 lines 128-138.
 
 ### I-04 Use the hardware engine as the shake wake source
@@ -1278,7 +1278,7 @@ current saving.
 | BMI270 engine | `src/FurbleIMUMotionBMI270.cpp:17-181`, `:183-325` |
 | MPU6886 engine | `src/FurbleIMUMotionMPU6886.cpp:17-86`, `:88-233` |
 | Motion API | `include/FurbleIMU.h:28-190` |
-| UI timers and motion consumer | `src/FurbleUI.cpp:416-463`, `:9689` |
+| UI timers and motion consumer | `src/FurbleUI.cpp:416-463`, `:9692` |
 | Gesture thresholds | `include/FurbleUIGesture.h:45-53`, `src/FurbleUIGesture.cpp:70-190` |
 | Platform IMU and wake path | `src/FurblePlatform.cpp:53-60`, `:414-618`, `:687-753` |
 | Defaults | `src/FurbleSettings.cpp:545-760` |

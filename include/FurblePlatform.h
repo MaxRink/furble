@@ -514,9 +514,10 @@ class Platform: public PowerBackend {
   bool cancelFlashPreparation(void);
 #endif
 
- private:
   /** Block until a holdGpsRail() deadline has passed, at most GPS_RAIL_HOLD_MAX_MS. */
   void waitGpsRailHold(void);
+
+ private:
   static constexpr uint32_t GPS_RAIL_HOLD_MAX_MS = 3000;
   /** The tick the GPS rail is held until, 0 when there is no hold. */
   inline static std::atomic<uint32_t> s_GpsRailHold {0};
