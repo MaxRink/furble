@@ -791,6 +791,10 @@ bool GPS::sendSaveFrame(uint32_t now) {
     Platform::holdGpsRail(text().save_hold_until);
     if (!Platform::gpsSaveAllowed()) {
       text().save_aborted = true;
+      text().save_session.clear();
+      text().save_queue.clear();
+      textSaveFinished();
+      m_RailOffPending = false;
       return true;
     }
     if (reached(text().save_hold_until, m_RailOffDeadline)) {

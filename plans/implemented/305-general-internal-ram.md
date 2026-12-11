@@ -65,7 +65,7 @@ bytes used in brackets. This plan first read it as bytes used; the
 | Task | Configured stack | Free at high-water (used) | Evidence |
 | :--- | ---: | ---: | :--- |
 | `main` | 16,384, now 12,288 | 7,020 (9,364) | `CONFIG_ESP_MAIN_TASK_STACK_SIZE`; `perf tasks` |
-| `control` | 8,192 | 7,372 (820) | `src/main.cpp:505`; `perf tasks` |
+| `control` | 8,192 | 7,372 (820) | `src/main.cpp:508`; `perf tasks` |
 | `nimble_host` | 16,384 | 14,200 (2,184) | `CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE`; `perf tasks` |
 | `wifi` | 4,096 | 3,516 (580) | `src/FurbleWiFi.cpp:61`; `perf tasks` |
 | `esp_timer` | 3,584 | 3,068 (516) | `CONFIG_ESP_TIMER_TASK_STACK_SIZE`; `perf tasks` |

@@ -659,7 +659,7 @@ Estimates are not measurements unless the label says `measured-local`.
   The PM1 `PWR_CFG` LED bit stays at its default 1, so the green LED stays lit
   for the whole console session. The same gap exists between boot and the first
   UI display-off transition.
-- Evidence: `code` (`src/FurbleUI.cpp:10150-10167`,
+- Evidence: `code` (`src/FurbleUI.cpp:10153-10170`,
   `src/FurblePlatform.cpp:234-267`), `datasheet` (`PWR_CFG` bit 4).
 - Estimated saving: 1 to 3 mA while the LED is on (`inferred`). The LED
   current is not in the tree and is not measured. The LED is already cleared on
@@ -1263,7 +1263,7 @@ Estimates are not measurements unless the label says `measured-local`.
   to about 2 ms per idle period, so the chip wakes roughly 200 times per
   second. The icon timer pauses at display off, but the battery timer (5 s),
   inactivity timer (1 s), and companion timer (250 ms when pairing) continue.
-- Evidence: `code` (`src/FurbleUI.cpp:575-582`, `:748-775`, `:10174-10205`),
+- Evidence: `code` (`src/FurbleUI.cpp:575-582`, `:748-775`, `:10177-10208`),
   `inferred` saving.
 - Estimated saving: 0.5 to 4 mA with the screen off (`inferred`). If a wake
   costs 0.2 to 0.5 ms at 40 mA, 200 wakes per second cost 1.6 to 4 mA before
@@ -1371,7 +1371,7 @@ Estimates are not measurements unless the label says `measured-local`.
 - Current behavior: while the sampled battery state says charging, the UI holds
   `NO_LIGHT_SLEEP`, so the panel can turn off but the CPU cannot light sleep.
   The origin of the lock is not explained in the plan or the code comment.
-- Evidence: `code` (`src/FurbleUI.cpp:9907-9913`), `plan` (13).
+- Evidence: `code` (`src/FurbleUI.cpp:9910-9916`), `plan` (13).
 - Estimated saving: 0 battery runtime. The device is on external power while
   charging. Removing the lock would reduce USB input current and heat, not
   battery drain.

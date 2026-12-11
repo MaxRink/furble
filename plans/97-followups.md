@@ -197,7 +197,7 @@ remediation batches. The batch is named in each GATED-ON tag.
   `src/FurbleUI.cpp:1952-1953`. READY-NOW.
   State: already fixed before this tranche, b90d5666 (#114). The handler is
   registered once when the connect message box is built
-  (`src/FurbleUI.cpp:9558`), and the cancel-single-disconnect simulator
+  (`src/FurbleUI.cpp:9561`), and the cancel-single-disconnect simulator
   scenario pins one disconnect per click.
 - Small library correctness. Low. gattRead returns true on failed reads;
   FujifilmSecure scan-end race loses a success; Scan::onResult unlocked

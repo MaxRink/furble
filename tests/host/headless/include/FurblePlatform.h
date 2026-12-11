@@ -14,6 +14,7 @@ class Platform {
   bool watchdogEnable(bool enable);
   void restart(void);
   void wakeM5PM1(void);
+  void waitGpsRailHold(void);
 };
 }  // namespace Furble
 

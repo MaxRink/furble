@@ -332,6 +332,9 @@ void UI::serviceRequests(void) {
         break;
 
       case Request::GPS_POWER:
+        if (item.arg == 0) {
+          Platform::getInstance().waitGpsRailHold();
+        }
         GPS::setRailPower(item.arg != 0);
         break;
 

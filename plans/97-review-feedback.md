@@ -31,7 +31,7 @@ Verified, no change needed:
 | A2, Ricoh stale-bond delete-and-retry | Holds. Only a fresh live-scan pairing deletes the matching bond; a saved reconnect keeps it. | `lib/furble/Ricoh.cpp:202`; `01e97e3d`. |
 | B5, the three unlocked `m_Targets` walks | Holds. `updateGPS`, the ACTIVE fan-out and `allConnected` all take the Control mutex. | `bbe4d22c`; `control_gps_race`. |
 | B7, atomics for `m_State` and `m_ConnectCamera` | Holds. `m_State` is atomic, and `m_ConnectCamera` is published under the mutex through a generation-stamped setter and cleared on both connect outcomes. | `cbb61ce9`, `5e1ac1dd`. |
-| B10, single cancel-callback registration | Holds. The handler is registered once when the connect message box is built. | `src/FurbleUI.cpp:9558`; `b90d5666`. |
+| B10, single cancel-callback registration | Holds. The handler is registered once when the connect message box is built. | `src/FurbleUI.cpp:9561`; `b90d5666`. |
 | A8, two of three small library fixes | Holds. `gattRead` treats an empty read as a failure, and `Scan` dispatches through a state mutex with an in-flight count that `stop()` waits for. The scan-end success drain is still open and is recorded as open rather than re-fixed. | `13653c24`; `lib/furble/Scan.cpp:121`. |
 
 Judged false:

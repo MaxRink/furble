@@ -78,7 +78,7 @@ One helper, one flag, and the per-call-site workarounds removed:
 - The IDLE to WAIT hand-off no longer calls `lv_timer_ready()` itself; it is a
   pending transition with no duration and goes through the same tail
   (`src/FurbleUI.cpp:7774`).
-- The Start handler (`src/FurbleUI.cpp:10886`) and the resume path
+- The Start handler (`src/FurbleUI.cpp:10889`) and the resume path
   (`src/FurbleUI.cpp:7713`) arm the run, so a run starts now rather than at the
   period the timer carried over.
 - The Stop handler's `lv_timer_set_period(timer, 100)` is gone. It existed only

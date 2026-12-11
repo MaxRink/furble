@@ -60,7 +60,7 @@ of 2736 in 144.
 
 Two mutations in a scratch worktree, both at the plan 338 citation that started
 this work, `plans/338-e2e-page-coverage.md:86` citing
-`src/FurbleUI.cpp:11344-11361` for `legendSelectable()`.
+`src/FurbleUI.cpp:11347-11364` for `legendSelectable()`.
 
 1. Four **code** lines inserted directly above `bool UI::legendSelectable`:
    the gate fails the citation, reports `legendSelectable` at 11348 to 11365, and
@@ -124,8 +124,8 @@ Twelve were then checked against the code:
 
 | Citation | Claim | Code at the line |
 | --- | --- | --- |
-| `plans/338-e2e-page-coverage.md:86` -> `src/FurbleUI.cpp:11344-11361` | `legendSelectable()` false off Stick | definition at 11344, returns true only for the four Stick boards |
-| `docs/power/ble.md:341` -> `src/FurbleUI.cpp:9582` | `startScan()` clears `CameraList` | `CameraList::clear();` is at 9582 |
+| `plans/338-e2e-page-coverage.md:86` -> `src/FurbleUI.cpp:11347-11364` | `legendSelectable()` false off Stick | definition at 11344, returns true only for the four Stick boards |
+| `docs/power/ble.md:341` -> `src/FurbleUI.cpp:9585` | `startScan()` clears `CameraList` | `CameraList::clear();` is at 9582 |
 | `docs/power/ble.md:1272` -> `sim/power_profiler.cpp:1773-1778` | `profilerSetRadioConnected` sets the flag | the function body is 1773 to 1778 and assigns `state.radio_connected` |
 | `docs/power/ble.md:205` -> `lib/furble/FujifilmSecure.h:105` | `SCAN_TIME_MS` is 60000 | the constant is at 105; `lib/furble/Nikon.h:59` is the same constant |
 | `docs/protocols/companion-gatt.md:45` -> `include/FurbleCompanionService.h:181` | the size is pinned by a `static_assert` | the first size assert is at 181, three more follow |
@@ -134,7 +134,7 @@ Twelve were then checked against the code:
 | `plans/29-virtual-test-rig.md:106-113` -> `src/FurbleCompanion.cpp:928`, `src/FurbleCompanionService.cpp:304` | the NimBLE value is only passed on | 928 is inside `CompanionGatt::onWrite` (924), 304 is `CompanionService::handleLocation`; its continuations 215, 1027, 1213, 1226 and 1293 are the five `CompanionService` definition lines |
 | `plans/implemented/76-reconnect-stuck.md:57,59` -> `lib/furble/Camera.cpp:1458`, `lib/furble/Fujifilm.h:112` | link state only; `m_Configured` | `Camera::isConnected` at 1458; `std::atomic<bool> m_Configured` at 112 |
 | `plans/implemented/60-issue-257.md:135,192` -> `include/FurbleControl.h:100`, `lib/furble/NikonSmart.cpp:238-264` | 5 s timeout; the scale function | `TIMEOUT_INFINITE_MS` at 100; `degreesToDMSubMin` at 238 in a 266 line file |
-| `plans/implemented/34-ota-partitions.md:424-440` -> `src/main.cpp:424-426`, `src/main.cpp:442`, `src/main.cpp:477`, `src/FurbleUI.cpp:13416-13474` | init order and the UI loop | `Settings::init()` at 426 in the cited range, `Platform::init()` at 442, `Device::init()` at 477, `UI::task` at 13416 |
+| `plans/implemented/34-ota-partitions.md:424-440` -> `src/main.cpp:427-429`, `src/main.cpp:445`, `src/main.cpp:480`, `src/FurbleUI.cpp:13419-13477` | init order and the UI loop | `Settings::init()` at 426 in the cited range, `Platform::init()` at 442, `Device::init()` at 477, `UI::task` at 13416 |
 | `plans/25-multiconnect-ui.md:246,324` -> `src/FurbleUI.cpp:8596-8630`, `components/esp-nimble-cpp/src/NimBLEClient.h:65` | `doConnect`; `getRssi()` | `UI::doConnect` at 8596, `int getRssi() const;` at 65 |
 
 The symbol-less half is confirmed by the probe, not by assertion: a citation with

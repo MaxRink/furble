@@ -735,6 +735,16 @@ bool Platform::readRailState(bool *on) {
   return true;
 }
 
+void Platform::waitGpsRailHold(void) {
+  const uint32_t start = tick();
+  for (uint32_t until = s_GpsRailHold.load();
+       (until != 0) && (static_cast<int32_t>(tick() - until) < 0)
+       && ((tick() - start) < GPS_RAIL_HOLD_MAX_MS);
+       until = s_GpsRailHold.load()) {
+    vTaskDelay(pdMS_TO_TICKS(20));
+  }
+}
+
 bool Platform::switchRailLocked(bool on) {
   // The host has no PMIC rail to observe, so the hardware model is the switch
   // and its read-back is the answer. `gps_rail_fixed` and `gps_rail_refused`

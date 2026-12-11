@@ -696,7 +696,7 @@ command for one of them, furble says so instead of sending nothing. On a Quectel
 part, `Power saving` needs the 10 or 15 second duty interval, because backup
 mode has no setting below 10 seconds and the 5 second interval is refused. An
 LC29H or LC79H only takes its dual-band constellation set, GPS with Galileo and
-BeiDou, and a Unicore part keeps the L5 band of each constellation it is left.
+BeiDou, and a Unicore part keeps the L5 band of each constellation it is asked to use.
 With Rail cycling, both save their configuration to flash once after it changes
 rather than on every duty cycle. furble reads one setting back before it saves
 or skips the configuration, so a receiver that rebooted or was swapped is
