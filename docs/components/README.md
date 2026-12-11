@@ -120,7 +120,10 @@ page names.
 | Sitronix ST7789 and ST7789V2 | [st7789.md](st7789.md) | board support | Panel on the StickS3 and most M5 boards | M5GFX panel, `src/FurbleUI.cpp` | V1.3 and V1.0 |
 | ILITEK ILI934x | [ili934x.md](ili934x.md) | board support | Panel on the Core2 and the Core | M5GFX panel, `src/FurbleUI.cpp` | ILI9342C V101 |
 | Sino Wealth SH1106 | [sh1106.md](sh1106.md) | simulator-tested | 128x64 1-bit OLED on the T-Beam Supreme, through M5GFX `Panel_SH110x` | `src/FurbleDisplay.cpp` | none committed, a distributor mirror of V2.3 only |
-| CHIPONE CO5300 | [co5300.md](co5300.md) | future | AMOLED for the T-Watch Ultra profile | none yet | V0.00 |
+| CHIPONE CO5300 | [co5300.md](co5300.md) | future | AMOLED for the T-Watch Ultra profile, and a 466x466 class for the Waveshare AMOLED 1.75 | `src/FurbleDisplay.cpp`, `include/FurblePanels.h` | V0.00 and V0.01 |
+| Sitronix ST7796S and ST7796U | [st7796.md](st7796.md) | future | Panel class for the T-LoRa Pager, selected by no board yet | `include/FurblePanels.h`, `include/FurblePanelFacts.h` | ST7796S V1.0 |
+| Raydium RM67162 | [rm67162.md](rm67162.md) | future | AMOLED class for the T-Display S3 AMOLED, selected by no board yet | `include/FurblePanels.h`, `include/FurblePanelFacts.h` | Rev 0.0 |
+| UltraChip UC8253 and Good Display GDEQ031T10 | [uc8253.md](uc8253.md) | future | E-paper class for the T-Deck Pro, selected by no board yet | `src/FurblePanels.cpp`, `include/FurblePanelFacts.h` | UC8253c_A0.6, GDEQ031T10 1.0 |
 | Hynitron CST9217 | [cst9217.md](cst9217.md) | future | Touch for the T-Watch Ultra profile | none yet | none found |
 | Hynitron CST816 | [cst816.md](cst816.md) | board support | Touch controller family M5GFX already supports | M5GFX | CST816D V1.3 |
 | TI TCA8418 | [tca8418.md](tca8418.md) | future | Keypad scanner for the Cardputer Adv and Pager | none yet | SCPS215G |

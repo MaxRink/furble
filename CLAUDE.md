@@ -23,6 +23,11 @@ CLAUDE.md whose directory it touches.
   from `Board::compiledProfile()`, drives the AXP2101 through `lib/hal` over
   `HalBus`, the OLED through M5GFX's `Panel_SH110x`, and draws through the
   `Furble::Display` seam. See `plans/390-tbeam-supreme-port.md`.
+- Panel classes M5GFX 0.2.27 lacks (ST7796, RM67162, 466x466 CO5300, UC8253
+  e-paper) live in `include/FurblePanels.h` behind `FURBLE_HAS_PANEL_` macros
+  that no board sets. Compile-check them with
+  `PLATFORMIO_BUILD_FLAGS=-DFURBLE_COMPILE_PANEL_DRIVERS` on `lilygo-tdeck`.
+  See `plans/402-panel-classes.md`.
 - The three 4 MB debug envs use size-optimized debug flags (`-Os -g2 -ggdb2`)
   to keep dual-OTA slots while retaining debug symbols, the assert() check and
   abort, the full `ESP_LOG_VERBOSE` log maximum and the `sdkconfig.debug`
