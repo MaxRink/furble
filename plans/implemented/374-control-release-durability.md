@@ -124,7 +124,7 @@ Producer and consumer rates bound the window.
 - The UI loop runs on `app_main`'s task, which ESP-IDF starts at priority 1 and
   no sdkconfig in this tree overrides. A target task runs at priority 3
   (`src/FurbleControl.cpp:1419`) and the control task at 4
-  (`src/main.cpp:524`).
+  (`src/main.cpp:527`).
 - Because a runnable target task preempts the UI, the queue holds at most one
   command in normal operation. It can only build a backlog while the target task
   is blocked inside a GATT write.

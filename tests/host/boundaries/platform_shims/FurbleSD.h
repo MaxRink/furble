@@ -6,6 +6,8 @@ class SD {
  public:
   static SD &getInstance(void);
   bool powerOff(void);
+  /** What Platform::gpsSaveAllowed() answered when the teardown reached the SD handshake. */
+  inline static bool gpsSaveAllowedAtPowerOff = true;
 };
 }  // namespace Furble
 

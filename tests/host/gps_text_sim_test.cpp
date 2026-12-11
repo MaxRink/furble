@@ -56,6 +56,9 @@ struct link_t {
   std::vector<std::string> writes;
   uint32_t now = 1000;
 
+  /** The last reply line that answered the command, for a read's value. */
+  GpsText::Line answer;
+
   /** Offer a block of reply bytes to the session, one line at a time. */
   GpsText::Verdict feed(const std::vector<uint8_t> &reply) {
     GpsText::Verdict verdict = GpsText::Verdict::NONE;
@@ -67,6 +70,7 @@ struct link_t {
         const GpsText::Verdict result = session.accept(line.data(), line.size());
         if (result != GpsText::Verdict::NONE) {
           verdict = result;
+          (void)GpsText::parse(line.data(), line.size(), answer);
         }
         line.clear();
       }
@@ -163,7 +167,7 @@ bool testQuectel() {
   noSearch.noSearchMode = true;
   single.reset(noSearch, 0);
   link_t<Sim::VirtualQuectel> singleLink {single};
-  const GpsText::Command search = Quectel::searchMode(GpsText::GNSS_GPS);
+  const GpsText::Command search = Quectel::searchMode(GpsText::GNSS_GPS, false);
   check(singleLink.run(search) == GpsText::Verdict::UNSUPPORTED,
         "a variant without PAIR066 answers result 3");
 
@@ -210,6 +214,16 @@ bool testQuectel() {
 
   // and the 5 s interval furble offers is refused by the driver, not sent
   check(!Quectel::standby(5, standby), "5 s is not a documented backup interval");
+
+  // PAIR511 answers "being processed" before it is done, as the document's
+  // own example prints it (Q76 2.3.44 page 68): one ack, no refusal
+  const uint32_t acksBefore = receiver.acks;
+  const uint32_t naksBefore = receiver.naks;
+  check(link.run(Quectel::saveNavigation()) == GpsText::Verdict::ACKED,
+        "PAIR511 ends acknowledged after its pending answer");
+  check((receiver.acks == acksBefore + 1) && (receiver.naks == naksBefore),
+        "the pending answer is neither an ack nor a refusal");
+  receiver.saves = 0;
 
   // the save path: PAIR513, then the settings survive a rail cut
   check(link.run(Quectel::saveSettings()) == GpsText::Verdict::ACKED, "PAIR513 is acknowledged");
@@ -284,11 +298,28 @@ bool testUnicore() {
   check(receiver.settings().dyn == 1, "the refused write leaves the model alone");
   check(receiver.settings().sentence[0] == 0, "GGA is off in the model");
 
-  check(link.run(Unicore::system(GpsText::GNSS_GPS | GpsText::GNSS_GAL)) == GpsText::Verdict::ACKED,
+  // the read, then a write built from its answer, as the driver does
+  check(link.run(Unicore::systemQuery()) == GpsText::Verdict::ACKED,
+        "the CFGSYS read is answered with the mask");
+  uint32_t current = 0;
+  check(Unicore::parseSystem(link.answer, current) && (current == 0x55155),
+        "the factory mask is dual-frequency");
+  check(receiver.resets == 0, "a read does not reset the receiver");
+  check(link.run(Unicore::system(GpsText::GNSS_GPS | GpsText::GNSS_GAL, current))
+            == GpsText::Verdict::ACKED,
         "CFGSYS is acknowledged");
-  check(receiver.settings().sys == (Unicore::SYS_GPS_L1CA | Unicore::SYS_GAL_E1),
-        "the receiver kept GPS L1CA and Galileo E1 only");
+  check(receiver.settings().sys
+            == (Unicore::SYS_GPS_L1CA | Unicore::SYS_GPS_L5 | Unicore::SYS_GAL_E1
+                | Unicore::SYS_GAL_E5A),
+        "the receiver kept GPS and Galileo on both bands");
   check(receiver.resets == 1, "CFGSYS resets the receiver (UC 3.3 page 44)");
+  GpsText::Command split;
+  split.dialect = GpsText::Dialect::UNICORE;
+  split.op = GpsText::Op::GNSS;
+  split.body = "CFGSYS,h1005";
+  split.ack = "CFGSYS";
+  check(link.run(split) == GpsText::Verdict::PARAM,
+        "L5 on GPS and off on Galileo is refused (UC 3.3 page 46)");
 
   // a FAIL: QZSS alone is refused by the seam before it is sent, so send the
   // body directly to prove the receiver refuses it too
@@ -343,11 +374,23 @@ bool testUnicore() {
   // restart, then the save path
   check(link.run(Unicore::restart(2)) == GpsText::Verdict::ACKED, "$RESET is acknowledged");
   check(receiver.resets == 2, "the cold start reset the receiver");
+  check(Unicore::restart(2).body == "RESET,0,hff", "the cold start is hFF");
+  check(receiver.settings().rate_ms == 1000,
+        "an unsaved configuration does not survive $RESET (UC 3.3 Table 3-24 page 47)");
+  check(link.run(Unicore::navRate(200)) == GpsText::Verdict::ACKED, "the rate is applied again");
   check(link.run(Unicore::save()) == GpsText::Verdict::ACKED, "CFGSAVE is acknowledged");
   check(receiver.saved() && (receiver.saves == 1), "the save reached the receiver");
-  receiver.setPower(false, link.now);
-  receiver.setPower(true, link.now);
+  receiver.setPower(false, link.now + Unicore::SAVE_SETTLE_MS);
+  receiver.setPower(true, link.now + Unicore::SAVE_SETTLE_MS);
+  check(receiver.earlyCuts == 0, "a cut a second after CFGSAVE is allowed");
   check(receiver.settings().rate_ms == 200, "the saved configuration survives a rail cut");
+  link.now += Unicore::SAVE_SETTLE_MS;
+  check(link.run(Unicore::save()) == GpsText::Verdict::ACKED, "a second CFGSAVE");
+  receiver.setPower(false, link.now + 10);
+  receiver.setPower(true, link.now + 10);
+  check(receiver.earlyCuts == 1, "a cut inside the second is counted");
+  check(receiver.settings().rate_ms == 1000,
+        "and costs the configuration to factory settings (UC 3.3 Table 3-24 page 47)");
 
   // a product without flash refuses CFGSAVE
   Sim::VirtualUnicore flashless;
@@ -375,7 +418,9 @@ bool testPlansEndToEnd() {
   request.platform = 1;
 
   Sim::VirtualQuectel quectel;
-  quectel.reset(Sim::VirtualQuectel::Options(), 0);
+  Sim::VirtualQuectel::Options lc76g;
+  lc76g.version = "LC76GABNR02A01S";
+  quectel.reset(lc76g, 0);
   link_t<Sim::VirtualQuectel> link {quectel};
   const Quectel::Plan plan = Quectel::plan(request);
   size_t acked = 0;
@@ -388,22 +433,151 @@ bool testPlansEndToEnd() {
   check(quectel.settings().rate_ms == 200, "the receiver took the plan's rate");
   check(quectel.settings().sentence[0] == 1 && quectel.settings().sentence[1] == 0,
         "the receiver took the pruned sentence set");
+  check(quectel.reboots == 1, "the one PAIR066 rebooted the part once");
 
-  Sim::VirtualUnicore unicore;
-  unicore.reset(Sim::VirtualUnicore::Options(), 0);
-  link_t<Sim::VirtualUnicore> uniLink {unicore};
-  const Unicore::Plan uniPlan = Unicore::plan(request);
+  // the same settings on an LC29H: its L1 set would be refused, so the plan
+  // sends the dual-band set, and Stationary has its own mode there
+  Sim::VirtualQuectel lc29h;
+  lc29h.reset(Sim::VirtualQuectel::Options(), 0);
+  link_t<Sim::VirtualQuectel> q29Link {lc29h};
+  GpsText::Request q29Request = request;
+  q29Request.q29 = Quectel::q29Model(lc29h.model());
+  q29Request.gnss = GpsText::GNSS_GPS | GpsText::GNSS_GAL | GpsText::GNSS_BDS;
+  q29Request.platform = 2;
+  const Quectel::Plan q29Plan = Quectel::plan(q29Request);
+  check(q29Request.q29 && !q29Plan.gnss_refused && !q29Plan.platform_refused,
+        "the LC29H plan is all documented");
   acked = 0;
-  for (const auto &command : uniPlan.commands) {
-    if (uniLink.run(command) == GpsText::Verdict::ACKED) {
+  for (const auto &command : q29Plan.commands) {
+    if (q29Link.run(command) == GpsText::Verdict::ACKED) {
       acked++;
     }
   }
-  check(acked == uniPlan.commands.size(), "every Unicore plan command is acknowledged");
-  check(unicore.settings().rate_ms == 200, "the receiver took the plan's rate");
-  check(unicore.settings().sys == (Unicore::SYS_GPS_L1CA | Unicore::SYS_GAL_E1),
-        "the receiver took the plan's constellation mask");
+  check(acked == q29Plan.commands.size(), "every LC29H plan command is acknowledged");
+  check(lc29h.settings().galileo && lc29h.settings().bds && (lc29h.settings().nav_mode == 4),
+        "the LC29H runs the dual-band set in stationary mode");
+  GpsText::Request l1 = q29Request;
+  l1.q29 = false;
+  l1.gnss = GpsText::GNSS_GPS;
+  const Quectel::Plan l1Plan = Quectel::plan(l1);
+  check(
+      q29Link.run(l1Plan.commands.front()) == GpsText::Verdict::PARAM,
+      "the model refuses an L1 set on the dual-band part, which is why the plan does not send it");
 
+  // The Unicore plan ends with a read; the write is built from its answer.
+  const auto runUnicore = [](Sim::VirtualUnicore &target, const Unicore::Plan &uni, uint8_t mask) {
+    link_t<Sim::VirtualUnicore> uniLink {target};
+    size_t ok = 0;
+    for (const auto &command : uni.commands) {
+      if (uniLink.run(command) != GpsText::Verdict::ACKED) {
+        continue;
+      }
+      ok++;
+      uint32_t current = 0;
+      if (command.query && Unicore::parseSystem(uniLink.answer, current)) {
+        ok += (uniLink.run(Unicore::system(mask, current)) == GpsText::Verdict::ACKED) ? 1 : 0;
+      }
+    }
+    return ok;
+  };
+  Sim::VirtualUnicore unicore;
+  unicore.reset(Sim::VirtualUnicore::Options(), 0);
+  const Unicore::Plan uniPlan = Unicore::plan(request);
+  check(runUnicore(unicore, uniPlan, request.gnss) == uniPlan.commands.size() + 1,
+        "every Unicore plan command and the write after the read are acknowledged");
+  check(unicore.settings().rate_ms == 200, "the receiver took the plan's rate");
+  check(unicore.settings().sys
+            == (Unicore::SYS_GPS_L1CA | Unicore::SYS_GPS_L5 | Unicore::SYS_GAL_E1
+                | Unicore::SYS_GAL_E5A),
+        "a dual-frequency receiver keeps its L5 bands for the constellations left on");
+
+  Sim::VirtualUnicore l1Part;
+  l1Part.reset(Sim::VirtualUnicore::Options(), 0);
+  link_t<Sim::VirtualUnicore> l1Link {l1Part};
+  check(l1Link.run(Unicore::system(GpsText::GNSS_ALL & ~GpsText::GNSS_SBAS, 0))
+            == GpsText::Verdict::ACKED,
+        "the part is put on L1 only first");
+  (void)runUnicore(l1Part, uniPlan, request.gnss);
+  check(l1Part.settings().sys == (Unicore::SYS_GPS_L1CA | Unicore::SYS_GAL_E1),
+        "an L1 receiver is never handed an L5 bit");
+
+  return g_Failures == before;
+}
+
+// The read-back the driver sends before a save and on a skipped wake, run
+// against the virtual receivers: a part that rebooted or was swapped since the
+// plan went out does not confirm it, so its defaults are never saved as the plan.
+bool testReadBack() {
+  std::cout << "test: a read-back catches a receiver that lost its plan\n";
+  const int before = g_Failures;
+
+  GpsText::Request request;
+  request.rate_ms = 500;
+  request.gnss = GpsText::GNSS_GPS | GpsText::GNSS_BDS | GpsText::GNSS_SBAS;
+  request.gnss_set = GpsText::GNSS_ALL;
+
+  // Unicore: apply, then a silent reboot before the save
+  const Unicore::Plan uniPlan = Unicore::plan(request);
+  Sim::VirtualUnicore unicore;
+  unicore.reset(Sim::VirtualUnicore::Options(), 0);
+  link_t<Sim::VirtualUnicore> uniLink {unicore};
+  for (const auto &command : uniPlan.commands) {
+    if ((uniLink.run(command) == GpsText::Verdict::ACKED) && command.query) {
+      uint32_t current = 0;
+      if (Unicore::parseSystem(uniLink.answer, current)) {
+        (void)uniLink.run(Unicore::system(request.gnss, current));
+      }
+    }
+  }
+  check(uniLink.run(uniPlan.check.read) == GpsText::Verdict::ACKED
+            && GpsText::checkMatches(uniPlan.check, uniLink.answer),
+        "a Unicore part that runs the plan confirms it");
+  unicore.reboot(uniLink.now);
+  check(uniLink.run(uniPlan.check.read) == GpsText::Verdict::ACKED
+            && !GpsText::checkMatches(uniPlan.check, uniLink.answer),
+        "after a silent reboot it reads back its defaults, so the save is skipped");
+
+  // Unicore: saved, then a different unit on the next power-up
+  for (const auto &command : uniPlan.commands) {
+    if ((uniLink.run(command) == GpsText::Verdict::ACKED) && command.query) {
+      uint32_t current = 0;
+      if (Unicore::parseSystem(uniLink.answer, current)) {
+        (void)uniLink.run(Unicore::system(request.gnss, current));
+      }
+    }
+  }
+  check(uniLink.run(Unicore::save()) == GpsText::Verdict::ACKED, "the plan is saved");
+  unicore.swap();
+  unicore.setPower(false, uniLink.now + 2000);
+  unicore.setPower(true, uniLink.now + 2000);
+  uniLink.now += 2000;
+  check(uniLink.run(uniPlan.check.read) == GpsText::Verdict::ACKED
+            && !GpsText::checkMatches(uniPlan.check, uniLink.answer),
+        "a swapped unit does not confirm the plan the old one saved");
+
+  // Quectel: the search mode read-back, PAIR067
+  Sim::VirtualQuectel quectel;
+  quectel.reset(Sim::VirtualQuectel::Options(), 0);
+  link_t<Sim::VirtualQuectel> qLink {quectel};
+  GpsText::Request qRequest = request;
+  qRequest.q29 = true;
+  qRequest.gnss = GpsText::GNSS_GPS | GpsText::GNSS_GAL | GpsText::GNSS_BDS;
+  const Quectel::Plan qPlan = Quectel::plan(qRequest);
+  for (const auto &command : qPlan.commands) {
+    (void)qLink.run(command);
+  }
+  check(qLink.run(qPlan.check.read) == GpsText::Verdict::ACKED
+            && GpsText::checkMatches(qPlan.check, qLink.answer),
+        "a Quectel part that runs the plan confirms it with PAIR067");
+  quectel.reboot(qLink.now);
+  check(qLink.run(qPlan.check.read) == GpsText::Verdict::ACKED
+            && !GpsText::checkMatches(qPlan.check, qLink.answer),
+        "after a silent reboot its default search mode does not");
+
+  // a deaf part does not answer the read-back at all, which is no proof either
+  quectel.deaf = true;
+  check(qLink.run(qPlan.check.read) == GpsText::Verdict::TIMEOUT,
+        "an unanswered read-back times out, and the driver resends");
   return g_Failures == before;
 }
 
@@ -413,6 +587,7 @@ int main() {
   testQuectel();
   testUnicore();
   testPlansEndToEnd();
+  testReadBack();
 
   if (g_Failures != 0) {
     std::cout << "gps text sim harness: FAIL (" << g_Failures << " of " << g_Checks << " checks)\n";

@@ -524,10 +524,16 @@ and `gps_m10_unknown_key` (`20910007`, `10230001` or `20d00001`, a key the
 firmware refuses) are described under the virtual u-blox receiver below.
 `gps_quectel_no_fix_rate` models an LC76G (PA) or (PB), whose receiver refuses
 `PAIR050`; `gps_quectel_no_search_mode` models an LC29H (BA, CA, DA, EA), which
-refuses `PAIR066`; `gps_unicore_no_flash` models a Unicore product without a
+refuses `PAIR066`; `gps_quectel_lc76g` reports the LC76G version string
+`LC76GABNR02A01S` instead of the default LC29H one, so the driver and the model
+both use the Q76 search-mode and navigation tables; `gps_unicore_no_flash` models a Unicore product without a
 flash, which refuses `CFGSAVE`; and `gps_unicore_silent` makes a Unicore part
-answer nothing at all, so the detection keeps the NMEA backend. The two text
-receivers are described under the virtual vendor text receivers below.
+answer nothing at all, so the detection keeps the NMEA backend. Two fault
+models are not documented parts: `gps_quectel_qzss_stuck` makes `PAIR067`
+report QZSS on whatever was written, a getter that never confirms a plan
+without it, and `gps_unicore_save_drops_sys` makes `CFGSAVE` keep everything
+but the system mask, so every rail cut brings back the factory mask. The two
+text receivers are described under the virtual vendor text receivers below.
 `gps_gnss` and `gps_psm` are byte seeds and `gps_ana` a boolean seed for the
 u-blox constellation mask, power save and AssistNow Autonomous settings.
 `rail_supply` selects what the modelled M5PM1 `PWR_SRC` register reports for the
@@ -996,6 +1002,12 @@ action pmic-boost-keep-off
 action pmic-axp192-adc
 action gps-rail-on
 action gps-rail-off
+action gps-text-mute
+action gps-text-unmute
+action gps-text-deaf
+action gps-text-hear
+action gps-text-reboot
+action gps-text-swap
 action wifi-connect
 action wifi-disconnect
 action wifi-fail-auth
@@ -1712,14 +1724,47 @@ each), `text.sys` (the last Unicore system mask, `h` prefixed), `text.dyn` (the 
 power-ons arrived), `text.restarts`, and the counters
 `text.commands`, `text.acks`, `text.naks`, `text.unsupported`,
 `text.bad_checksum`, `text.saves`, `text.backups`, `text.fails`,
-`text.resets` and `text.unknown`. A key that the dialect on the port does not
-have reads empty, so a scenario asserts the dialect it seeded.
+`text.resets`, `text.reboots` (accepted Quectel `PAIR066` writes, each of which
+reboots the part), `text.early_cuts` (Unicore rail cuts inside the second after
+a `$CFGSAVE`, which cost the model its flash) and `text.unknown`. A key that the
+dialect on the port does not have reads empty, so a scenario asserts the dialect
+it seeded. Both models come back from a rail cut with what they saved and
+nothing else. The Quectel model applies the LC29H search-mode and navigation
+tables when its version string names an LC29H or LC79H, which the default does,
+and the Unicore model starts at the dual-frequency mask `h55155`.
+`gps-quectel-save` and `gps-unicore-save` pin that a duty wake neither saves nor
+resends the plan once the receiver's flash holds it, and `gps-unicore-restart`
+that a `$RESET`, which the Unicore model answers by dropping what it did not
+save, makes the driver apply the plan again. The Unicore model answers a
+`$CFGSYS` read with its mask and then an `$OK`, and a `$CFGNAV` read with its
+rates and then an `$OK`. The Quectel model answers the `$PAIR051` fix rate and
+`$PAIR067` search mode getters with a `$PAIR001` result 0 and then the value
+line. `gps-quectel-lc76g` and `gps-quectel-lc76g-gps` run the LC76G tables.
+
+Six actions disturb a text receiver at the wire, below the driver.
+`gps-text-mute` stops its NMEA output and `gps-text-unmute` restores it, so no
+fix arms a duty cycle until a scenario says so. `gps-text-deaf` makes it ignore
+every command except the identification query and `gps-text-hear` ends that,
+which models a part still booting. `gps-text-reboot` drops the RAM settings
+without a rail edge and keeps the flash, a silent reboot. `gps-text-swap` makes
+the next power-up run factory settings, a unit swapped for another of the same
+model. `gps-unicore-silent-reboot` pins that the save path reads the plan back
+and refuses to save defaults, `gps-unicore-swap` that a wake that would skip
+the plan reads it back first and resends it, and `gps-unicore-retry` that a
+plan whose every command timed out is retried after a back-off in continuous
+mode. Plan 388, third follow-up. `gps-quectel-readback-stuck` pins that a
+read-back that never matches costs two reboots and is then turned off, and
+`gps-unicore-save-drops` that a save which does not keep the checked mask is
+written twice and then no more; plan 388, fourth follow-up.
 
 The driver's own vendor text status is read through the `gps.text.` keys, which
 are not the virtual receiver's view: `gps.text.configured`, `gps.text.model`,
 `gps.text.fw`, `gps.text.platform` (the `GPS_PLATFORM` value a command carried,
 0 when none did), `gps.text.acks`, `gps.text.naks`, `gps.text.timeouts`,
-`gps.text.save` (`saved`, `refused` or `not_tried`), `gps.text.standby`
+`gps.text.save` (`saved`, `refused` or `not_tried`), `gps.text.readback`
+(`on`, or `off` once the read-back is distrusted for the session),
+`gps.text.flash` (`allowed`, or `stopped` once saves are bounded),
+`gps.text.standby`
 (`sent`, `refused` or `not_tried`), `gps.text.last` (the last operation and its
 verdict) and `gps.text.refused`, which names the planner refusals as one comma
 separated token in a fixed order: `gnss`, `rate`, `sbas`, `platform`, `standby`,

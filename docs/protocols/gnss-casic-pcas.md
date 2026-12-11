@@ -35,16 +35,16 @@ which is wrong. The Quectel L76K specification prints them id-first, and that is
 the form every recorded frame balances under, verified against the L76K worked
 examples and 33 live frames. The code comment warns the next reader of the CASIC
 PDF not to reintroduce the class-first bug
-(`lib/furble/protocol/GpsCasic.h:21-29`, `src/FurbleGPS.cpp:1183-1200`).
+(`lib/furble/protocol/GpsCasic.h:21-29`, `src/FurbleGPS.cpp:1209-1226`).
 
 ## Message classes and ids
 
 | Message | Class | Id | Role | Citation |
 | :--- | ---: | ---: | :--- | :--- |
-| CFG-MSG | 0x06 | 0x01 | per-message output rate | `include/FurbleGPS.h:506-507` |
-| CFG-RATE | 0x06 | 0x04 | measurement period | `src/FurbleGPS.cpp:1610-1613` |
-| CFG-NAVX | 0x06 | 0x07 | constellation and dynamic model | `include/FurbleGPS.h:508` |
-| AID-INI | 0x0B | 0x01 | time and position aiding | `include/FurbleGPS.h:512-513` |
+| CFG-MSG | 0x06 | 0x01 | per-message output rate | `include/FurbleGPS.h:511-512` |
+| CFG-RATE | 0x06 | 0x04 | measurement period | `src/FurbleGPS.cpp:1646-1649` |
+| CFG-NAVX | 0x06 | 0x07 | constellation and dynamic model | `include/FurbleGPS.h:513` |
+| AID-INI | 0x0B | 0x01 | time and position aiding | `include/FurbleGPS.h:517-518` |
 | MON-HW | 0x0A | 0x09 | interference snapshot | `lib/furble/protocol/GpsCasic.h:236-237` |
 | MSG-GPSEPH | 0x08 | 0x07 | GPS ephemeris | `lib/furble/protocol/GpsCasic.h:176` |
 | MSG-GPSION | 0x08 | 0x06 | GPS ionosphere | `lib/furble/protocol/GpsCasic.h:177` |
@@ -70,21 +70,21 @@ payload that is not 44 bytes returns 0 without touching the buffer
 ## `$PCAS` sentences
 
 `$PCAS` is NMEA-shaped: `$` then a body then `*` then two hex checksum
-characters, computed over the body (`src/FurbleGPS.cpp:1169-1181`).
+characters, computed over the body (`src/FurbleGPS.cpp:1195-1207`).
 
 | Sentence | Argument | Meaning | Citation |
 | :--- | :--- | :--- | :--- |
 | `$PCAS01` | baud index | selects the UART rate. The firmware changes its own UART rate instead of sending it | `lib/furble/protocol/GpsCasic.h:44-46` |
-| `$PCAS02` | ms | navigation rate | `src/FurbleGPS.cpp:1613` |
-| `$PCAS03` | eight flags | sentence mask | `src/FurbleGPS.cpp:3097-3103` |
-| `$PCAS04` | 1 to 7 | constellation | `src/FurbleGPS.cpp:1632` |
-| `$PCAS10` | 0, 1, 2 | hot, warm or cold restart | `src/FurbleGPS.cpp:1279` |
-| `$PCAS11` | platform minus one | dynamic model, provisional numbering | `src/FurbleGPS.cpp:1627-1639` |
-| `$PCAS12` | seconds | timed standby | `src/FurbleGPS.cpp:765` |
+| `$PCAS02` | ms | navigation rate | `src/FurbleGPS.cpp:1649` |
+| `$PCAS03` | eight flags | sentence mask | `src/FurbleGPS.cpp:3162-3168` |
+| `$PCAS04` | 1 to 7 | constellation | `src/FurbleGPS.cpp:1668` |
+| `$PCAS10` | 0, 1, 2 | hot, warm or cold restart | `src/FurbleGPS.cpp:1315` |
+| `$PCAS11` | platform minus one | dynamic model, provisional numbering | `src/FurbleGPS.cpp:1663-1675` |
+| `$PCAS12` | seconds | timed standby | `src/FurbleGPS.cpp:769` |
 
 The three `$PCAS03` masks are `1,0,0,0,1,0,0,0` for the minimal set,
 `1,0,1,1,1,0,0,0` while the satellite page is open and `1,1,1,1,1,1,1,1` for the
-full set (`src/FurbleGPS.cpp:3085-3105`).
+full set (`src/FurbleGPS.cpp:3150-3170`).
 
 ## Autobaud ladder
 
@@ -109,7 +109,7 @@ verbatim so replay is a straight byte write with no re-framing
 | Replay split | walks `BA CE` frames, validating length and checksum, and stops at the first malformed frame so a corrupt cache cannot desynchronise the send | `lib/furble/protocol/GpsCasic.h:214-219` |
 | Freshness | `REPLAY`, `TOO_OLD` or `IMPLAUSIBLE`, decided from the receiver's own UTC | `lib/furble/protocol/GpsCasic.h:180-193` |
 | Validity window | GPS ephemeris is valid for roughly four hours | `lib/furble/protocol/GpsCasic.h:174-175` |
-| Replay gap | 30 ms between frames | `src/FurbleGPS.cpp:600-603` |
+| Replay gap | 30 ms between frames | `src/FurbleGPS.cpp:604-607` |
 
 The receiver is the only clock that can answer freshness. furble's kept clock
 cannot, because after a power cut it restores the last persisted epoch plus the
@@ -141,7 +141,7 @@ is why the console prints the raw bytes beside the decoded fields
 - A short MON-HW payload returns `valid = false` (`lib/furble/protocol/GpsCasic.h:242-243`).
 - A configuration frame that is not acknowledged within the driver's timeout is
   marked `TIMEOUT` and the `$PCAS` fallback is sent
-  (`src/FurbleGPS.cpp:607-612,1285-1298`).
+  (`src/FurbleGPS.cpp:611-616,1285-1298`).
 
 ## Open rows
 

@@ -42,7 +42,7 @@ the MPU6886 (0x68) sit on that bus. `GPS::init()` runs on this board, so
 `uart_set_pin(UART_NUM_2, 21, 22, ...)` re-routed both pads and every
 `M5.Power.getBatteryLevel()` and IMU read failed for the rest of the boot.
 `UI::addGPSMenu()` exposes the GPS setting with no board gate
-(`src/FurbleUI.cpp:9927-10040`), so nothing prevented it.
+(`src/FurbleUI.cpp:9930-10043`), so nothing prevented it.
 
 There is no UART pair on Port A on the Core: the port is the bus. The row
 therefore names `GpsPinSource::NONE`, and the GPS module installs no driver.
@@ -53,7 +53,7 @@ The Waveshare image reports `board_M5StampS3`, the only image that does, so
 M5Unified resolves `GPIO_NUM_15,GPIO_NUM_13` (`M5Unified.cpp:93`).
 `ETH_SPI_SCLK_GPIO = 13`, `MOSI = 11`, `MISO = 12`, `CS = 14`,
 `INT = 10`, `RST = 9` (`src/FurbleEthernet.cpp:131-136`, `sclk` applied at
-`:153`). `GPS::init()` runs on this board too (`src/main.cpp:528`, the
+`:153`). `GPS::init()` runs on this board too (`src/main.cpp:531`, the
 `FURBLE_NO_DISPLAY` path), so `uart_set_pin(UART_NUM_2, 13, 15, ...)` rewrote
 the GPIO13 pad output selection after `spi_bus_initialize` and silently killed
 the W5500 clock.

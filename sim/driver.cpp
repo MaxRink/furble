@@ -490,8 +490,11 @@ void validateSeed(const std::string &name, const std::string &value) {
       "gps_m10_hot",
       "gps_quectel_no_fix_rate",
       "gps_quectel_no_search_mode",
+      "gps_quectel_lc76g",
       "gps_unicore_no_flash",
       "gps_unicore_silent",
+      "gps_quectel_qzss_stuck",
+      "gps_unicore_save_drops_sys",
       "sd_gpx",
       "imu_trigger",
       "ivl_sleep",
@@ -1610,6 +1613,13 @@ bool applyTransportFaultAction(const scenario_action_t &action, bool *applied) {
     return true;
   }
 
+  // A disturbance of the virtual text receiver at the wire, below the driver
+  // (docs/sim.md, plan 388 third follow-up).
+  if (action.name.rfind("gps-text-", 0) == 0) {
+    *applied = furble_sim_text_action(action.name);
+    return true;
+  }
+
   // The shared EXT 5 V output, through the production call, so the model sees
   // the same switch traffic the GPS driver produces. #493 gave that rail one
   // owner and a reference count, so the step takes the GPS holder and releases
@@ -2091,6 +2101,12 @@ std::string queryValueUnscoped(const std::string &key) {
       }
       if (field == "standby") {
         return (text.standby == 1) ? "sent" : ((text.standby == 2) ? "refused" : "not_tried");
+      }
+      if (field == "readback") {
+        return text.readback_off ? "off" : "on";
+      }
+      if (field == "flash") {
+        return text.flash_off ? "stopped" : "allowed";
       }
       if (field == "last") {
         return std::string(Furble::GpsText::opName(static_cast<Furble::GpsText::Op>(text.last_op)))
@@ -3190,10 +3206,12 @@ void applyScenarioSettings(void) {
   if (irBurst != scenarioSettings.end()) {
     hwSetIrBurstMs(parseUnsigned(irBurst->second));
   }
-  furble_sim_uart_set_text_variant(scenarioSettingIsTrue("gps_quectel_no_fix_rate"),
-                                   scenarioSettingIsTrue("gps_quectel_no_search_mode"),
-                                   scenarioSettingIsTrue("gps_unicore_no_flash"),
-                                   scenarioSettingIsTrue("gps_unicore_silent"));
+  furble_sim_uart_set_text_variant(
+      scenarioSettingIsTrue("gps_quectel_no_fix_rate"),
+      scenarioSettingIsTrue("gps_quectel_no_search_mode"),
+      scenarioSettingIsTrue("gps_quectel_lc76g"), scenarioSettingIsTrue("gps_unicore_no_flash"),
+      scenarioSettingIsTrue("gps_unicore_silent"), scenarioSettingIsTrue("gps_quectel_qzss_stuck"),
+      scenarioSettingIsTrue("gps_unicore_save_drops_sys"));
   const auto model = scenarioSettings.find("gps_model");
   if (model != scenarioSettings.end()) {
     const auto unknown = scenarioSettings.find("gps_m10_unknown_key");

@@ -125,6 +125,12 @@ struct Request {
   bool sentences_set = false; /**< false leaves the receiver's sentence set alone */
   uint8_t platform = 0;       /**< GPS_PLATFORM 1 to 4, 0 leaves it alone */
   uint32_t baud = 0;          /**< 0 leaves the port rate alone */
+  /**
+   * The receiver is a part the Q29 document covers (LC29H, LC79H). Its
+   * PAIR066 and PAIR080 tables differ from the LC76G ones (Q29 2.4.15 note 3
+   * page 65, 2.4.23 page 72).
+   */
+  bool q29 = false;
 };
 
 /** XOR of every character between the '$' and the '*'. */
@@ -190,6 +196,14 @@ const char *verdictName(Verdict verdict);
 /** True when the verdict is a refusal the receiver stated. */
 bool refused(Verdict verdict);
 
+/**
+ * True when the receiver gave a definite answer: accepted, or refused for a
+ * reason that will not change on a resend. A timeout, a stall, a busy cap or a
+ * malformed reply leaves the receiver's state unknown, so a configuration that
+ * ended on one is not a state furble may save or skip.
+ */
+bool settled(Verdict verdict);
+
 /** One queued command. */
 struct Command {
   Dialect dialect = Dialect::NONE;
@@ -205,8 +219,163 @@ struct Command {
    * (UC 3.2 page 30), so the session relies on one command in flight.
    */
   uint16_t ack_id = 0;
-  /** Pause the receiver is owed after the acknowledgement, in ms. */
+  /**
+   * Pause the receiver is owed after the command, in ms. A configuration
+   * command waits it out after the acknowledgement; a save holds the rail on
+   * for this long after the last frame was sent, acknowledged or not.
+   */
   uint16_t settle_ms = 0;
+  /**
+   * A read: only a reply that names the command and carries its value answers
+   * it. A bare Unicore $OK does not, and a $FAIL still refuses it.
+   */
+  bool query = false;
+  /**
+   * A read that checks a plan rather than one that builds it: its answer is
+   * compared with a Check, and a mismatch or no answer means the receiver does
+   * not run the plan the driver thought it ran.
+   */
+  bool check = false;
+};
+
+/**
+ * An unsigned value in a reply field: decimal, or hexadecimal after an h or H
+ * (UC 1.3 pages 3 and 4). No sign, no space and nothing past 32 bits.
+ */
+bool parseUnsigned(const std::string &text, uint32_t &value);
+
+/**
+ * A read-back that confirms the receiver runs a plan.
+ *
+ * read is the query (Command::query and Command::check set, empty body when the
+ * plan writes nothing that can be read back). The reply names read.ack; its
+ * field `field` carries the value, or with flags the fields from `field` on
+ * are 0 or non-zero flags packed lowest bit first. The plan is confirmed when
+ * the value masked with mask equals expect.
+ */
+struct Check {
+  Command read;
+  uint8_t field = 0;
+  bool flags = false;
+  uint32_t mask = 0xffffffffU;
+  uint32_t expect = 0;
+
+  bool valid(void) const { return !read.body.empty(); }
+};
+
+/** Does this reply confirm the check? False for a reply that is not its answer. */
+bool checkMatches(const Check &check, const Line &line);
+
+/**
+ * A fingerprint of a command queue: FNV-1a over every body, in order, then over
+ * seed. Two plans that would put the same frames on the wire have the same
+ * value, so the driver can tell whether the receiver already holds a plan. Never
+ * zero, so zero can mean "unknown".
+ */
+uint32_t fingerprint(const std::vector<Command> &commands, uint32_t seed);
+
+/**
+ * What a receiver runs and what its flash holds, by plan fingerprint.
+ *
+ * The ledger is what lets a duty wake skip a plan and a save: both vendors tie
+ * a save to a change (Q76 2.3.44 and 2.3.45 note 1, UC 3.3 Table 3-24), and a
+ * Quectel PAIR066 or a Unicore CFGSYS reboots the part. It is only worth
+ * anything while it is true, so it trusts held only on continuous evidence:
+ * a plan counts once every command in it was answered definitely and the
+ * queue drained, and anything that may have cost the receiver its RAM (a
+ * restart, a silent receiver, a resync, a new lock) is forget(). When in
+ * doubt the plan is sent again; a skipped plan must never be the failure mode.
+ */
+class Ledger {
+ public:
+  enum class Begin : uint8_t {
+    SEND, /**< queue the plan: the receiver is not known to run it */
+    KEEP, /**< this plan is already going out, leave the queue alone */
+    SKIP, /**< the receiver runs this plan, send nothing */
+  };
+
+  /**
+   * A plan is about to be applied. busy says commands of the current plan are
+   * still queued or in flight.
+   */
+  Begin begin(uint32_t plan, bool busy) {
+    if (busy && (m_Pending != 0) && (plan == m_Pending)) {
+      return Begin::KEEP;
+    }
+    if (!busy && (m_Pending == 0) && (m_Held != 0) && (plan == m_Held)) {
+      return Begin::SKIP;
+    }
+    // From the first command on the receiver runs neither the old plan nor the
+    // new one in full.
+    m_Pending = plan;
+    m_Clean = true;
+    m_Held = 0;
+    return Begin::SEND;
+  }
+
+  /** What a drain decided. */
+  enum class Drain : uint8_t {
+    NONE,    /**< no plan was pending, or the queue is not empty yet */
+    CLEAN,   /**< the plan is what the receiver runs */
+    SPOILED, /**< a command went unanswered: the plan has to be sent again */
+  };
+
+  /**
+   * One command of the pending plan ended. A verdict that leaves the
+   * receiver's state unknown spoils the plan; drained says the queue is empty.
+   */
+  Drain finished(Verdict verdict, bool spoils, bool drained) {
+    if (!settled(verdict) || spoils) {
+      m_Clean = false;
+    }
+    return drained ? this->drained() : Drain::NONE;
+  }
+
+  /** The queue emptied: the pending plan is what the receiver runs, if clean. */
+  Drain drained(void) {
+    if (m_Pending == 0) {
+      return Drain::NONE;
+    }
+    m_Held = m_Clean ? m_Pending : 0;
+    m_Pending = 0;
+    return (m_Held != 0) ? Drain::CLEAN : Drain::SPOILED;
+  }
+
+  /** The receiver may have lost its RAM configuration. */
+  void forget(void) {
+    m_Held = 0;
+    m_Pending = 0;
+  }
+
+  /**
+   * The rail was cut. A part that keeps its RAM across the cut (kept) still
+   * runs what it ran; any other boots from its flash.
+   */
+  void cut(bool kept) {
+    if (!kept) {
+      m_Held = m_Saved;
+    }
+    m_Pending = 0;
+  }
+
+  /** Is there a configuration the receiver runs in full and its flash lacks? */
+  bool needsSave(void) const { return (m_Pending == 0) && (m_Held != 0) && (m_Held != m_Saved); }
+
+  /** A save of the running plan succeeded. */
+  void saveDone(void) { m_Saved = m_Held; }
+
+  /** A new receiver, or a new session: nothing is known. */
+  void reset(void) { *this = Ledger(); }
+
+  uint32_t held(void) const { return m_Held; }
+  uint32_t saved(void) const { return m_Saved; }
+  uint32_t pending(void) const { return m_Pending; }
+
+ private:
+  uint32_t m_Held = 0;
+  uint32_t m_Saved = 0;
+  uint32_t m_Pending = 0;
+  bool m_Clean = true;
 };
 
 /**
@@ -307,11 +476,19 @@ class Session {
    * How many "busy, try again" answers one command may collect.
    *
    * Result 5 means the MNL service is busy and the host may try again soon
-   * (Q76 2.3.1 page 33). It is a retry, not a refusal, so it re-arms the
-   * deadline without spending an attempt, up to this many times; then the
-   * command ends as FAILED with Verdict::BUSY.
+   * (Q76 2.3.1 page 33). It is a retry, not a refusal: the receiver answers
+   * each frame once and will not answer this one again, so the session resends
+   * the frame after BUSY_BACKOFF_MS without spending an attempt, up to this
+   * many times; then the command ends as FAILED with Verdict::BUSY.
    */
   static constexpr uint8_t BUSY_MAX = 3;
+
+  /**
+   * Pause before a frame the receiver answered busy goes out again. "Soon" is
+   * all the document says (Q76 2.3.1 page 33), so this is furble's own value,
+   * short against the one second acknowledgement bound.
+   */
+  static constexpr uint32_t BUSY_BACKOFF_MS = 200;
 
   enum class Step : uint8_t {
     IDLE,    /**< nothing in flight */
@@ -352,6 +529,7 @@ class Session {
   uint8_t m_Busy = 0;
   uint32_t m_Deadline = 0;
   Verdict m_Verdict = Verdict::NONE;
+  bool m_Resend = false; /**< the deadline is a busy back-off, not a lost reply */
 };
 
 }  // namespace GpsText

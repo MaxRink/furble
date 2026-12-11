@@ -97,6 +97,26 @@ uint32_t sysMask(uint8_t mask) {
   return out;
 }
 
+uint32_t keptBands(uint8_t mask, uint32_t current) {
+  uint32_t keep = ~SYS_FURBLE;
+  if ((mask & GpsText::GNSS_GPS) != 0) {
+    keep |= SYS_GPS_BANDS;
+  }
+  if ((mask & GpsText::GNSS_BDS) != 0) {
+    keep |= SYS_BDS_BANDS;
+  }
+  if ((mask & GpsText::GNSS_GLO) != 0) {
+    keep |= SYS_GLO_BANDS;
+  }
+  if ((mask & GpsText::GNSS_GAL) != 0) {
+    keep |= SYS_GAL_BANDS;
+  }
+  if ((mask & GpsText::GNSS_QZSS) != 0) {
+    keep |= SYS_QZSS_BANDS;
+  }
+  return current & keep;
+}
+
 bool gnssSupported(uint8_t mask) {
   const uint8_t all = static_cast<uint8_t>(mask & GpsText::GNSS_ALL);
   // One system has to be on: a receiver with no constellation is not a state
@@ -115,21 +135,37 @@ bool gnssSupported(uint8_t mask) {
   return true;
 }
 
-Command system(uint8_t mask) {
+Command system(uint8_t mask, uint32_t current) {
   if (!gnssSupported(mask)) {
     return Command();
   }
-  return command(GpsText::Op::GNSS, "CFGSYS," + hexMask(sysMask(mask)), "CFGSYS");
+  Command entry = command(GpsText::Op::GNSS,
+                          "CFGSYS," + hexMask(sysMask(mask) | keptBands(mask, current)), "CFGSYS");
+  entry.settle_ms = SYSTEM_SETTLE_MS;
+  return entry;
 }
 
-bool port(uint32_t baud, Command &out) {
-  if ((baud < BAUD_MIN) || (baud > BAUD_MAX)) {
+Command navQuery(void) {
+  Command entry = command(GpsText::Op::FIX_RATE, "CFGNAV", "CFGNAV");
+  entry.query = true;
+  entry.settle_ms = QUERY_SETTLE_MS;
+  return entry;
+}
+
+Command systemQuery(void) {
+  Command entry = command(GpsText::Op::GNSS, "CFGSYS", "CFGSYS");
+  entry.query = true;
+  entry.settle_ms = QUERY_SETTLE_MS;
+  return entry;
+}
+
+bool parseSystem(const GpsText::Line &line, uint32_t &mask) {
+  // $CFGSYS,sysMask, an unsigned value in decimal or with the h or H prefix
+  // (UC 1.3 pages 3 and 4, 3.3 Table 3-21 page 44)
+  if ((line.name != "CFGSYS") || line.fields.empty() || line.fields[0].empty()) {
     return false;
   }
-  // inPro bit0 keeps the UNICORE command input on, outPro bit0 and bit1 are
-  // UNICORE plus NMEA. "Do not disable the UNICORE input" (UC 3.3, page 33).
-  out = command(GpsText::Op::BAUD, "CFGPRT,1,0," + std::to_string(baud) + ",1,3", "CFGPRT");
-  return true;
+  return GpsText::parseUnsigned(line.fields[0], mask);
 }
 
 Command dynamicModel(uint8_t model) {
@@ -142,11 +178,9 @@ Command dynamicModel(uint8_t model) {
 }
 
 Command save(void) {
-  return command(GpsText::Op::SAVE, "CFGSAVE", "OK");
-}
-
-Command clear(void) {
-  return command(GpsText::Op::SAVE, "CFGCLR", "OK");
+  Command entry = command(GpsText::Op::SAVE, "CFGSAVE", "OK");
+  entry.settle_ms = SAVE_SETTLE_MS;
+  return entry;
 }
 
 Command restart(uint8_t mode) {
@@ -156,8 +190,8 @@ Command restart(uint8_t mode) {
   } else if (mode >= 2) {
     mask = CLEAR_COLD;
   }
-  // $RESET,0,h00 hot, h01 warm, h85 cold (UC 3.2, page 29). A zero clear mask
-  // is the hot start the table's H00 example prints.
+  // $RESET,0,h00 hot, h01 warm, hff cold (UC 3.2 Table 3-5, page 30, which
+  // recommends HFF over H85). A zero clear mask is the hot start H00.
   char text[24];
   std::snprintf(text, sizeof(text), "RESET,0,h%02lx", static_cast<unsigned long>(mask));
   return command(GpsText::Op::RESET, text, "OK");
@@ -165,6 +199,22 @@ Command restart(uint8_t mode) {
 
 Plan plan(const GpsText::Request &request) {
   Plan plan;
+
+  if (request.gnss_set != 0) {
+    const uint8_t mask = static_cast<uint8_t>(request.gnss & GpsText::GNSS_ALL);
+    plan.gnss = mask;
+    if (gnssSupported(mask)) {
+      plan.sys_mask = sysMask(mask);
+      // The write resets the receiver (UC 3.3, page 44), so it goes first,
+      // before anything the reset could take away, and it replaces every band
+      // bit, so it waits for the receiver's own mask.
+      plan.commands.push_back(systemQuery());
+    } else {
+      plan.gnss_refused = true;
+    }
+  } else {
+    plan.gnss = request.gnss;
+  }
 
   if (request.sentences_set) {
     plan.sentences = static_cast<uint8_t>(request.sentences);
@@ -202,20 +252,26 @@ Plan plan(const GpsText::Request &request) {
     plan.psm_refused = true;
   }
 
-  if (request.gnss_set != 0) {
-    const uint8_t mask = static_cast<uint8_t>(request.gnss & GpsText::GNSS_ALL);
-    plan.gnss = mask;
-    if (gnssSupported(mask)) {
-      plan.sys_mask = sysMask(mask);
-      // the receiver resets after this command (UC 3.3, page 44), so it is last
-      plan.commands.push_back(system(mask));
-    } else {
-      plan.gnss_refused = true;
-    }
-  } else {
-    plan.gnss = request.gnss;
+  // The read-back: the L1 and SBAS bits of the constellation mask are what the
+  // write decides and the receiver's own default is unlikely to equal, so they
+  // check the plan; without one, MeasRate, the first field of the navigation
+  // rate read (UC 3.3 Table 3-18 page 43, $CFGNAV,MeasRate,NavRate,DRNavRate).
+  // The plan writes both rates equal. A plan with neither has nothing to read
+  // back.
+  if (plan.sys_mask != 0) {
+    plan.check.read = systemQuery();
+    plan.check.read.check = true;
+    plan.check.field = 0;
+    plan.check.mask = SYS_L1;
+    plan.check.expect = plan.sys_mask;
+  } else if (plan.rate_ms != 0) {
+    plan.check.read = navQuery();
+    plan.check.read.check = true;
+    plan.check.field = 0;
+    plan.check.expect = plan.rate_ms;
   }
 
+  plan.fingerprint = GpsText::fingerprint(plan.commands, plan.sys_mask);
   return plan;
 }
 

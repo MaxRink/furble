@@ -80,7 +80,7 @@ Use `UI::addSettingItem()` (`src/FurbleUI.cpp:3030-3263`), which already renders
 setting as a labelled switch.
 
 Hide the item at runtime where it cannot work. Use `M5.getBoard()` for the check,
-matching the existing `m_PMICHack` pattern at `src/FurblePlatform.cpp:28-46`.
+matching the existing `m_PMICHack` pattern at `src/FurblePlatform.cpp:30-48`.
 
 ## Implementation notes
 

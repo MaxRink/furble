@@ -126,7 +126,7 @@ The M5Stack StickC Plus2 buzzer documentation page confirms the same thing from
 the other side: the Plus2 buzzer driver is `Speaker_Class` from M5Unified.
 
 `cfg.internal_spk` is currently hardcoded `false` at
-`src/FurblePlatform.cpp:23`. It has to become the loaded setting, which means
+`src/FurblePlatform.cpp:25`. It has to become the loaded setting, which means
 `Settings::init()` must run before `Platform::init()`. That reorder is already
 specified and justified in PR16, so this PR depends on it rather than repeating
 it. Changing `FB_OUTPUT` between Off and a sound mode needs a restart, same as

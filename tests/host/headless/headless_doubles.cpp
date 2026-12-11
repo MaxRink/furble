@@ -104,6 +104,8 @@ void Platform::restart() {}
 
 void Platform::wakeM5PM1() {}
 
+void Platform::waitGpsRailHold() {}
+
 void BootScreen::begin(uint8_t) {
   record("boot.begin");
 }

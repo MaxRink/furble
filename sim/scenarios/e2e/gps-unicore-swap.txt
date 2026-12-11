@@ -1,0 +1,27 @@
+# A Unicore unit swapped for another of the same model while the rail is off.
+# The new unit's flash holds its factory settings, so on the next wake it runs
+# them, not the plan the old unit saved. The driver reads the CFGSYS mask back
+# before it skips the plan (UC 3.3 Tables 3-20 and 3-21 pages 44 to 46), sees
+# the factory mask, and sends the plan again. Plan 388, third follow-up.
+seed gps true
+seed gps_model unicore
+seed gps_power 2
+seed gps_duty 10
+seed gps_gnss 35
+seed gps_rate 2
+wait 8000
+assert gps.backend unicore
+assert-eventually-virtual 20000 text.saved 1
+assert text.saves 1
+
+# The swap: the next power-up runs the factory settings.
+action gps-text-swap
+wait 30000
+
+# The read-back caught it: the plan went out again and was saved on the new
+# unit, which now runs it.
+assert-eventually-virtual 30000 text.saved 1
+assert_min text.saves 1
+assert-eventually-virtual 30000 text.sys h100055
+assert-eventually-virtual 30000 text.rate_ms 500
+exit

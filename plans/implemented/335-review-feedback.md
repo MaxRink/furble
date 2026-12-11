@@ -27,7 +27,7 @@ Verified, no change needed:
 | Recursion, VLA or alloca on the control path | None. The gate fails a task that reaches an unbounded recursion or a dynamic frame, and `control` reports neither on any of the thirteen envs. The two `dynamic_bounds` entries belong to the I2C driver and `M5.Log`, neither of which the control task calls. | `tools/stack_budget.py` on all thirteen builds; `plans/implemented/335-stack-cuts.md` commands table. |
 | The `-debug` envs are checked against their own stacks | Holds. `control` has no `debug_stack_bytes`, so a `-debug` env reads the same 8,192 through `sdkconfig.debug`, and the walk reports the protected build's larger frames. That is the row that decides the stack. | `tools/stack_budget.json` task entry; the `-debug` column of the plan table. |
 | `main` stays at 16,384 and the walk reads 7,888 | Reproduced on this branch. The cut stays withheld on the hardware reading, which the review did not re-measure. | `tools/stack_budget.py --env m5stick-c`, `main: 7888 of 16384`. |
-| The manifest's stack citation still matches the source | Holds. The branch no longer moves the literal, so the `xTaskCreate\(control_task, "control", (\d+),` regex and `tests/test_stack_budget.py` keep agreeing on 8,192. | `tools/stack_budget.json`, `src/main.cpp:517`. |
+| The manifest's stack citation still matches the source | Holds. The branch no longer moves the literal, so the `xTaskCreate\(control_task, "control", (\d+),` regex and `tests/test_stack_budget.py` keep agreeing on 8,192. | `tools/stack_budget.json`, `src/main.cpp:520`. |
 
 Judged false, recorded so they are not re-run:
 

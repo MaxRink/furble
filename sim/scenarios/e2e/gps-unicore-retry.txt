@@ -1,0 +1,20 @@
+# Continuous mode, no duty cycle, and a receiver that ignores its first
+# configuration commands (still booting, a disturbed input). Every command
+# times out, so the plan is spoiled, and no wake will ever resend it. The
+# driver retries a spoiled plan after a bounded back-off. Plan 388, third
+# follow-up.
+seed gps true
+seed gps_model unicore
+seed gps_rate 2
+seed gps_gnss 35
+
+action gps-text-deaf
+wait 12000
+assert gps.backend unicore
+assert text.rate_ms 1000
+
+# The receiver listens again; the retry sends the plan.
+action gps-text-hear
+assert-eventually-virtual 60000 text.rate_ms 500
+assert-eventually-virtual 10000 text.sys h100055
+exit

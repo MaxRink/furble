@@ -10,7 +10,7 @@ only code that closes the GPX track file and unmounts the card, so a slow mount
 or a slow FAT write that outlasted the wait left both open.
 
 `Platform::powerOff()` then cut the rail a few lines later
-(`src/FurblePlatform.cpp:791-850` runs the handshake, `:458` is the M5PM1
+(`src/FurblePlatform.cpp:807-870` runs the handshake, `:460` is the M5PM1
 `shutdown()`; the AXP192 and IP5306 boards fall through to
 `M5.Power.powerOff()`). Cutting the rail there loses the track tail written
 after the last `fsync()` and leaves FAT in its dirty state, so the next mount
@@ -102,7 +102,7 @@ Done on `fix/sd-writer-ack`, including the review pass recorded in
 - Defect and fix: `src/FurbleSD.cpp` (`POWER_OFF_WAIT_MS`,
   `POWER_OFF_EXTENDED_WAIT_MS`, `WRITER_TASK_NAME`, `SD::powerOff()`),
   `src/FurblePlatform.cpp` (`Platform::powerOff()`),
-  `src/FurbleUI.cpp:13348` (`UI::doPowerOff()`) and
+  `src/FurbleUI.cpp:13351` (`UI::doPowerOff()`) and
   `include/FurbleAutoOff.h` (the retry backoff predicate).
 - Boundary double: `tests/host/boundaries/sd_driver_test.cpp` holds
   `esp_vfs_fat_sdcard_unmount()` behind a condition variable, so a hung writer
