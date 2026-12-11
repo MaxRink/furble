@@ -270,20 +270,25 @@ bool AXP2101::setChargeCurrent(uint16_t milliamps) {
 }
 
 bool AXP2101::setDcdcVoltage(Rail rail, uint16_t millivolts) {
+  uint8_t reg = 0;
+  uint16_t maxMv = 0;
+  switch (rail) {
+    case Rail::DCDC3:
+      reg = REG_DCDC3_VOLTAGE;
+      maxMv = 1540;
+      break;
+    case Rail::DCDC4:
+      reg = REG_DCDC4_VOLTAGE;
+      maxMv = 1840;
+      break;
+    default:
+      return false;
+  }
   if ((m_ProtectedRails & railBit(rail)) != 0) {
     return false;
   }
   uint8_t code = 0;
-  switch (rail) {
-    case Rail::DCDC3:
-      return dcdcCode(millivolts, 1540, code)
-             && m_Bus.update8(REG_DCDC3_VOLTAGE, DCDC_VOLTAGE_MASK, code);
-    case Rail::DCDC4:
-      return dcdcCode(millivolts, 1840, code)
-             && m_Bus.update8(REG_DCDC4_VOLTAGE, DCDC_VOLTAGE_MASK, code);
-    default:
-      return false;
-  }
+  return dcdcCode(millivolts, maxMv, code) && m_Bus.update8(reg, DCDC_VOLTAGE_MASK, code);
 }
 
 bool AXP2101::disableTsPin(void) {

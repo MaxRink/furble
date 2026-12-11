@@ -848,7 +848,8 @@ void testAxp2101Additions(void) {
             && !pmic.setDcdcVoltage(AXP2101::Rail::DCDC3, 499)
             && !pmic.setDcdcVoltage(AXP2101::Rail::DCDC4, 1850)
             && !pmic.setDcdcVoltage(AXP2101::Rail::DCDC2, 1000)
-            && !pmic.setDcdcVoltage(AXP2101::Rail::ALDO1, 1000) && bus.writes.empty(),
+            && !pmic.setDcdcVoltage(AXP2101::Rail::ALDO1, 1000)
+            && !pmic.setDcdcVoltage(static_cast<AXP2101::Rail>(255), 1000) && bus.writes.empty(),
         "axp2101 dcdc voltage refused above revision 1.4's range and on other rails");
 
   // A protected rail keeps its eFuse voltage: nothing is written.
