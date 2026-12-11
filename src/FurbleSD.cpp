@@ -1041,9 +1041,9 @@ bool SD::mount(void) {
     // bus outlives an unmount (esp_vfs_fat_sdcard_unmount() removes the device,
     // not the bus), so a second mount finds it initialized and reuses it.
     spi_bus_config_t bus_config = {};
-    bus_config.mosi_io_num = row.sd.mosi;
-    bus_config.miso_io_num = row.sd.miso;
-    bus_config.sclk_io_num = row.sd.sck;
+    bus_config.mosi_io_num = static_cast<unsigned char>(row.sd.mosi);
+    bus_config.miso_io_num = static_cast<unsigned char>(row.sd.miso);
+    bus_config.sclk_io_num = static_cast<unsigned char>(row.sd.sck);
     bus_config.quadwp_io_num = -1;
     bus_config.quadhd_io_num = -1;
     bus_config.max_transfer_sz = SD_MAX_TRANSFER_BYTES;

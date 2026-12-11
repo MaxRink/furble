@@ -334,9 +334,12 @@ Nav TrackballSteps::sample(bool left, bool right, bool up, bool down) {
   const uint8_t forward =
       static_cast<uint8_t>(((changed & RIGHT_LINE) != 0) + ((changed & DOWN_LINE) != 0));
   if ((back == 0) && (forward == 0)) {
-    if ((m_Idle < IDLE_RESET_SAMPLES) && (++m_Idle == IDLE_RESET_SAMPLES)) {
-      m_Back = 0;
-      m_Forward = 0;
+    if (m_Idle < IDLE_RESET_SAMPLES) {
+      ++m_Idle;
+      if (m_Idle == IDLE_RESET_SAMPLES) {
+        m_Back = 0;
+        m_Forward = 0;
+      }
     }
     return Nav::NONE;
   }
