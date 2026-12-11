@@ -46,8 +46,8 @@ i2c_master_bus_handle_t joinBus(const Bus &bus) {
   }
   i2c_master_bus_config_t config = {};
   config.i2c_port = static_cast<i2c_port_num_t>(bus.port);
-  config.sda_io_num = static_cast<gpio_num_t>(bus.sda);
-  config.scl_io_num = static_cast<gpio_num_t>(bus.scl);
+  config.sda_io_num = static_cast<gpio_num_t>(static_cast<unsigned char>(bus.sda));
+  config.scl_io_num = static_cast<gpio_num_t>(static_cast<unsigned char>(bus.scl));
   config.clk_source = I2C_CLK_SRC_DEFAULT;
   config.glitch_ignore_cnt = GLITCH_FILTER_CYCLES;
   // The boards carry their own pull-ups; the internal ones keep an idle bus

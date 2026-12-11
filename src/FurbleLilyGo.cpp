@@ -481,7 +481,6 @@ bool Buttons::anyPressed(void) const {
   return ((m_Levels | m_PmicLevel | m_Pending | m_Held) != 0) || (m_Steps[0] != 0)
          || (m_Steps[1] != 0);
 }
-}
 
 }  // namespace LilyGo
 }  // namespace Furble
