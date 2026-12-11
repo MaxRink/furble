@@ -280,7 +280,7 @@ class PanelUC8253: public lgfx::Panel_HasBuffer {
   void execTransfer(uint8_t cmd, const lgfx::range_rect_t &range, bool invert = false);
   void closeTransfer(void);
   void writeCdi(bool newOnly);
-  void powerOn(void);
+  bool powerOn(void);
   bool startController(void);
   void sendFullFrame(void);
   void wake(void);
