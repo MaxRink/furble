@@ -166,7 +166,11 @@ void PanelUC8253::sendFullFrame(void) {
   m_RangeOld.bottom = _cfg.panel_height - 1;
   execTransfer(CMD_DTM2, m_RangeOld);
   closeTransfer();
-  clearRange(_range_mod);
+  if (waitBusy()) {
+    _bus->writeCommand(CMD_DRF, 8);
+    m_SendMs = lgfx::millis();
+    clearRange(_range_mod);
+  }
   endWrite();
 }
 
@@ -223,13 +227,16 @@ void PanelUC8253::writeCdi(bool newOnly) {
   _bus->writeData(Panel::uc8253Cdi(newOnly, _invert ^ _cfg.invert), 8);
 }
 
-void PanelUC8253::powerOn(void) {
+bool PanelUC8253::powerOn(void) {
   // A power save or a sleep left the power-down CDI (without OLD data)
   // behind; the OLD and NEW transfer needs the normal one back (p29).
-  (void)waitBusy();
+  if (!waitBusy()) {
+    return false;
+  }
   writeCdi(false);
   _bus->writeCommand(CMD_PON, 8);
   m_PoweredOn = true;
+  return true;
 }
 
 void PanelUC8253::display(uint_fast16_t x, uint_fast16_t y, uint_fast16_t w, uint_fast16_t h) {
@@ -250,17 +257,18 @@ void PanelUC8253::display(uint_fast16_t x, uint_fast16_t y, uint_fast16_t w, uin
   if (m_DeepSleep) {
     wake();
   }
-  if (!m_PoweredOn) {
-    powerOn();
+  if (!m_PoweredOn && !powerOn()) {
+    return;
   }
   closeTransfer();
-  m_RangeOld = _range_mod;
   while (lgfx::millis() - m_SendMs < REFRESH_GAP_MS) {
     lgfx::delay(1);
   }
   if (getEpdMode() == lgfx::epd_mode_t::epd_quality) {
     execTransfer(CMD_DTM2, _range_mod, true);
-    (void)waitBusy();
+    if (!waitBusy()) {
+      return;
+    }
     _bus->writeCommand(CMD_DRF, 8);
     const auto sent = lgfx::millis();
     lgfx::delay(QUALITY_SETTLE_MS);
@@ -270,9 +278,11 @@ void PanelUC8253::display(uint_fast16_t x, uint_fast16_t y, uint_fast16_t w, uin
     execTransfer(CMD_DTM1, _range_mod, true);
   }
   execTransfer(CMD_DTM2, _range_mod);
+  if (!waitBusy()) {
+    return;
+  }
+  m_RangeOld = _range_mod;
   clearRange(_range_mod);
-
-  (void)waitBusy();
   _bus->writeCommand(CMD_DRF, 8);
   m_SendMs = lgfx::millis();
 }
