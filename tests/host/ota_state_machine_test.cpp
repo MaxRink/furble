@@ -412,6 +412,8 @@ bool testRollbackHealthContract() {
   healthy.serviceTicks = OTA::BootHealth::MIN_SERVICE_TICKS;
   healthy.freeHeap = 50000;
   healthy.heapFloor = 40000;
+  healthy.largestBlock = 10000;
+  healthy.largestBlockFloor = 6144;
   healthy.uptimeSoaked = true;
   const OTA::BootDecision accepted = OTA::evaluateBootHealth(healthy);
   check(accepted.action == OTA::BootAction::MarkValid, "a healthy pending image is marked valid");
@@ -452,6 +454,10 @@ bool testRollbackHealthContract() {
   failed = healthy;
   failed.heapFloor = 0;
   expectFailure(failed, OTA::BootFailure::Heap, "missing heap floor rolls back at the deadline");
+  failed = healthy;
+  failed.largestBlock = failed.largestBlockFloor - 1;
+  expectFailure(failed, OTA::BootFailure::Heap,
+                "fragmented heap below largest-block floor rolls back at the deadline");
   failed = healthy;
   failed.uptimeSoaked = false;
   const OTA::BootDecision soaking = OTA::evaluateBootHealth(failed);
