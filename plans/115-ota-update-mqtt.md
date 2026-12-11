@@ -275,3 +275,71 @@ Remaining hardware validation:
   `state/ota` progress while the camera link survives.
 - A deliberately broken image: failed health check, rollback to the old slot,
   and `state/ota` reporting `slot: aborted` with the rollback action.
+
+## Follow-up: retrospective review of #531
+
+State: the software findings are fixed on master by the #531-#555
+retrospective follow-up. The security requirements below are recorded, not
+implemented, because no real client exists yet.
+
+No firmware path calls `MQTT::attachOTAHandler()`
+(`src/FurbleMQTT.cpp:1522`). Its only callers are `tests/host/mqtt_test.cpp`,
+so on hardware every `cmd/ota` answers `transport_unavailable`. That is the
+fail-closed state, and it stays the state until the client below lands.
+
+Fixed:
+
+- The no-handler path named every refusal an update and published `ota
+  transport not linked in this build`, which is not the documented
+  `ota <command> refused: <reason>` form. `publishOTAUnavailable()`
+  (`src/FurbleMQTT.cpp:1583`) now parses the payload and publishes, for
+  example, `ota status refused: transport_unavailable`, with the same command
+  in `state/ota`. `mqtt-owner` asserts both the update and the status case.
+- `check` had no busy gate. A check during a transfer overwrote the version
+  and the update-available answer the running update reports, and with a real
+  source it would fetch a manifest on the MQTT owner task mid-download. It is
+  now refused `busy` (`src/FurbleOTACommand.cpp:194`), and `ota-mqtt-handler`
+  asserts the refusal, that no manifest is read and that the running update
+  stays available.
+- A bare `check` re-checked `m_LastUrl` by copying it onto itself, a
+  self-`memcpy`. `rememberUrl()` skips that copy
+  (`src/FurbleOTACommand.cpp:391`).
+- Both URL checks accepted `https://@/x`, a userinfo with no host, and
+  `https://:443/x` or `https://user@:443/x`, a port with no host. The host is
+  now what follows the last `@`, and it must be non-empty before any port
+  (`src/FurbleOTACommand.cpp:57`, `src/FurbleOTAHTTPS.cpp:47`).
+  `ota-mqtt-handler` and `ota-https` assert all three refusals.
+- The `check` path assigned `conditions.updateBusy` after the busy return had
+  already handled it. The dead assignment is gone.
+- A `cmd/ota` payload that does not parse, with no handler attached, publishes
+  `ota none refused: transport_unavailable`; `docs/protocols/mqtt.md` says so.
+- Docs. `docs/protocols/mqtt.md` now says a retained `cmd/ota` is rejected by
+  the hub's generic retained check before the handler sees it, so
+  `retained_command` is unreachable over MQTT, and that `check` is refused
+  `busy` during an update. `README.md` now says only a positive VBUS reading
+  exempts the 30 percent floor, not "charging". The implementation status
+  above says "a charging board is exempt"; the deviation further down is the
+  accurate statement: external power is a VBUS measurement.
+
+Requirements the real HTTPS client must meet before `attachOTAHandler()` is
+called from firmware:
+
+1. Mandatory server certificate verification. The client attaches a CA bundle
+   or a pinned CA and refuses the connection when verification fails. No
+   option skips it, in debug builds included.
+2. A pinned release-signing key or a pinned host. Authorization today is
+   broker access alone: any client allowed to publish `furble/<id>/cmd/ota` can
+   name any https URL, and the signature check in `Client::finish()` is the
+   only defence and has no implementation yet. Either the image signature is
+   verified against a key compiled into the firmware (the plan 130 `FOA1`
+   envelope is the reserved form), or the URL host is pinned to a configured
+   update host, and preferably both.
+3. URL authorization. A URL outside the pinned host or the configured update
+   prefix is refused `invalid_source` before any connection is opened.
+4. Never block the MQTT owner task. The manifest fetch for `check` and every
+   download read run on their own task or as bounded non-blocking steps, so
+   the owner keeps its broker keepalive and, in debug builds, its 5 s task
+   watchdog subscription. `fetchAvailable()` is called inline from the handler
+   today, which is only acceptable for the host double.
+5. `conditions.slotAvailable` stops being hard-coded `true` and reads the
+   inactive partition.

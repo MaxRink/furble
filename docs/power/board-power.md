@@ -434,7 +434,7 @@ state through light sleep, which is what the LED and IR paths rely on.
 is powered from VBUS and draws nothing from the battery when unplugged. The five
 battery release builds have no console. The ESP32 console builds (the `-debug`
 envs) hold `ESP_PM_APB_FREQ_MAX` for the life of the console
-(`src/FurbleConsole.cpp:2840-2849`), which blocks light sleep by the IDF mode
+(`src/FurbleConsole.cpp:3888-3899`), which blocks light sleep by the IDF mode
 mapping. This is stated in the source comment and is not a measurement. The
 StickS3, headless, and Waveshare console builds use USB Serial/JTAG instead and
 take the lock described below.
@@ -1159,7 +1159,7 @@ Estimates are not measurements unless the label says `measured-local`.
   the StickS3. With it off, the Control task holds
   `NO_LIGHT_SLEEP` for the whole connection. With the screen off, the model is
   43.6 mA against 3.61 mA with it on.
-- Evidence: `code` (`src/FurbleControl.cpp:1116-1133`,
+- Evidence: `code` (`src/FurbleControl.cpp:1594-1622`,
   `src/FurbleSettings.cpp`), `model`, `plan`.
 - Estimated saving: about 40 mA connected with the screen off (`model`). On
   the 250 mAh cell that is about 6 hours against 69 hours. This is the single
@@ -1469,7 +1469,7 @@ Estimates are not measurements unless the label says `measured-local`.
   console, which blocks light sleep. The debug fragment adds
   `CONFIG_PM_PROFILING`, FreeRTOS run time stats, and the LVGL sysmon and perf
   monitor. The single factory partition means no OTA.
-- Evidence: `code` (`src/FurbleConsole.cpp:2840-2849`, `sdkconfig.debug`,
+- Evidence: `code` (`src/FurbleConsole.cpp:3888-3899`, `sdkconfig.debug`,
   `sdkconfig.m5stack-core-usb-debug`).
 - Estimated saving: 0. This profile is not a release configuration. Its current
   is not a release current.

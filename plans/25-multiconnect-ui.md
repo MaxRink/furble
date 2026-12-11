@@ -122,20 +122,20 @@ Out of scope:
 
 ### Control and camera state
 
-- `include/FurbleControl.h:99`, `getTargets()` returns `const
+- `include/FurbleControl.h:247`, `getTargets()` returns `const
   std::vector<std::unique_ptr<Control::Target>> &`. This is the list of active
   cameras and it is what the Cameras page iterates.
-- `include/FurbleControl.h:24-36`, `state_t`. `STATE_CONNECT`,
+- `include/FurbleControl.h:31-44`, `state_t`. `STATE_CONNECT`,
   `STATE_CONNECTING`, `STATE_ACTIVE` are what distinguish "connected" from
   "reconnecting".
-- `include/FurbleControl.h:124`, `getState()`.
-- `src/FurbleControl.cpp:159-162`, the `STATE_ACTIVE` case in `Control::task`.
+- `include/FurbleControl.h:364`, `getState()`.
+- `src/FurbleControl.cpp:650-668`, the `STATE_ACTIVE` case in `Control::task`.
   If `allConnected()` goes false it sets `STATE_CONNECT` and loops. This is the
   silent drop path.
-- `src/FurbleControl.cpp:95-133`, `Control::connectAll(void)`. Line 102 iterates
-  targets and only reconnects the ones where `isConnected()` is false. Line 97
-  picks the 5 s infinite reconnect timeout over the 30 s default
-  (`include/FurbleControl.h:72-74`).
+- `src/FurbleControl.cpp:362-573`, `Control::connectAll(void)`. Lines 394-403 iterate
+  targets and only reconnects the ones where `isConnected()` is false. Lines
+  363-364 pick the 5 s infinite reconnect timeout over the 30 s default
+  (`include/FurbleControl.h:138-139`).
 - `lib/furble/Camera.h:119`, `isConnected()`. `lib/furble/Camera.cpp:92-99`
   shows it takes `m_Mutex` and special cases FauxNY.
 - `lib/furble/Camera.h:138`, `getConnectProgress()`, returns 0 to 100 and is
@@ -284,7 +284,7 @@ GPS Data pattern and it is why this costs nothing when the page is closed.
 Guard the rebuild with `UI::m_Mutex` (`src/FurbleUI.cpp:410`) the same way
 `updateItems` is guarded from the scan callback at `src/FurbleUI.cpp:943-945`.
 `getTargets()` returns a reference to `m_Targets`, which `Control::disconnect`
-clears at `src/FurbleControl.cpp:242` under `m_Mutex`. Do not hold that
+clears at `src/FurbleControl.cpp:1241` under `m_Mutex`. Do not hold that
 reference across a timer tick. Re-fetch it each tick and re-check the size
 against the number of labels; if they differ, the connection changed underneath
 and the page should be rebuilt.
@@ -372,7 +372,7 @@ snapshot from that PR instead.
 ## Risks
 
 - `getTargets()` hands out a reference to a vector that `Control::disconnect`
-  clears (`src/FurbleControl.cpp:242`). A timer tick that runs during a
+  clears (`src/FurbleControl.cpp:1241`). A timer tick that runs during a
   disconnect can walk a stale vector. Re-fetch every tick, and pause the timer
   in `doDisconnect` (`src/FurbleUI.cpp:8852-8898`) as well as in the page leave
   handler.

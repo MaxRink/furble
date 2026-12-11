@@ -346,7 +346,7 @@ question from plan 50 section 9.
   RECONNECT. Rejected with status 3 while a scan is running or a connect is
   already in flight.
 - `disconnect` maps to `Control::disconnect()`
-  (`include/FurbleControl.h:110-112`), which is all-targets today. Per-camera
+  (`include/FurbleControl.h:304-322`), which is all-targets today. Per-camera
   disconnect needs `Control` to grow target addressing and is deferred; the
   wire format already carries the id so adding it later is not a wire change.
 - Companion link loss never disconnects cameras. The deadman rule from plan 50

@@ -86,7 +86,9 @@ committed.
   MQTT profile or a new board row has to update it.
 - The response parser fails closed. A missing `furble> ` prompt, a timeout, an
   `error:` or `failed:` line, a decoded byte count that differs from the sent
-  blob, a deferred field, or a summary that never arrives is a failed step. The
+  blob, a deferred field, or a summary that never arrives is a failed step.
+  An MQTT image applies the MQTT fields and prints `provision: mqtt_uri
+  applied` and the like; only an image without MQTT prints them deferred. The
   console echo of the command is dropped, so no credential is ever rendered.
   The firmware verifies the SSID and passphrase writes with a read-back, so a
   refused NVS write becomes a `storage failure` error line instead of an

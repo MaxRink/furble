@@ -65,9 +65,9 @@ remediation batches. The batch is named in each GATED-ON tag.
   `src/FurbleControl.cpp:53-58, 360-364`. READY-NOW.
   State: already fixed before this tranche. `Target::sendCommand()` drains the
   queue and posts the disconnect at the front, so a full queue cannot drop it
-  (`src/FurbleControl.cpp:104`, 332f711a, #62), and `Control::disconnect()`
+  (`src/FurbleControl.cpp:130-157`, 332f711a, #62), and `Control::disconnect()`
   waits on the target tasks with the caller's own bound instead of spinning on
-  the link (`src/FurbleControl.cpp:1056`, 633fd8f4, #128).
+  the link (`src/FurbleControl.cpp:1173-1187`, 633fd8f4, #128).
   `control_disconnect_test` covers the dead-camera and clean-disconnect paths.
 - Force-complete on disconnect timeout. High. On timeout mark targets stopped,
   clear m_Targets under the mutex, setState(IDLE), log loudly. Never leave
@@ -85,7 +85,7 @@ remediation batches. The batch is named in each GATED-ON tag.
   `src/FurbleControl.cpp:42-47, 371-372`. READY-NOW.
   State: already fixed before this tranche, 633fd8f4 (#128). `disconnect()`
   moves the targets into the drain set under the mutex without running a
-  destructor, and `reapZombieTargets()` (`src/FurbleControl.cpp:1319`) frees
+  destructor, and `reapZombieTargets()` (`src/FurbleControl.cpp:1337`) frees
   only a target whose task has published m_Stopped, so the destructor skips
   its radio call while the lock is held. `control_zombie_cancel_test` and
   `control_reclaim_uaf_test` pin the drain and the reclaim.
@@ -182,7 +182,7 @@ remediation batches. The batch is named in each GATED-ON tag.
   READY-NOW.
   State: fixed in this tranche, d08621e2, PR #530. setConnSaver() publishes the value
   and wakes the control task, which applies it before any state work
-  (`src/FurbleControl.cpp:1691`, `src/FurbleControl.cpp:1708`), so the LVGL
+  (`src/FurbleControl.cpp:1835`, `src/FurbleControl.cpp:1852`), so the LVGL
   task never enters NimBLE for the toggle. `control_conn_saver_test` is the
   red-first regression. Deviation from the item text: a pending flag applied
   every tick replaces a new command, which keeps the request from being
