@@ -323,7 +323,7 @@ def attributable(env: str, width: int, height: int, cfg: dict, size: dict) -> li
     terms.append(task("control", 8192, tcb, "src/main.cpp control task"))
     terms.append(queue("control_queue", 32, size["Furble::Control::cmd_t"], size,
                        "src/FurbleControl.cpp Control::getInstance(), m_QueueLength x sizeof(cmd_t)"))
-    terms.append(task("gps", 4096, tcb, "src/FurbleGPS.cpp gps task"))
+    terms.append(task("gps", 4608, tcb, "src/FurbleGPS.cpp gps task"))
     terms.extend(gps_uart(size))
     # The companion task and its timers exist only with the COMPANION setting
     # on (CompanionGatt::enable in src/FurbleCompanion.cpp).

@@ -108,9 +108,9 @@ void gps_task(void *param) {
 namespace Furble {
 
 namespace {
-constexpr uint32_t GPS_TASK_STACK_RELEASE = 4096;
-// A debug build's stack protector and -Os frames reach 4,256 bytes on the
-// Waveshare debug build (plan 314 PR 4c). tools/stack_budget.json reads both.
+// The headless S3 GPS path reaches 4,160 bytes including port overhead.
+constexpr uint32_t GPS_TASK_STACK_RELEASE = 4608;
+// Debug builds need extra space for stack-protector and -Os frames.
 #if defined(FURBLE_DEBUG_BUILD)
 constexpr uint32_t GPS_TASK_STACK_DEBUG_EXTRA = 256;
 #else

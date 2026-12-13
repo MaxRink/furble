@@ -199,6 +199,11 @@ worker; TLS uses 6 KiB.
 | webui_https | 8,192 |  |  |  | 3,216 | 2,736 | 3,200 | 3,200 |
 | webui_tls | 12,288 |  |  |  | 7,904 | 8,032 | 8,560 | 8,560 |
 
+The GPS task now allocates 4,608 bytes (4,864 in debug builds): the
+headless S3 GPS text reconfiguration path reaches 4,160 bytes including port
+overhead. This costs 512 additional internal RAM bytes per board. The table
+above records the earlier measurements, not a new all-board run.
+
 Every path to `abort` or an assert pays the panic handler (512 bytes on the
 StickS3, 752 on Waveshare and headless, whose `__assert_func` keeps the file
 and line, 1,216 on the ESP32 boards). Before the stdout lock cut below, the
@@ -241,9 +246,9 @@ its own stacks, which release images never pay for. `sdkconfig.debug` sets
 through it for a `-debug` env. Each furble task's owner holds a named
 `..._DEBUG_EXTRA` margin under `FURBLE_DEBUG_BUILD`, which only the `-debug`
 envs define, and the manifest's `debug_stack_bytes` and `debug_source` record
-the result: `camera_target`, `gps`, `wifi`, `companion` and `webui` at 4,352,
-`mqtt_client` at 3,328. The gate fails a task whose debug stack is below its
-release stack. The gates that admit the companion, the WebUI supervisor and
+the result: `camera_target`, `wifi`, `companion` and `webui` at 4,352,
+`gps` at 4,864 and `mqtt_client` at 3,328. The gate fails a task whose debug
+stack is below its release stack. The gates that admit the companion, the WebUI supervisor and
 the MQTT client include the margin, so a debug build admits what it creates.
 
 Replaying the 6 KiB MQTT owner that overflowed on hardware used to fail

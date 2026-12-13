@@ -91,6 +91,23 @@ class ProfileSdkconfigTest(unittest.TestCase):
 
 class DerivedHeapTest(unittest.TestCase):
 
+    def test_gps_stack_matches_firmware_and_board_heaps(self):
+        manifest = json.loads((ROOT / "tools/stack_budget.json").read_text())
+        gps = next(task for task in manifest["tasks"] if task["name"] == "gps")
+        stack = gps["stack_bytes"]
+        model = (ROOT / "sim/memory_profile.cpp").read_text()
+        self.assertRegex(model, rf'\{{"gps_task",\s*{stack},')
+        boards = json.loads((ROOT / "sim/coverage/board_heap.json").read_text())["boards"]
+        for board in boards:
+            with self.subTest(env=board["env"]):
+                gps_term = next(term for term in board["attributable_boot"] if term["term"] == "gps")
+                self.assertEqual(gps_term["bytes"],
+                                 DERIVE.block(stack) + DERIVE.block(board["dwarf_sizes"]["StaticTask_t"]))
+                _, width, height, _ = DERIVE.ENVS[board["env"]]
+                terms = DERIVE.attributable(board["env"], width, height,
+                                            DERIVE.sdkconfig(board["env"]), board["dwarf_sizes"])
+                self.assertEqual(next(term for term in terms if term["term"] == "gps"), gps_term)
+
     def test_every_profile_is_derived_or_explicitly_underived(self):
         spec = importlib.util.spec_from_file_location(
             "run_memory_profile", ROOT / "sim/scripts/run-memory-profile.py")

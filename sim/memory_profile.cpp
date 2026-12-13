@@ -106,7 +106,7 @@ std::vector<component_t> componentsFor(const profile_budget_t &budget) {
       {"nimble_msys",            12 * 256 + 24 * 320,                                   nimble,         "CONFIG_BT_NIMBLE_MSYS_1/2"                    },
       {"nimble_transport",       24 * 255 + (30 + 8) * 70,                              nimble,         "CONFIG_BT_NIMBLE_TRANSPORT_ACL/EVT"           },
       {"control_task",           8192,                                                  "internal",     "src/main.cpp xTaskCreate control"             },
-      {"gps_task",               4096,                                                  "internal",     "src/FurbleGPS.cpp xTaskCreate"                },
+      {"gps_task",               4608,                                                  "internal",     "src/FurbleGPS.cpp xTaskCreate"                },
       {"ir_task",                budget.irStack,                                        "psram",        "src/FurbleIR.cpp after PR 394"                },
       {"companion_task",         budget.companionStack,                                 "internal",     "src/FurbleCompanion.cpp xTaskCreate"          },
       {"webui_supervisor",       4096,                                                  "internal",     "FurbleWebUIMemory::SUPERVISOR_STACK_BYTES"    },
