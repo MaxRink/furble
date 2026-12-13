@@ -11,16 +11,17 @@ seed gps_rate 2
 wait 6000
 assert gps.backend quectel
 assert-eventually 5000 gps.config.1.state ACKED
-assert text.saved 0
 
-# The rail cut waits for the save sequence.
-assert-eventually-virtual 20000 text.saved 1
+# The receiver marks itself saved after the first command; wait for the driver
+# to finish the whole sequence before checking the count and rail cut.
+assert-eventually-virtual 20000 gps.text.save saved
+assert text.saved 1
 assert_min text.saves 3
+assert-eventually-virtual 20000 rail.state off
 
 # The saved configuration survives the cut: the receiver comes back at 500 ms
-# rather than its own 1 Hz default. The rail is off for part of every duty
-# cycle, so this waits for the value rather than for a state.
-wait 20000
+# rather than its own 1 Hz default.
+assert-eventually-virtual 20000 rail.state on
 assert-eventually-virtual 20000 text.rate_ms 500
 assert_min text.restarts 0
 exit
