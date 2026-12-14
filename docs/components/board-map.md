@@ -241,14 +241,14 @@ the eight M5 display boards.
 
 The panel datasheets require 120 ms between Sleep Out and the next Sleep In, and
 M5GFX does not enforce it, so the firmware does (`include/FurbleUI.h:1136`,
-`src/FurbleUI.cpp:1842-1845,1887-1894`).
+`src/FurbleUI.cpp:1846-1849,1887-1894`).
 
 | Rule | Behaviour | Citation |
 | :--- | :--- | :--- | :--- |
-| Sleep too soon after wake | refused, and the inactivity timer retries | `src/FurbleUI.cpp:1842-1846` |
-| Wake too soon after sleep | the UI task delays the remainder, then wakes | `src/FurbleUI.cpp:1888-1895` |
-| Frame in flight | `M5.Display.waitDMA()` before `sleep()` so the panel is never commanded to sleep mid transfer | `src/FurbleUI.cpp:1861-1864` |
-| Backlight | `ESP_PM_APB_FREQ_MAX` is released only after the panel is asleep and acquired before `wakeup()`, because M5GFX restores the backlight during wakeup | `src/FurbleUI.cpp:1882-1883,1897-1898` |
+| Sleep too soon after wake | refused, and the inactivity timer retries | `src/FurbleUI.cpp:1846-1850` |
+| Wake too soon after sleep | the UI task delays the remainder, then wakes | `src/FurbleUI.cpp:1892-1899` |
+| Frame in flight | `M5.Display.waitDMA()` before `sleep()` so the panel is never commanded to sleep mid transfer | `src/FurbleUI.cpp:1865-1868` |
+| Backlight | `ESP_PM_APB_FREQ_MAX` is released only after the panel is asleep and acquired before `wakeup()`, because M5GFX restores the backlight during wakeup | `src/FurbleUI.cpp:1886-1887,1897-1898` |
 | Dim then off | `DIM_TO_OFF_MS` is 30 s, measured from the moment the display entered DIM, so activity that restores the panel also restarts the dim dwell | `include/FurbleDisplayPolicy.h:11-23` |
 
 ### LVGL buffers

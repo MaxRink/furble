@@ -173,6 +173,34 @@ void testRoundToPairs(void) {
   }
 }
 
+void testResolveExtent(void) {
+  using Furble::Display::Detail::Extent;
+  using Furble::Display::Detail::resolveExtent;
+
+  // Ready panel with live dimensions uses the reported panel size.
+  const Extent ready = resolveExtent(true, 320, 240, 128, 64);
+  check(ready.width == 320 && ready.height == 240,
+        "a ready panel uses its reported width and height");
+
+  // Unready panel (failed Display::begin(), M5GFX reports 0x0) falls back to
+  // the board's nominal geometry rather than sizing LVGL to 0x0.
+  const Extent failed = resolveExtent(false, 0, 0, Furble::Display::TBEAM_PANEL_WIDTH,
+                                      Furble::Display::TBEAM_PANEL_HEIGHT);
+  check(failed.width == 128 && failed.height == 64,
+        "an unready panel falls back to the board's nominal geometry");
+
+  // Even if an unready panel reports stale non-zero values, !ready still uses
+  // the fallback geometry.
+  const Extent unreadyNonZero = resolveExtent(false, 240, 320, 128, 64);
+  check(unreadyNonZero.width == 128 && unreadyNonZero.height == 64,
+        "an unready panel ignores uninitialised panel dimensions");
+
+  // Degenerate fallback dimensions still clamp to positive 1x1.
+  const Extent clamped = resolveExtent(false, 0, 0, 0, -5);
+  check(clamped.width == 1 && clamped.height == 1,
+        "degenerate fallback dimensions clamp to a positive 1x1 extent");
+}
+
 }  // namespace
 
 int main() {
@@ -183,6 +211,7 @@ int main() {
   testGeometry();
   testInitStream();
   testRoundToPairs();
+  testResolveExtent();
   if (g_Failures != 0) {
     std::fprintf(stderr, "%d display probe check(s) failed\n", g_Failures);
     return EXIT_FAILURE;

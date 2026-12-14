@@ -57,11 +57,11 @@ Reviews keep catching power bugs of the same three classes before merge. Each
 class has already happened in this tree at least once.
 
 **Timers running while their page is hidden.** The UI owns ten LVGL timers:
-the inactivity timer at `src/FurbleUI.cpp:159`, the battery timer at `:231`,
-the diagnostics timer at `:234`, the icon timer at `:238`, the connect timer
-at `:386`, the intervalometer timer at `:390`, plus the GPS data, interval
-page, bulb and bulb page timers declared at `:55-63`. The discipline is
-manual: the diagnostics timer is paused when its page closes at `:992`, and
+the inactivity timer at `src/FurbleUI.cpp:158`, the battery timer at `:230`,
+the diagnostics timer at `:233`, the icon timer at `:237`, the connect timer
+at `:385`, the intervalometer timer at `:389`, plus the GPS data, interval
+page, bulb and bulb page timers declared at `:54-62`. The discipline is
+manual: the diagnostics timer is paused when its page closes at `:996`, and
 nothing checks that any other timer follows the same rule. A timer that keeps
 firing behind a hidden page redraws for nobody and holds the CPU out of its
 sleep floor. Nothing in CI can see it.

@@ -126,6 +126,30 @@ constexpr void roundToPairs(int32_t &x1, int32_t &y1, int32_t &x2, int32_t &y2) 
   y2 |= 1;
 }
 
+struct Extent {
+  int32_t width;
+  int32_t height;
+};
+
+/**
+ * Resolve the LVGL display dimensions from the panel state.
+ *
+ * When an own-panel probe failed (`ready` is false), M5GFX leaves the unopened
+ * panel at 0x0. Keeping a positive fallback extent avoids a zero-sized LVGL
+ * display and negative width arithmetic while all panel I/O stays gated on
+ * `Display::ready()`.
+ */
+constexpr Extent resolveExtent(bool ready,
+                               int32_t panelWidth,
+                               int32_t panelHeight,
+                               int32_t fallbackWidth,
+                               int32_t fallbackHeight) {
+  if (ready && (panelWidth > 0) && (panelHeight > 0)) {
+    return {panelWidth, panelHeight};
+  }
+  return {fallbackWidth > 0 ? fallbackWidth : 1, fallbackHeight > 0 ? fallbackHeight : 1};
+}
+
 }  // namespace Detail
 
 }  // namespace Display
@@ -182,6 +206,9 @@ int32_t width(void);
 /** Panel height in pixels, 0 before begin(). */
 int32_t height(void);
 
+/** Positive LVGL extent: live panel size when ready(), else the board nominal size. */
+Detail::Extent uiExtent(void);
+
 /**
  * Fit the UI's LVGL display to this panel's window rules. On a paired-window
  * controller (FURBLE_PANEL_PAIRED_WINDOW, the CO5300) it installs the
@@ -217,12 +244,47 @@ inline int32_t height(void) {
   return screen().height();
 }
 
+inline Detail::Extent uiExtent(void) {
+  return Detail::resolveExtent(true, screen().width(), screen().height(), screen().width(),
+                               screen().height());
+}
+
 /** An M5 panel takes any LVGL window, so there is nothing to attach. */
 inline void attach(lv_display_t *display) {
   (void)display;
 }
 
 #endif
+
+/** Set panel brightness when a live panel answered begin(). */
+inline void setBrightness(uint8_t brightness) {
+  if (ready()) {
+    screen().setBrightness(brightness);
+  }
+}
+
+/** Wait for pending panel DMA when a live panel answered begin(). */
+inline void waitDMA(void) {
+  if (ready()) {
+    screen().waitDMA();
+  }
+}
+
+/** Drain DMA and put the panel to sleep when a live panel answered begin(). */
+inline void sleep(void) {
+  if (ready()) {
+    screen().waitDMA();
+    screen().sleep();
+  }
+}
+
+/** Wake the panel and restore brightness when a live panel answered begin(). */
+inline void wakeup(uint8_t brightness) {
+  if (ready()) {
+    screen().wakeup();
+    screen().setBrightness(brightness);
+  }
+}
 
 }  // namespace Display
 }  // namespace Furble

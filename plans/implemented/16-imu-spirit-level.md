@@ -114,7 +114,7 @@ pitch = atan2(-x, sqrt(y*y + z*z))
 Draw a bubble as an `lv_obj` circle offset from the page centre, clamped to a
 fixed radius, plus numeric roll and pitch labels. Refresh from an `lv_timer` at
 about 20 Hz, and pause the timer when the page is not shown. Use the same
-timer start/stop pattern as the GPS Data page (`src/FurbleUI.cpp:1712-1731`).
+timer start/stop pattern as the GPS Data page (`src/FurbleUI.cpp:1716-1735`).
 
 Apply a light low pass filter (EWMA, alpha around 0.2) to the accelerometer
 vector. Raw BMI270 output is noisy enough to make the bubble jitter.
@@ -125,7 +125,7 @@ style at `src/FurbleUI.cpp:100-114`. Get the S3 orientation right first, then
 correct the AXP192 sticks.
 
 Toggling `IMU` needs a restart because `cfg.internal_imu` is only consumed by
-`M5.begin()`. Copy the Theme page pattern at `src/FurbleUI.cpp:2119-2128`: a
+`M5.begin()`. Copy the Theme page pattern at `src/FurbleUI.cpp:2125-2134`: a
 Restart button that saves the setting and calls `esp_restart()`.
 
 Cameras stay untouched. No BLE code changes.

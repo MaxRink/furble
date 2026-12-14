@@ -515,7 +515,7 @@ UI::UI(const interval_t &interval)
     : m_GPS {GPS::getInstance()},
       m_Intervalometer(interval),
       m_Bulb(Settings::load<Settings::BULB>()),
-      m_CalibrationUI(Display::screen().width(), Display::screen().height()) {
+      m_CalibrationUI(Display::uiExtent().width, Display::uiExtent().height) {
   BootTimeline::mark(BootTimeline::UI_CTOR_START);
 #if defined(FURBLE_SIM)
   // The regression scenario deliberately applies GPS settings before the
@@ -561,17 +561,18 @@ UI::UI(const interval_t &interval)
   // is the last place that can guarantee it is up: the firmware brings it up in
   // Platform::init() and the simulator's platform does not, and a UI sized from
   // an unopened panel gets zero width. begin() is idempotent.
-  if (!Display::ready()) {
-    (void)Display::begin();
+  if (!Display::ready() && !Display::begin()) {
+    ESP_LOGW(LOG_TAG, "display panel did not answer; keeping panel bus idle");
   }
 #endif
   // set display resolution
-  m_Width = Display::screen().width();
-  m_Height = Display::screen().height();
+  const auto extent = Display::uiExtent();
+  m_Width = extent.width;
+  m_Height = extent.height;
 
   // set display brightness
   auto brightness = Settings::load<Settings::BRIGHTNESS>();
-  Display::screen().setBrightness(brightness);
+  Display::setBrightness(brightness);
   m_DisplayOffMode = Settings::displayOffEffective();
   if (m_DisplayOffMode > 3) {
     m_DisplayOffMode = 0;
@@ -647,7 +648,11 @@ UI::UI(const interval_t &interval)
   }
   lv_display_set_buffers(m_Display, m_Buffer1, m_Buffer2, drawBufferSize,
                          LV_DISPLAY_RENDER_MODE_PARTIAL);
-  Display::attach(m_Display);
+  if (Display::ready()) {
+    Display::attach(m_Display);
+  } else {
+    lv_display_enable_invalidation(m_Display, false);
+  }
 
   // Motion counts as user activity, the same way the spirit level page keeps the
   // panel awake while it is open. processInactivity() already wakes a sleeping
@@ -872,7 +877,7 @@ UI::UI(const interval_t &interval)
   if (M5.Touch.isEnabled()) {
     // load calibration
     Settings::calibration_t calibration = Settings::load<Settings::TOUCH_CALIBRATION>();
-    if (calibration.calibrated) {
+    if (calibration.calibrated && Display::ready()) {
       Display::screen().setTouchCalibrate(calibration.points);
     }
   } else {
@@ -1974,8 +1979,7 @@ void UI::sleepDisplay(void) {
 
   // Do not enter SLPIN with a frame still in flight; the panel would be
   // commanded to sleep mid-transfer.
-  Display::screen().waitDMA();
-  Display::screen().sleep();
+  Display::sleep();
   m_SleepTick = tick();
   m_DisplayOff = true;
   m_DisplayState = DisplayState::OFF;
@@ -2013,17 +2017,19 @@ void UI::wakeDisplay(void) {
 
   // Acquire before wakeup because M5GFX restores the backlight during wakeup.
   Power::getInstance().acquire(Power::LockType::APB_FREQ_MAX, "display");
-  Display::screen().wakeup();
   // A timed wake restores the brightness M5GFX last applied, which is the dim
   // value in the staged mode. Restore the configured level so the screen does
   // not come back at minimum brightness.
-  Display::screen().setBrightness(Settings::load<uint8_t>(Settings::BRIGHTNESS));
+  Display::wakeup(Settings::load<uint8_t>(Settings::BRIGHTNESS));
   m_WakeTick = tick();
   m_DisplayOff = false;
   // Invalidation was disabled while the panel slept, so LVGL believes the old
-  // frame is still on the glass. Re-enable it and redraw the active screen once.
-  lv_display_enable_invalidation(m_Display, true);
-  lv_obj_invalidate(lv_screen_active());
+  // frame is still on the glass. Re-enable it and redraw the active screen once
+  // when a live panel is attached.
+  if (Display::ready()) {
+    lv_display_enable_invalidation(m_Display, true);
+    lv_obj_invalidate(lv_screen_active());
+  }
   m_DisplayState = DisplayState::ACTIVE;
   // Console mode keeps the panel logically off even after a wake event from
   // the inactivity sleep, so the status LED follows the combined state.
@@ -8635,7 +8641,7 @@ void UI::serviceRequests(void) {
         }
         // Same pair of calls the slider makes: apply live, then persist. A
         // plain 'settings set brightness' only persists.
-        Display::screen().setBrightness(static_cast<uint8_t>(item.arg));
+        Display::setBrightness(static_cast<uint8_t>(item.arg));
         Settings::save<Settings::BRIGHTNESS>(static_cast<uint8_t>(item.arg));
         const bool persisted =
             Settings::load<Settings::BRIGHTNESS>() == static_cast<uint8_t>(item.arg);
@@ -9232,15 +9238,20 @@ void UI::applyLevelRotation(level_t *level, int32_t rotation) {
   // Matching the firmware path makes panel geometry and complete rotated-frame
   // capture testable on the host. Physical DMA still needs an on-device check.
   if (display != nullptr && orientationChanged) {
-    // Captured once at build time while the panel is in its portrait default.
-    static const uint8_t baseRotation = Display::screen().getRotation();
-    Display::screen().waitDMA();
+    if (Display::ready()) {
+      // Captured once at build time while the panel is in its portrait default.
+      static const uint8_t baseRotation = Display::screen().getRotation();
+      Display::screen().waitDMA();
+      if (rotation == 0) {
+        Display::screen().setRotation(baseRotation);
+      } else {
+        const uint8_t step = (rotation == 90) ? 1 : 3;
+        Display::screen().setRotation((baseRotation + step) & 0x03);
+      }
+    }
     if (rotation == 0) {
-      Display::screen().setRotation(baseRotation);
       lv_display_set_resolution(display, level->baseWidth, level->baseHeight);
     } else {
-      const uint8_t step = (rotation == 90) ? 1 : 3;
-      Display::screen().setRotation((baseRotation + step) & 0x03);
       lv_display_set_resolution(display, level->baseHeight, level->baseWidth);
     }
   }
@@ -9326,7 +9337,7 @@ void UI::applyLevelRotation(level_t *level, int32_t rotation) {
   if (display != nullptr && orientationChanged) {
     lv_obj_invalidate(screen);
     lv_refr_now(display);
-    Display::screen().waitDMA();
+    Display::waitDMA();
   }
 }
 
@@ -9636,14 +9647,14 @@ UI::menu_t &UI::addConnectedMenu(void) {
   // "Reconnecting" text until a name widens it, and it stays floating top-left
   // clear of the shutter, focus and lock controls.
   lv_label_set_long_mode(m_RemoteReconnectLabel, LV_LABEL_LONG_WRAP);
-  lv_obj_set_style_max_width(m_RemoteReconnectLabel, Display::screen().width() - 8, 0);
+  lv_obj_set_style_max_width(m_RemoteReconnectLabel, m_Width > 8 ? m_Width - 8 : 0, 0);
   lv_obj_set_style_text_align(m_RemoteReconnectLabel, LV_TEXT_ALIGN_CENTER, 0);
   lv_label_set_text(m_RemoteReconnectLabel, "Reconnecting");
 
   // The 80 px StickC panel is too narrow to fit the text even at the Small font,
   // so drop the label there and keep just the red Bluetooth icon (the connected
   // page title still carries the wording).
-  if (Display::screen().width() < 110) {
+  if (m_Width < 110) {
     lv_obj_add_flag(m_RemoteReconnectLabel, LV_OBJ_FLAG_HIDDEN);
   }
 
@@ -11413,14 +11424,14 @@ void UI::addBulbMenu(const menu_t &parent) {
   // shutter banner does. The chip still hugs the short "Reconnecting" text until
   // a name widens it, and it stays floating top-left clear of the bulb controls.
   lv_label_set_long_mode(m_BulbReconnectLabel, LV_LABEL_LONG_WRAP);
-  lv_obj_set_style_max_width(m_BulbReconnectLabel, Display::screen().width() - 8, 0);
+  lv_obj_set_style_max_width(m_BulbReconnectLabel, m_Width > 8 ? m_Width - 8 : 0, 0);
   lv_obj_set_style_text_align(m_BulbReconnectLabel, LV_TEXT_ALIGN_CENTER, 0);
   lv_label_set_text(m_BulbReconnectLabel, "Reconnecting");
 
   // The 80 px StickC panel is too narrow to fit the text even at the Small font,
   // so drop the label there and keep just the red Bluetooth icon (the connected
   // page title still carries the wording).
-  if (Display::screen().width() < 110) {
+  if (m_Width < 110) {
     lv_obj_add_flag(m_BulbReconnectLabel, LV_OBJ_FLAG_HIDDEN);
   }
 
@@ -11527,7 +11538,7 @@ void UI::addDisplayMenu(const menu_t &parent) {
           case LV_EVENT_VALUE_CHANGED:
           {
             auto brightness = lv_slider_get_value(slider) * m_BrightnessSteps;
-            Display::screen().setBrightness(brightness);
+            Display::setBrightness(brightness);
             break;
           }
           case LV_EVENT_FOCUSED:
@@ -13312,7 +13323,7 @@ void UI::wakeDisplayFromGesture(void) {
   const bool wasDim = m_DisplayState == DisplayState::DIM;
   wakeDisplay();
   if (wasOff || wasDim) {
-    Display::screen().setBrightness(Settings::load<Settings::BRIGHTNESS>());
+    Display::setBrightness(Settings::load<Settings::BRIGHTNESS>());
     m_DisplayState = DisplayState::ACTIVE;
 #if defined(FURBLE_SIM)
     Sim::profilerSetDisplayState("on");
@@ -13405,7 +13416,7 @@ void UI::processInactivity(void) {
   if (!timedOut) {
     if (m_DisplayState == DisplayState::DIM) {
       auto brightness = Settings::load<Settings::BRIGHTNESS>();
-      Display::screen().setBrightness(brightness);
+      Display::setBrightness(brightness);
       m_DisplayState = DisplayState::ACTIVE;
       m_DimSinceMs = 0;
 #if defined(FURBLE_SIM)
@@ -13437,7 +13448,7 @@ void UI::processInactivity(void) {
         break;
       }
       if (m_DisplayState == DisplayState::ACTIVE) {
-        Display::screen().setBrightness(m_MinimumBrightness);
+        Display::setBrightness(m_MinimumBrightness);
         m_DisplayState = DisplayState::DIM;
         m_DimSinceMs = tick();
 #if defined(FURBLE_SIM)
@@ -13453,7 +13464,7 @@ void UI::processInactivity(void) {
     case 2:
       if (m_DisplayState == DisplayState::DIM) {
         auto brightness = Settings::load<Settings::BRIGHTNESS>();
-        Display::screen().setBrightness(brightness);
+        Display::setBrightness(brightness);
         m_DisplayState = DisplayState::ACTIVE;
 #if defined(FURBLE_SIM)
         Sim::profilerSetDisplayState("on");
@@ -13525,7 +13536,7 @@ void UI::showLowBatteryWarning(bool powerOff) {
   // the display dim and sleep again. The idle clock is never touched.
   wakeDisplay();
   if (m_DisplayState == DisplayState::DIM) {
-    Display::screen().setBrightness(Settings::load<Settings::BRIGHTNESS>());
+    Display::setBrightness(Settings::load<Settings::BRIGHTNESS>());
     m_DisplayState = DisplayState::ACTIVE;
   }
 
@@ -13743,8 +13754,7 @@ void UI::setDisplayMode(uint8_t mode) {
   }
 
   if (console) {
-    Display::screen().waitDMA();
-    Display::screen().sleep();
+    Display::sleep();
     Power::getInstance().release(Power::LockType::APB_FREQ_MAX, "display");
     // Console mode is a panel-off state too. The PM1 status LED follows the
     // same input as the inactivity sleep, so it must not stay lit.
@@ -13754,8 +13764,7 @@ void UI::setDisplayMode(uint8_t mode) {
     Feedback::getInstance().setTimerPathActive(false);
   } else {
     Power::getInstance().acquire(Power::LockType::APB_FREQ_MAX, "display");
-    Display::screen().wakeup();
-    Display::screen().setBrightness(Settings::load<uint8_t>(Settings::BRIGHTNESS));
+    Display::wakeup(Settings::load<uint8_t>(Settings::BRIGHTNESS));
     lv_display_trigger_activity(m_Display);
     Platform::getInstance().setDisplayOff(m_DisplayOff);
     Feedback::getInstance().setTimerPathActive(true);

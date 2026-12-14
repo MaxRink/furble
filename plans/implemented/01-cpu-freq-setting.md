@@ -63,9 +63,9 @@ current behaviour as the default.
   next to `addDisplayMenu`.
 - `src/FurbleUI.cpp:53-77`, add `{m_PowerStr, {nullptr, nullptr, nullptr,
   nullptr, {3, 1}}}` to `UI::m_Menu`.
-- `src/FurbleUI.cpp:1852-1951`, add `addPowerMenu` next to `addDisplayMenu` and
+- `src/FurbleUI.cpp:1856-1955`, add `addPowerMenu` next to `addDisplayMenu` and
   copy its roller pattern.
-- `src/FurbleUI.cpp:2073-2085`, call `addPowerMenu(menu)` from
+- `src/FurbleUI.cpp:2079-2091`, call `addPowerMenu(menu)` from
   `addSettingsMenu`.
 
 ## New settings
@@ -96,7 +96,7 @@ The Core and Core2 settings page is a grid. `include/FurbleUI.h:217-220` defines
 row 0 is Display {0,0}, Features {1,0}, GPS {2,0}, Timer {3,0}; row 1 is Theme
 {0,1}, TX Power {1,1}, About {2,1}. Slot {3,1} is the only free one, so Power
 takes it. The grid is only applied under `FURBLE_M5COREX`
-(`src/FurbleUI.cpp:2066-2070`); the Stick boards use a scrolling list and need no
+(`src/FurbleUI.cpp:2071-2075`); the Stick boards use a scrolling list and need no
 placement work. PR05 adds Diagnostics and must grow the grid to a third row.
 
 ## Implementation notes
@@ -120,9 +120,9 @@ placement work. PR05 adds Diagnostics and must grow the grid to a third row.
   that returns an error from the roller. Prefer offering fewer options to
   shipping a setting that aborts.
 - Changing the frequency takes effect immediately. There is no restart button,
-  unlike the Theme page at `src/FurbleUI.cpp:1981-1993`.
+  unlike the Theme page at `src/FurbleUI.cpp:1984-1996`.
 - Use the roller pattern from the inactivity control at
-  `src/FurbleUI.cpp:1918-1934`: `lv_roller_set_options`,
+  `src/FurbleUI.cpp:1922-1938`: `lv_roller_set_options`,
   `lv_roller_set_selected`, save on `LV_EVENT_VALUE_CHANGED`. The roller index is
   not the stored value, so map index to MHz explicitly.
 
@@ -160,7 +160,7 @@ On device, M5StickS3 over USB:
 5. Power cycle. Confirm the selection persists.
 6. Connect to the Fujifilm camera at 80 MHz and at 160 MHz. Confirm connect
    works and the shutter fires. Note any latency difference by feel and in the
-   log timestamps around `UI::handleShutter` (`src/FurbleUI.cpp:2326-2359`).
+   log timestamps around `UI::handleShutter` (`src/FurbleUI.cpp:2332-2365`).
 
 One AXP192 device, M5StickC Plus, gets the same steps 1 to 5. The frequency path
 is shared code, not board switched, so a smoke test is enough.

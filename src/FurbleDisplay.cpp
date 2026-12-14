@@ -469,6 +469,18 @@ int32_t height(void) {
   return s_Ready ? screen().height() : 0;
 }
 
+Detail::Extent uiExtent(void) {
+#if FURBLE_PANEL_128X64
+  const int32_t nominalW = TBEAM_PANEL_WIDTH;
+  const int32_t nominalH = TBEAM_PANEL_HEIGHT;
+#else
+  const PanelWiring &panel = facts().panel;
+  const int32_t nominalW = drivenWidth(panel);
+  const int32_t nominalH = drivenHeight(panel);
+#endif
+  return Detail::resolveExtent(s_Ready, width(), height(), nominalW, nominalH);
+}
+
 void attach(lv_display_t *display) {
 #if FURBLE_PANEL_PAIRED_WINDOW
   // The controller takes windows in column and row pairs and M5GFX drops any

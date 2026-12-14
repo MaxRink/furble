@@ -42,7 +42,7 @@ Out of scope:
 - `include/FurbleUI.h:337`, declare `void addBatteryMenu(const menu_t &parent);`.
 - `src/FurbleUI.cpp:53-77`, add the `m_BatteryStr` entry to `UI::m_Menu`. It sits
   under Power, which is a scrolling page, so `{0, 0}` is fine.
-- `src/FurbleUI.cpp:1852-1951`, add `addBatteryMenu` following the
+- `src/FurbleUI.cpp:1856-1955`, add `addBatteryMenu` following the
   `addDisplayMenu` layout, and add the style roller to the Power page created by
   PR01.
 - `include/FurblePlatform.h:53`, `M5PM1 m_M5PM1;`. Add battery accessors on
