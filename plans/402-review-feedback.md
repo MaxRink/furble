@@ -24,9 +24,13 @@ assertions — the two "aborts before the ignored command" checks, "issues no
 CMD_DRF after a failed transfer", both retained-dirty-range checks, and the
 retained OLD range check — and passes with this follow-up applied.
 
-Limits: no board enables the UC8253 class, so no firmware image compiles it and
-this host target is its only compiler check here. The `pio run -e lilygo-tdeck`
-compile check in section 7 was not re-run: this machine's `pio` shim has no
-interpreter. The driver has one framebuffer, so a retry after a failed OLD
-transfer sends the current buffer; `uc8253_panel_test` verifies the retry
-sequence, not the bytes a real panel would show.
+Limits: no board enables the UC8253 class, so no shipped image references it and
+the linker drops the driver from every image. After the rebase onto `955d8fad`
+the `pio run -e lilygo-tdeck` compile check in section 7 was re-run with
+`FURBLE_COMPILE_PANEL_DRIVERS` against the 0.2.27 libdeps already in the tree,
+through the PlatformIO core because this machine's `pio` shim has no
+interpreter; it builds, and the object carries the UC8253 text. A fresh build
+cannot resolve that pin any more (the registry no longer lists 0.2.27), and the
+fork CI fails the same way on master head. The driver has one framebuffer, so a
+retry after a failed OLD transfer sends the current buffer; `uc8253_panel_test`
+verifies the retry sequence, not the bytes a real panel would show.

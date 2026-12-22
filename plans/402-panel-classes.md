@@ -265,10 +265,33 @@ Verification, 2026-12-22:
   `FURBLE_COMPILE_PANEL_DRIVERS=1` against `tests/host/uc8253_stubs/` and passes,
   together with `panel-facts`. Reverting the source to the published head fails
   the retry and no-ignored-command assertions.
-- Not run here: the `pio run -e lilygo-tdeck` compile check and the simulator.
-  This machine's `pio` shim has no interpreter, and no board enables the class,
-  so CI does not compile this code either until one does. The host target is the
-  only compiler check of the class on this machine.
+- Rebased onto `origin/master` (`955d8fad`, the CoreS3 port) on 2026-12-22. The
+  only conflict was in `CLAUDE.md`: master's `m5stack-cores3` bullet and this
+  plan's panel-classes bullet both follow the T-Beam bullet, so both are kept,
+  the board bullet first.
+- `uc8253-panel` compiles `src/FurblePanels.cpp`, so the
+  `src/FurblePanels.cpp` line in `tests/build_inventory_exemptions.json` became
+  a redundant exemption and failed `tests/test_build_inventory.py`. The line is
+  removed; the inventory gate passes with the host target covering the source.
+- Host: the full plain suite passes 241 of 241; `panel-facts` and `uc8253-panel`
+  also pass under `tools/run_sanitized_host_tests.sh` (ASan and UBSan).
+- Static: `check_static_analysis.py --skip-clang-tidy` passes on the changed
+  files, and clang-tidy on `src/FurblePanels.cpp` against the host database is
+  clean. The full matrix is not run here: this machine has no simulator compile
+  database and no firmware database for the panel classes.
+- Compile check: `PLATFORMIO_BUILD_FLAGS=-DFURBLE_COMPILE_PANEL_DRIVERS
+  FURBLE_VERSION=dev FURBLE_TEST=0 pio run -e lilygo-tdeck` builds from a
+  libdeps tree that still holds M5GFX 0.2.27. The `pio` shim's interpreter is
+  missing on this machine, so the command ran through the PlatformIO core with
+  its own Python. `FurblePanels.cpp.o` carries 5,144 bytes of UC8253 text and
+  32 defined `PanelUC8253` symbols; the linked image names none of them because
+  nothing references the class.
+- CI is red on this head and on master head `955d8fad` for a reason outside
+  this branch: the PlatformIO registry no longer lists M5GFX 0.2.27 (it lists
+  0.2.35, 0.2.36, 0.3.0 and 0.3.1), so a fresh build resolves 0.3.1 and
+  `patches/m5gfx_board_noprobe.patch` fails to apply. The pin has to move
+  before any build check can pass.
+- Not run: the simulator.
 - Open risk: the driver has one framebuffer, so a retry after a failed OLD
   transfer sends the current buffer even if a newer draw already overwrote the
   pixels. `uc8253_panel_test` verifies the retry sequence, not the bytes a panel
