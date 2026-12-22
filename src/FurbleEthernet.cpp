@@ -30,8 +30,8 @@ Ethernet::NetworkUpCallback g_NetworkUpCallback;
 bool g_Initialized = false;
 bool g_LinkUp = false;
 bool g_Connected = false;
-// The last GOT_IP address, kept only to detect a change for the network-up
-// callback. getIP() answers from the transport's live address, never this.
+// The last GOT_IP address drives the network-up callback and remains the
+// address source only for a transport that reports no live address.
 std::string g_IP;
 uint64_t g_LifecycleEpoch = 0;
 
@@ -359,17 +359,17 @@ class EspEthTransport final: public Ethernet::Transport {
   // m_Netif and stop() has not destroyed it. Both esp-netif reads are plain
   // loads of the lwIP netif (esp_netif_lwip.c esp_netif_is_netif_up and
   // esp_netif_get_ip_info), so they are safe under the Ethernet state lock.
-  std::string assignedAddress(void) override {
+  std::optional<std::string> assignedAddress(void) override {
     if ((m_Netif == nullptr) || !esp_netif_is_netif_up(m_Netif)) {
-      return {};
+      return std::string {};
     }
     esp_netif_ip_info_t info = {};
     if ((esp_netif_get_ip_info(m_Netif, &info) != ESP_OK) || (info.ip.addr == 0)) {
-      return {};
+      return std::string {};
     }
     char ip[16] = {};
     esp_ip4addr_ntoa(&info.ip, ip, sizeof(ip));
-    return ip;
+    return std::string {ip};
   }
 
  private:
@@ -549,7 +549,11 @@ std::string Ethernet::getIP(void) {
   if (!g_LinkUp || !g_Connected || (g_Transport == nullptr)) {
     return {};
   }
-  return g_Transport->assignedAddress();
+  const std::optional<std::string> liveAddress = g_Transport->assignedAddress();
+  // A transport with no live address source keeps the event cache for
+  // compatibility. An engaged empty answer is a real "no lease" and must not
+  // fall back to the stale GOT_IP value.
+  return liveAddress.has_value() ? *liveAddress : g_IP;
 }
 
 }  // namespace Furble

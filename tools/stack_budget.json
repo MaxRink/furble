@@ -285,7 +285,7 @@
       "targets": [
         "EspEthTransport::assignedAddress\\(\\)$"
       ],
-      "why": "Ethernet::getIP() calls the pure virtual Transport::assignedAddress() (src/FurbleEthernet.cpp:550). EspEthTransport is the only Transport the firmware links (MockEthNetif is host-only), so the rule is exact. It applies on every task that reaches getIP(): main, wifi through wiredNetworkActive(), and webui through networkReady() and /api/status. The demangled caller is \"static std::string Furble::Ethernet::getIP()\", so the pattern is anchored at the end only."
+      "why": "Ethernet::getIP() calls the virtual Transport::assignedAddress() (src/FurbleEthernet.cpp:552). EspEthTransport is the only Transport the firmware links (MockEthNetif is host-only), so the rule is exact. It applies on every task that reaches getIP(): main, wifi through wiredNetworkActive(), and webui through networkReady() and /api/status. The demangled caller is \"static std::string Furble::Ethernet::getIP()\", so the pattern is anchored at the end only."
     }
   ],
   "panic": {

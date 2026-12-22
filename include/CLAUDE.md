@@ -339,12 +339,16 @@ settings-touching rebase.
   status and returns that address, so the WebUI gate cannot outlive a lost DHCP
   lease and a caller reads readiness and address from one answer.
   `hasAssignedAddress()` is its inline wrapper.
-- `FurbleEthernet.h` `Transport::assignedAddress()` returns the netif's live
+- `FurbleEthernet.h` `Transport::assignedAddress()` returns an optional live
   address and is called under `Ethernet`'s `g_StateMutex`, so an implementation
-  must not block or emit a callback. `stop()` unpublishes the transport under
-  that lock before stopping it, which is what keeps the pointer alive for the
-  query. `getIP()` and `isConnected()` are one answer: never read them
-  separately to build a connected-with-address pair.
+  must not block or emit a callback. An engaged result is authoritative: an
+  empty address means the lease is gone. The default `nullopt` means the
+  transport has no live source, and `getIP()` then keeps the GOT_IP event cache,
+  which is what keeps a downstream transport that only emits events working.
+  `stop()` unpublishes the transport under that lock before stopping it, which
+  is what keeps the pointer alive for the query. `getIP()` and `isConnected()`
+  are one answer: never read them separately to build a connected-with-address
+  pair.
 - `FurbleWebUI.h` owns the HTTPS supervisor and release-retry state. The pure
   ingress checks in `FurbleWebUIProtocol.h` are shared with host coverage. Held
   ownership never crosses a complete Control session replacement.

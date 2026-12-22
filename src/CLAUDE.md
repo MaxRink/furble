@@ -287,7 +287,10 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   link and IP events and the address from the transport's live
   `assignedAddress()` under `g_StateMutex`, and `isConnected()` is that answer
   being non-empty, because `IP_EVENT_ETH_LOST_IP` waits for the 120 s ip-lost
-  timer while the netif address is already zero.
+  timer while the netif address is already zero. A transport that does not
+  override `assignedAddress()` answers `nullopt` and keeps the GOT_IP event
+  cache, so one written against the callback alone still reports its address;
+  an engaged empty answer from a live transport never falls back to that cache.
 - The duty cycle waits until the receiver is identified and the configuration
   queue is idle. The NMEA sentence prune is `Casic::sentenceCommand()`, never a
   hand-written `$PCAS03`: an empty field keeps the receiver's rate, so a short

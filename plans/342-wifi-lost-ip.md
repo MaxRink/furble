@@ -255,14 +255,18 @@ It closes review rows 3 to 6 of [342-review-feedback.md](342-review-feedback.md)
 - `/api/status` takes `ip` from that answer, falls back to `Ethernet::getIP()`
   on a wired build, and sets `connected` to `!ip.empty()`. The cached
   `WiFi::status_t` is read only for the RSSI.
-- `Ethernet::Transport` gained `assignedAddress()`, the netif's live address.
-  `EspEthTransport` answers it from the same two esp-netif calls, which are
-  plain loads of the lwIP netif in the pinned SDK, so they are safe under the
-  state lock. `Ethernet::getIP()` returns it while the events say link-up and
-  connected, under `g_StateMutex`, and `isConnected()` is `!getIP().empty()`.
-  The lock is what keeps the transport alive for the call: `stop()` clears
-  `g_Transport` under it before stopping and freeing the transport. The cached
-  `g_IP` stays only for the network-up callback's change detection.
+- `Ethernet::Transport` gained `assignedAddress()`, the netif's live address,
+  as an optional result. `EspEthTransport` answers it from the same two
+  esp-netif calls, which are plain loads of the lwIP netif in the pinned SDK, so
+  they are safe under the state lock. `Ethernet::getIP()` returns it while the
+  events say link-up and connected, under `g_StateMutex`, and `isConnected()` is
+  `!getIP().empty()`. The lock is what keeps the transport alive for the call:
+  `stop()` clears `g_Transport` under it before stopping and freeing the
+  transport. An engaged empty answer means the lease is gone. The default
+  `nullopt` means the transport has no live source, and `getIP()` then answers
+  from `g_IP`, the GOT_IP event cache, which also drives the network-up
+  callback's change detection. That default is what keeps a downstream transport
+  written against the callback alone source- and behaviour-compatible.
 - The lost-IP handler captures the previous `g_GotIp` under `g_StateMutex` and
   logs only when an address was held. The cache clear and the worker wake are
   unchanged.
@@ -359,3 +363,24 @@ After the review round (stack rule, `webui-handler-eth`, the new token):
   lists one on each of `main`, `wifi` and `webui`. Worst cases are unchanged:
   debug `wifi` 3,760 of 4,352 and `webui` 3,920 of 4,352, release `wifi` 2,960
   and `webui` 3,056 of 4,096.
+
+## Follow-up: legacy Ethernet transports
+
+The fresh review at published head `93ec9d91` found that the new non-pure
+default `Transport::assignedAddress()` returned an empty string. That kept an
+out-of-tree transport compiling, but silently broke it: a transport that only
+emits `GOT_IP` left `getIP()` empty forever, so `isConnected()`, the WebUI gate
+and `/api/status` all read disconnected.
+
+`assignedAddress()` now returns `std::optional<std::string>`. `nullopt`, the
+default, means the transport has no live source and `getIP()` answers from the
+`g_IP` event cache as before. An engaged result is authoritative: an empty
+string is a real "no lease" from a live transport and never falls back to the
+cache, so the stale-DHCP-lease fix is intact for `EspEthTransport`. The host
+test drives a `LegacyTransport` that overrides nothing but `init/start/stop` and
+checks connected plus address after `GOT_IP` and both cleared after `LINK_DOWN`.
+With the fallback replaced by an empty result, `ethernet-transport` fails at
+"a legacy transport is connected after GOT_IP".
+
+The stack-budget explanation for the `getIP()` indirect call now says virtual,
+not pure virtual.

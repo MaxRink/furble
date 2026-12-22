@@ -4,7 +4,9 @@
 #include <iostream>
 #include <string>
 #include <thread>
+#include <utility>
 
+#include "FurbleEthernet.h"
 #include "eth/MockEthNetif.h"
 
 namespace {
@@ -15,6 +17,25 @@ void check(bool condition, const char *message) {
     std::exit(1);
   }
 }
+
+/**
+ * A downstream transport written against the event callback alone, which never
+ * learns about the live-address query. It must keep answering from the GOT_IP
+ * cache instead of reporting a permanent empty address.
+ */
+class LegacyTransport final: public Furble::Ethernet::Transport {
+ public:
+  bool init(EventCallback callback) override {
+    m_Callback = std::move(callback);
+    return true;
+  }
+  bool start(void) override { return true; }
+  void stop(void) override { m_Callback = nullptr; }
+  void emit(Event event, const std::string &ip = {}) { m_Callback(event, ip); }
+
+ private:
+  EventCallback m_Callback;
+};
 
 }  // namespace
 
@@ -208,6 +229,22 @@ int main(void) {
   mock.emitGotIp("203.0.113.13");
   check(callbackCount == 6, "the third restart reports network-up");
   check(Furble::Ethernet::getIP() == "203.0.113.13", "third restart reports its new IP");
+  Furble::Ethernet::stop();
+
+  // A transport that predates the live-address query only emits events, so the
+  // GOT_IP cache stays its address source. Without the fallback it compiles and
+  // links yet reports an empty address forever.
+  LegacyTransport legacy;
+  check(Furble::Ethernet::init(legacy), "a legacy transport initializes");
+  legacy.emit(Furble::Ethernet::Transport::Event::LINK_UP);
+  legacy.emit(Furble::Ethernet::Transport::Event::GOT_IP, "192.0.2.77");
+  check(Furble::Ethernet::isConnected(), "a legacy transport is connected after GOT_IP");
+  check(Furble::Ethernet::getIP() == "192.0.2.77",
+        "a legacy transport answers from the GOT_IP event cache");
+  legacy.emit(Furble::Ethernet::Transport::Event::LINK_DOWN);
+  check(!Furble::Ethernet::isConnected(), "a legacy transport disconnects on link-down");
+  check(Furble::Ethernet::getIP().empty(),
+        "a legacy transport link-down clears the cached address");
   Furble::Ethernet::stop();
 
   std::cout << "ethernet transport: PASS\n";

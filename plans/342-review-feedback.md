@@ -40,3 +40,12 @@ WiFi double has a mutable `station_up` and a down-with-address case. Row 6: the
 warning is gated on the previous `g_GotIp`. Evidence, including the reverted
 behaviour each new case catches, is in
 [342-wifi-lost-ip.md](342-wifi-lost-ip.md#follow-up-one-live-answer-for-connected-and-ip).
+
+## Published-head follow-up
+
+The review of published head `93ec9d91` left two findings:
+
+| # | Source | Finding | Resolution | Evidence |
+| ---: | :--- | :--- | :--- | :--- |
+| 8 | Copilot review, thread 4908614767 | The non-pure default `assignedAddress()` returned an empty string, so an injected transport that only emits `GOT_IP` kept compiling but reported no address forever. | Fixed. `assignedAddress()` returns `std::optional<std::string>` defaulting to `nullopt`; `getIP()` uses the event cache only for that legacy result and trusts an engaged live answer, including an empty one. | `include/FurbleEthernet.h:35-48`, `src/FurbleEthernet.cpp:359-373`, `:544-557`, `tests/host/ethernet_test.cpp:21-41`, `:234-248` |
+| 9 | Copilot review, thread 4908614841 | The stack-budget explanation called `assignedAddress()` a pure virtual call although it has a body. | Fixed. `tools/stack_budget.json:282` says virtual. | `tools/stack_budget.json:276-286` |

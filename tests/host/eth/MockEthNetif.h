@@ -5,6 +5,7 @@
 #include <condition_variable>
 #include <cstddef>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -18,7 +19,7 @@ class MockEthNetif final: public Furble::Ethernet::Transport {
   bool init(EventCallback callback) override;
   bool start(void) override;
   void stop(void) override;
-  std::string assignedAddress(void) override { return m_Address; }
+  std::optional<std::string> assignedAddress(void) override { return m_Address; }
 
   void emitLinkUp(void);
   void emitLinkDown(void);

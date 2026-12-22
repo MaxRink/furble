@@ -2,6 +2,7 @@
 #define FURBLE_ETHERNET_H
 
 #include <functional>
+#include <optional>
 #include <string>
 
 namespace Furble {
@@ -32,14 +33,19 @@ class Ethernet {
     virtual void stop(void) = 0;
 
     /**
-     * The IPv4 address the netif holds right now, or empty.
+     * The live IPv4 address, or empty when the netif holds none.
      *
      * A DHCP lease loss resets the netif address at once, but esp-netif posts
      * IP_LOST only from its ip-lost timer, up to 120 s later, so the event
      * cache alone keeps a dead address. Called under the Ethernet state lock:
      * it must not block or emit a callback.
+     *
+     * The default returns nullopt, which means this transport has no live
+     * address source and keeps the GOT_IP event cache. An engaged result is
+     * authoritative: an engaged empty string is "no lease", never a request to
+     * fall back to the cache, so a live transport cannot report a dead lease.
      */
-    virtual std::string assignedAddress(void) { return {}; }
+    virtual std::optional<std::string> assignedAddress(void) { return std::nullopt; }
   };
 
   using NetworkUpCallback = std::function<void(const std::string &)>;
