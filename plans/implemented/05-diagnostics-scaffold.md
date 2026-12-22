@@ -42,12 +42,12 @@ Out of scope:
 
 ## Files to change
 
-- `src/FurbleUI.cpp:2042-2060`, `addAboutMenu`. Currently two labels: version
+- `src/FurbleUI.cpp:2043-2061`, `addAboutMenu`. Currently two labels: version
   from `FURBLE_VERSION` at line 2052 and the device ID from
   `Device::getStringID()` at line 2057. Add the new rows here.
-- `src/FurbleUI.cpp:2062-2082`, `addSettingsMenu`. Add the `addDiagnosticsMenu`
+- `src/FurbleUI.cpp:2063-2083`, `addSettingsMenu`. Add the `addDiagnosticsMenu`
   call next to the existing seven `add*Menu` calls at lines 2073-2079.
-- `src/FurbleUI.cpp:53-76`, `UI::m_Menu`. Add entries for Diagnostics and its
+- `src/FurbleUI.cpp:53-77`, `UI::m_Menu`. Add entries for Diagnostics and its
   sub pages with their `{col,row}` values.
 - `include/FurbleUI.h:176-182`, add `m_DiagnosticsStr = "Diagnostics"` and the
   sub page strings.
@@ -80,13 +80,13 @@ Settings
 ```
 
 The Core and Core2 settings page is a grid, `include/FurbleUI.h:217-220`, four
-columns by two rows. From `src/FurbleUI.cpp:53-76` the eight slots are: Display
+columns by two rows. From `src/FurbleUI.cpp:53-77` the eight slots are: Display
 {0,0}, Features {1,0}, GPS {2,0}, Timer {3,0}, Theme {0,1}, TX Power {1,1},
 About {2,1}, and {3,1} which PR01 takes for Power. The grid is full. Two options:
 
 1. Grow `m_GridLayoutRowDsc` to three rows and put Diagnostics at {0,2}. Note
    that the same two descriptors are also used by the main menu page at
-   `src/FurbleUI.cpp:862`, which only fills row 0 plus Off at {3,1}. A third row
+   `src/FurbleUI.cpp:863`, which only fills row 0 plus Off at {3,1}. A third row
    makes every main menu cell shorter. Check both pages on a Core2 before
    choosing this.
 2. Give the settings page its own descriptors, separate from the main menu, and
@@ -108,7 +108,7 @@ Keep the existing two rows and add:
   `__DATE__` and `__TIME__`, and the ESP-IDF version from `IDF_VER`.
 - Uptime: `Platform::tick() / 1000`, formatted with `SpinValue::toHMS`
   (`include/FurbleSpinValue.h:46`), the same helper the intervalometer countdown
-  uses at `src/FurbleUI.cpp:1840`.
+  uses at `src/FurbleUI.cpp:1841`.
 - Heap: `esp_get_free_heap_size()` and `esp_get_minimum_free_heap_size()`.
 - Reset reason: `esp_reset_reason()` mapped to a short string. The enum values
   that matter here are `ESP_RST_POWERON`, `ESP_RST_SW`, `ESP_RST_PANIC`,
@@ -117,7 +117,7 @@ Keep the existing two rows and add:
   about deep sleep.
 
 The About page is a flex column inside a single container
-(`src/FurbleUI.cpp:2044-2047`). Adding rows is cheap. On the StickC the screen is
+(`src/FurbleUI.cpp:2045-2048`). Adding rows is cheap. On the StickC the screen is
 80x160, so the page must scroll. Confirm scrolling works there rather than
 truncating.
 
@@ -125,13 +125,13 @@ truncating.
 
 Uptime and heap change while the page is open. Add one `lv_timer` at 1 s that
 refreshes the labels, and pause it when the page is left. Copy the GPS Data
-pattern exactly: the timer is created paused at `src/FurbleUI.cpp:1555-1590`,
-resumed on button click at `src/FurbleUI.cpp:1593-1601`, and paused again by
-`gpsDataStop` at `src/FurbleUI.cpp:1606-1611`. That pattern already solves the
+pattern exactly: the timer is created paused at `src/FurbleUI.cpp:1556-1591`,
+resumed on button click at `src/FurbleUI.cpp:1594-1602`, and paused again by
+`gpsDataStop` at `src/FurbleUI.cpp:1607-1612`. That pattern already solves the
 leave the page problem, so reuse it rather than inventing another.
 
 Do not add another always running timer. The 250 ms icon timer at
-`src/FurbleUI.cpp:156` is enough background work already.
+`src/FurbleUI.cpp:157` is enough background work already.
 
 ### Power state page
 
@@ -161,7 +161,7 @@ UI that these are the configured values, not an instantaneous measurement.
 If PR02 has landed, link its Battery page from Diagnostics instead of building a
 second one. Use `lv_menu_set_load_page_event` with the existing page object, the
 same shared page trick used for the intervalometer at
-`src/FurbleUI.cpp:1404-1405`. If PR02 has not landed, ship Diagnostics without
+`src/FurbleUI.cpp:1405-1406`. If PR02 has not landed, ship Diagnostics without
 the battery entry and let PR02 add it.
 
 ## Dependencies
@@ -198,7 +198,7 @@ On device, M5StickS3 over USB:
 2. Confirm uptime increments while the page is open, and that the refresh timer
    stops when the page is left. Verify with a log line or by watching CPU load.
 3. Trigger a software reset from the Theme page restart button
-   (`src/FurbleUI.cpp:1990`). Confirm About then reports a software reset.
+   (`src/FurbleUI.cpp:1991`). Confirm About then reports a software reset.
 4. Power cycle. Confirm About reports a power on reset.
 5. Open Diagnostics -> Power state. Confirm the reported max frequency matches
    what PR01's setting was set to, and that light sleep matches the expected

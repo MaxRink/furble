@@ -26,6 +26,7 @@ set(furble_sources
     FurbleMemoryPressure.cpp
     FurbleOTA.cpp
     FurbleOTAAdmission.cpp
+    FurbleOTABoot.cpp
     FurbleOTACommand.cpp
     FurbleOTAHTTPS.cpp
     FurbleOTAMQTT.cpp

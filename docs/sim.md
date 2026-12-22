@@ -742,6 +742,9 @@ FURBLE_SIM_MQTT_URI=mqtt://127.0.0.1:1 FURBLE_SIM_MQTT_FAST_RECONNECT=1 \
 `debug` or `release`; `boot.splash_shown` reports whether `BootScreen` actually
 reached the panel and recorded `BOOT_SPLASH_SHOWN`; `psram_memtest` forces the
 full PSRAM test on or off.
+`ota_boot` is `valid`, `pending`, `pending_no_fallback`, `factory` or
+`unrecorded` and selects what the running slot reads back to the OTA boot
+health check; the `ota.*` query keys below describe the model.
 `wifi_fast_connect` is `usable` or `unusable`, `wifi_auth` is `known` or
 `unknown`, and `mqtt_discovery_payload` seeds the retained discovery payload
 size in bytes.
@@ -1439,7 +1442,22 @@ The other namespaces are:
   modeled emitter: a frame opens a 190 ms window, and a light pulse inside it on
   a board that shares the pin (Plus2, G19) counts as a conflict.
   `ota.slot`, `ota.rollback`, `ota.updates` and `ota.commits` report the OTA
-  slot model.
+  slot model. The production OTA boot health check (`src/FurbleOTABoot.cpp`,
+  plan 125) reads and marks that model through `sim/shim/esp_ota_ops.h`:
+  `ota.rollbacks` counts accepted invalid marks and `ota.marks_refused` counts
+  every mark call the model refused. `seed ota_boot` is `valid` (the default),
+  `pending`, `pending_no_fallback`, `factory` or `unrecorded`; the two pending
+  values put a PENDING_VERIFY image in `ota_1`, and `pending_no_fallback`
+  refuses the rollback with `ESP_ERR_OTA_ROLLBACK_FAILED`. The slot record is
+  flash (otadata), not RAM, so the model writes it to a sidecar beside the
+  preferences store, `<FURBLE_SIM_PREFS>.ota`, or to `FURBLE_SIM_OTA_STATE`
+  when that is set. A resumed boot restores that record over the reapplied
+  `ota_boot` seed, so `ota.slot`, `ota.rollback` and the counters after a
+  `restart` are the slot the bootloader would select, not a fresh seed.
+  `boot.resumed` reports `yes` on a boot re-executed by a `restart` step.
+  `hw-ota-boot-health-valid.txt`, `hw-ota-boot-health-valid-restart.txt`,
+  `hw-ota-boot-health-heap-floor.txt` and
+  `hw-ota-boot-health-factory.txt` are the scenarios.
 - `mem.*` is the memory profiler: `mem.profile`, `mem.internal_total`,
   `mem.psram_total`, `mem.flash_kb`, `mem.component.<name>`, `mem.leaks`,
   `mem.leak_report`, `mem.owners`, `mem.timeline_samples`,
@@ -1902,8 +1920,8 @@ whatever the production stack does after a fault is what the scenario observes.
   simulator; a scripted run overrides it with a per-run path
   `.pio/furble-sim-preferences-<scenario>-<pid>-<random>.bin` and removes it
   again on an orderly exit. When a run is about to create its generated store,
-  it reclaims stores left by dead pids, along with their `.tmp.<pid>` and
-  `.rtc` sidecars; a `.generated` sidecar marks a store as simulator-owned, so
+  it reclaims stores left by dead pids, along with their `.tmp.<pid>`, `.rtc`
+  and `.ota` sidecars; a `.generated` sidecar marks a store as simulator-owned, so
   a caller-owned path matching the name pattern is kept.
   A live pid, the current process, and unrelated files are also kept. The path
   is prepared on the

@@ -7,8 +7,8 @@ namespace Furble {
 namespace Watchdog {
 
 /** M5PM1 watchdog timing shared by firmware, simulator, and host tests. */
-// Keep a 15 s margin after the OTA boot-health window. The feed cadence is
-// unchanged, so this only widens the deadlock recovery boundary.
+// The 60 s OTA boot health window need not fit inside this: the loop that
+// polls it feeds the watchdog, and a pending image reset rolls back (plan 125).
 static constexpr uint32_t PM1_TIMEOUT_MS = 45000;
 static constexpr uint8_t PM1_TIMEOUT_S = static_cast<uint8_t>(PM1_TIMEOUT_MS / 1000);
 static constexpr uint32_t PM1_FEED_PERIOD_MS = 1000;

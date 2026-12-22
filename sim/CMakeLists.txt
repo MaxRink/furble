@@ -142,6 +142,7 @@ set(FURBLE_SOURCES
     "${FURBLE_ROOT}/src/FurbleMemoryPressure.cpp"
     "${FURBLE_ROOT}/src/FurbleOTA.cpp"
     "${FURBLE_ROOT}/src/FurbleOTAAdmission.cpp"
+    "${FURBLE_ROOT}/src/FurbleOTABoot.cpp"
     "${FURBLE_ROOT}/src/FurbleOTACommand.cpp"
     "${FURBLE_ROOT}/src/FurbleOTAHTTPS.cpp"
     "${FURBLE_ROOT}/src/FurbleOTAMQTT.cpp"

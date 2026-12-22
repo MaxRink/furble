@@ -168,8 +168,8 @@ at its ROM defaults and furble could not turn L5 on or off.
 
 The board side matters as much as the dialect. A GPS UART exists on the StickC,
 StickC Plus, StickC Plus2, StickS3, Core2 and Tough rows and on neither the Core
-nor the Waveshare ESP32-S3-ETH `[repo: src/FurbleBoard.cpp:135]`,
-`[repo: src/FurbleBoard.cpp:157]`. No supported board supplies the receiver's
+nor the Waveshare ESP32-S3-ETH `[repo: src/FurbleBoard.cpp:136]`,
+`[repo: src/FurbleBoard.cpp:158]`. No supported board supplies the receiver's
 V_BCKP, so `FURBLE_GPS_BACKUP_SUPPLY` is defined nowhere
 `[repo: docs/supported-hardware.md:129]`.
 

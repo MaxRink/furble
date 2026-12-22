@@ -382,6 +382,7 @@ for source in \
   "$ROOT/src/FurbleMemoryPressure.cpp" \
   "$ROOT/src/FurbleOTA.cpp" \
   "$ROOT/src/FurbleOTAAdmission.cpp" \
+  "$ROOT/src/FurbleOTABoot.cpp" \
   "$ROOT/src/FurbleOTACommand.cpp" \
   "$ROOT/src/FurbleOTAHTTPS.cpp" \
   "$ROOT/src/FurbleOTAMQTT.cpp" \

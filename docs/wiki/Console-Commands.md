@@ -583,7 +583,10 @@ slot: undefined, boot no_action, failure none
 `reason` names a refused precondition and `detail` names a transfer failure,
 so `error verification_failed` with `detail signature_invalid` is one rejected
 signature and not a download problem. `slot` reports `pending_verify` until the
-new image proves healthy and `aborted` after a rollback. The command is
+new image proves healthy and `aborted` after a rollback. The boot health check
+runs on every boot and logs its verdict under the `ota_boot` tag, but it does
+not feed this record yet, so the line reads `slot: undefined, boot no_action`
+until plan 115 attaches the OTA handler. The command is
 read-only. Updates are started from the MQTT `cmd/ota` topic; the full topic
 and payload reference is in
 [MQTT and Home Assistant](../protocols/mqtt.md#ota-command-and-status).

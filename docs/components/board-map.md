@@ -225,41 +225,41 @@ the eight M5 display boards.
 
 The panel datasheets require 120 ms between Sleep Out and the next Sleep In, and
 M5GFX does not enforce it, so the firmware does (`include/FurbleUI.h:1136`,
-`src/FurbleUI.cpp:1841-1844,1887-1894`).
+`src/FurbleUI.cpp:1842-1845,1887-1894`).
 
 | Rule | Behaviour | Citation |
 | :--- | :--- | :--- | :--- |
-| Sleep too soon after wake | refused, and the inactivity timer retries | `src/FurbleUI.cpp:1841-1845` |
-| Wake too soon after sleep | the UI task delays the remainder, then wakes | `src/FurbleUI.cpp:1887-1894` |
-| Frame in flight | `M5.Display.waitDMA()` before `sleep()` so the panel is never commanded to sleep mid transfer | `src/FurbleUI.cpp:1860-1863` |
-| Backlight | `ESP_PM_APB_FREQ_MAX` is released only after the panel is asleep and acquired before `wakeup()`, because M5GFX restores the backlight during wakeup | `src/FurbleUI.cpp:1881-1882,1897-1898` |
+| Sleep too soon after wake | refused, and the inactivity timer retries | `src/FurbleUI.cpp:1842-1846` |
+| Wake too soon after sleep | the UI task delays the remainder, then wakes | `src/FurbleUI.cpp:1888-1895` |
+| Frame in flight | `M5.Display.waitDMA()` before `sleep()` so the panel is never commanded to sleep mid transfer | `src/FurbleUI.cpp:1861-1864` |
+| Backlight | `ESP_PM_APB_FREQ_MAX` is released only after the panel is asleep and acquired before `wakeup()`, because M5GFX restores the backlight during wakeup | `src/FurbleUI.cpp:1882-1883,1897-1898` |
 | Dim then off | `DIM_TO_OFF_MS` is 30 s, measured from the moment the display entered DIM, so activity that restores the panel also restarts the dim dwell | `include/FurbleDisplayPolicy.h:11-23` |
 
 ### LVGL buffers
 
 Both draw buffers are `MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL` because they feed
-the SPI panel and cannot live in PSRAM (`src/FurbleUI.cpp:571-583`).
+the SPI panel and cannot live in PSRAM (`src/FurbleUI.cpp:572-584`).
 
 | Rule | Value | Citation |
 | :--- | :--- | :--- | :--- |
 | Largest panel | 320x240, the bound used for clamping | `include/FurbleUIMemory.h:12-13` |
 | Partial rows divisor | 15 | `include/FurbleUIMemory.h:20` |
 | Narrow panel width | at or below 160 px | `include/FurbleUIMemory.h:23` |
-| Single buffer | narrow panels use one buffer and wait for DMA before reporting the flush complete | `include/FurbleUIMemory.h:36-38`, `src/FurbleUI.cpp:580-604` |
+| Single buffer | narrow panels use one buffer and wait for DMA before reporting the flush complete | `include/FurbleUIMemory.h:36-38`, `src/FurbleUI.cpp:581-605` |
 | Bytes per buffer | width times partial lines, halved again on a narrow panel | `include/FurbleUIMemory.h:56-64` |
-| Second buffer missing | falls back to single buffering with a warning instead of aborting | `src/FurbleUI.cpp:594-604` |
-| First buffer missing | logs and aborts, because every sdkconfig aborts on a failed allocation | `src/FurbleUI.cpp:584-589` |
+| Second buffer missing | falls back to single buffering with a warning instead of aborting | `src/FurbleUI.cpp:595-605` |
+| First buffer missing | logs and aborts, because every sdkconfig aborts on a failed allocation | `src/FurbleUI.cpp:585-590` |
 
 Why it matters: the old fixed 320x240 pair wasted 11.8 KiB on the StickS3 and
 17.3 KiB on the StickC, all of it internal DMA-capable RAM that the optional
-HTTPS server needs (`src/FurbleUI.cpp:571-577`).
+HTTPS server needs (`src/FurbleUI.cpp:572-578`).
 
 ### Brightness floor
 
 The minimum brightness per board is a multiple of the slider step, so the slider
 cannot select a level the panel renders as off (`include/FurbleBoard.h:53`).
 The values are 48 on StickC and StickC Plus and 32 everywhere else
-(`src/FurbleBoard.cpp:132-168`, and the `minBrightness` row above).
+(`src/FurbleBoard.cpp:128-169`, and the `minBrightness` row above).
 
 ## Console transport
 
@@ -300,7 +300,7 @@ simulator (`sim/coverage/hardware_quirks.json`, category `peripheral`, feature
 
 | Item | Value | Citation |
 | :--- | :--- | :--- | :--- |
-| Pin | 9 on StickC and StickC Plus, 19 on Plus2, 46 on StickS3, none elsewhere | `src/FurbleBoard.cpp:132-160` |
+| Pin | 9 on StickC and StickC Plus, 19 on Plus2, 46 on StickS3, none elsewhere | `src/FurbleBoard.cpp:128-161` |
 | Peripheral | one RMT TX channel at 1 MHz resolution | `src/FurbleIR.cpp:21,229-236` |
 | Transmit timeout | 1000 ms, then the channel is disabled regardless | `src/FurbleIR.cpp:24,289-305` |
 | Task | 4096-byte stack, priority 3, stack allowed in PSRAM because the task never writes NVS | `src/FurbleIR.cpp:27,174-186` |
@@ -322,7 +322,7 @@ The protocol timings are in [the IR remote page](../protocols/ir-remote.md).
 
 Which outputs a board has is the `feedbackSound`, `feedbackLight` and
 `feedbackVibration` fields of the board profile
-(`include/FurbleBoard.h:79-81`, `src/FurbleBoard.cpp:139-177`). A request for an
+(`include/FurbleBoard.h:79-81`, `src/FurbleBoard.cpp:140-200`). A request for an
 output the board lacks is skipped rather than logged as a failure
 (`src/FurbleFeedback.cpp:85-87`).
 
@@ -333,7 +333,7 @@ output the board lacks is skipped rather than logged as a failure
 | S3 native USB | USB-Serial/JTAG, and the console reads it through its own driver | `src/FurbleConsole.cpp:3680-3686` |
 | ESP32 boards | UART0 behind a USB-UART bridge, read through the same driver the IDF REPL installs | `src/FurbleConsole.cpp:3687-3700` |
 | Console capability | `FURBLE_HAS_USB_SERIAL_JTAG_CONSOLE` | `include/FurbleBoardCaps.h:40,42` |
-| VBUS sense | the Waveshare board has none, so it never infers external power | `include/FurbleBoardCaps.h:54,56` |
+| VBUS sense | the Waveshare board has none, so it never infers external power | `include/FurbleBoardCaps.h:56,56` |
 | Reset on port open | the S3 resets on each host port open, which the flash helper uses as the safe state transition | `CLAUDE.md`, hardware traps |
 
 ## Status LED on the Waveshare board

@@ -534,13 +534,16 @@ Control::state_t Control::connectAll(void) {
       ESP_LOGI(LOG_TAG, "Connect retry %lu of 1, waiting %lu ms.", m_ConnectFailCount, delay);
     }
 
-    // Sleep in short slices so disconnect can interrupt the retry wait.
+    // Sleep in short slices so disconnect can interrupt the retry wait. The
+    // heartbeat moves per slice: this bounded wait runs inside one control pass,
+    // and the OTA boot health check must read it as progress, not as a stall.
     uint32_t remaining = delay;
     while (remaining > 0 && !m_ConnectAbort.load(std::memory_order_acquire)
            && m_State.load(std::memory_order_acquire) != STATE_DISCONNECTING) {
       const uint32_t slice = remaining < BACKOFF_SLICE_MS ? remaining : BACKOFF_SLICE_MS;
       vTaskDelay(pdMS_TO_TICKS(slice));
       remaining -= slice;
+      m_Heartbeat.fetch_add(1, std::memory_order_relaxed);
     }
 
     // Same rule as the abort path above: an aborted pass reports the abort, not
@@ -556,6 +559,7 @@ Control::state_t Control::connectAll(void) {
 
 void Control::task(void) {
   while (true) {
+    m_Heartbeat.fetch_add(1, std::memory_order_relaxed);
     // Free any target that was force-completed on a disconnect timeout and whose
     // teardown task has since finished. Runs every 50 ms tick regardless of
     // state, so quarantined objects never linger and are never freed while their

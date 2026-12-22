@@ -4,14 +4,7 @@
 
 #if defined(ESP_PLATFORM)
 #include <esp_flash_partitions.h>
-#include <esp_system.h>
 
-static_assert(ESP_RST_UNKNOWN == 0 && ESP_RST_POWERON == 1 && ESP_RST_EXT == 2 && ESP_RST_SW == 3
-                  && ESP_RST_PANIC == 4 && ESP_RST_INT_WDT == 5 && ESP_RST_TASK_WDT == 6
-                  && ESP_RST_WDT == 7 && ESP_RST_DEEPSLEEP == 8 && ESP_RST_BROWNOUT == 9
-                  && ESP_RST_SDIO == 10 && ESP_RST_USB == 11 && ESP_RST_JTAG == 12
-                  && ESP_RST_EFUSE == 13 && ESP_RST_PWR_GLITCH == 14 && ESP_RST_CPU_LOCKUP == 15,
-              "Update resetReasonFromIdf() for the selected ESP-IDF");
 static_assert(ESP_OTA_IMG_NEW == 0U && ESP_OTA_IMG_PENDING_VERIFY == 1U && ESP_OTA_IMG_VALID == 2U
                   && ESP_OTA_IMG_INVALID == 3U && ESP_OTA_IMG_ABORTED == 4U
                   && ESP_OTA_IMG_UNDEFINED == 0xFFFFFFFFU,
@@ -40,44 +33,6 @@ uint8_t percentage(size_t bytesDownloaded, size_t totalBytes) {
 
 Engine::Engine(Transport &transport) : m_Transport(transport) {}
 
-ResetReason resetReasonFromIdf(int reasonValue) {
-  switch (reasonValue) {
-    case 1:
-      return ResetReason::PowerOn;
-    case 2:
-      return ResetReason::ExternalPin;
-    case 3:
-      return ResetReason::Software;
-    case 4:
-      return ResetReason::Panic;
-    case 5:
-      return ResetReason::InterruptWatchdog;
-    case 6:
-      return ResetReason::TaskWatchdog;
-    case 7:
-      return ResetReason::OtherWatchdog;
-    case 8:
-      return ResetReason::DeepSleep;
-    case 9:
-      return ResetReason::Brownout;
-    case 10:
-      return ResetReason::Sdio;
-    case 11:
-      return ResetReason::Usb;
-    case 12:
-      return ResetReason::Jtag;
-    case 13:
-      return ResetReason::Efuse;
-    case 14:
-      return ResetReason::PowerGlitch;
-    case 15:
-      return ResetReason::CpuLockup;
-    case 0:
-    default:
-      return ResetReason::Unknown;
-  }
-}
-
 RollbackState rollbackStateFromIdf(bool readSucceeded, uint32_t stateValue) {
   if (!readSucceeded) {
     return RollbackState::ReadError;
@@ -100,16 +55,48 @@ RollbackState rollbackStateFromIdf(bool readSucceeded, uint32_t stateValue) {
   }
 }
 
+RollbackState rollbackStateFromSlotRead(SlotRead read, uint32_t stateValue) {
+  switch (read) {
+    case SlotRead::Ok:
+      return rollbackStateFromIdf(true, stateValue);
+    case SlotRead::NotOta:
+    case SlotRead::NoRecord:
+      return RollbackState::Undefined;
+    case SlotRead::Failed:
+      break;
+  }
+  return RollbackState::ReadError;
+}
+
+void BootMonitor::countServiceTick(void) {
+  if (!m_Settled && (m_ServiceTicks < UINT32_MAX)) {
+    m_ServiceTicks++;
+  }
+}
+
+BootDecision BootMonitor::poll(BootHealth probes, uint32_t elapsedMs) {
+  if (m_Settled) {
+    return {BootAction::NoAction, BootFailure::None};
+  }
+  probes.rollbackState = m_State;
+  probes.serviceTicks = m_ServiceTicks;
+  probes.uptimeSoaked = (elapsedMs >= BootHealth::MIN_UPTIME_MS);
+  probes.validationDeadlineReached = BootHealth::deadlineReached(elapsedMs);
+  const BootDecision decision = evaluateBootHealth(probes);
+  m_Settled = (decision.action != BootAction::WaitForHealth);
+  return decision;
+}
+
 BootDecision evaluateBootHealth(const BootHealth &health) {
   switch (health.rollbackState) {
+    // Neither state proves the running slot is the pending one, and
+    // esp_ota_mark_app_invalid_rollback() rewrites the active otadata entry,
+    // which could be a VALID record of the other slot (esp_ota_ops.c
+    // esp_ota_current_ota_is_workable()). Report the state and write nothing.
     case RollbackState::ReadError:
-      return {health.validationDeadlineReached ? BootAction::MarkInvalidRollbackAndReboot
-                                               : BootAction::WaitForHealth,
-              BootFailure::StateRead};
+      return {BootAction::NoAction, BootFailure::StateRead};
     case RollbackState::New:
-      return {health.validationDeadlineReached ? BootAction::MarkInvalidRollbackAndReboot
-                                               : BootAction::WaitForHealth,
-              BootFailure::UnexpectedState};
+      return {BootAction::NoAction, BootFailure::UnexpectedState};
     case RollbackState::Undefined:
     case RollbackState::Valid:
     case RollbackState::Invalid:
@@ -130,30 +117,14 @@ BootDecision evaluateBootHealth(const BootHealth &health) {
     failure = BootFailure::Control;
   } else if (health.serviceTicks < BootHealth::MIN_SERVICE_TICKS) {
     failure = BootFailure::ServiceLoop;
-  } else if ((health.heapFloor == 0) || (health.freeHeap < health.heapFloor)) {
+  } else if ((health.heapFloor == 0) || (health.freeHeap < health.heapFloor)
+             || ((health.largestBlockFloor != 0)
+                 && (health.largestBlock < health.largestBlockFloor))) {
     failure = BootFailure::Heap;
-  } else {
-    switch (health.resetReason) {
-      case ResetReason::PowerOn:
-      case ResetReason::Software:
-      case ResetReason::DeepSleep:
-        break;
-      case ResetReason::Unknown:
-      case ResetReason::ExternalPin:
-      case ResetReason::Brownout:
-      case ResetReason::Panic:
-      case ResetReason::TaskWatchdog:
-      case ResetReason::InterruptWatchdog:
-      case ResetReason::OtherWatchdog:
-      case ResetReason::Sdio:
-      case ResetReason::Usb:
-      case ResetReason::Jtag:
-      case ResetReason::Efuse:
-      case ResetReason::PowerGlitch:
-      case ResetReason::CpuLockup:
-        failure = BootFailure::UnsafeReset;
-        break;
-    }
+  } else if (!health.uptimeSoaked) {
+    // The reset reason is deliberately not a gate: a pending image boots once,
+    // so esp_reset_reason() describes how the previous image shut down.
+    failure = BootFailure::Soak;
   }
 
   if (failure == BootFailure::None) {
@@ -187,8 +158,8 @@ const char *bootFailureName(BootFailure failure) {
       return "service-loop";
     case BootFailure::Heap:
       return "heap";
-    case BootFailure::UnsafeReset:
-      return "unsafe-reset";
+    case BootFailure::Soak:
+      return "soak";
   }
   return "unknown";
 }

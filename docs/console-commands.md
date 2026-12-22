@@ -600,7 +600,10 @@ engine error, the precondition refusal and the delivery-specific failure. For
 example a rejected signature reads `ota: error`, `error verification_failed`
 and `detail signature_invalid`. `slot` and `boot` report the boot health
 verdict, so a rolled-back image reads `slot: aborted`. `undefined` means no
-composition has read the partition state yet.
+composition has read the partition state yet. The boot health check runs on
+every boot and logs its verdict under the `ota_boot` tag, but it does not feed
+this record yet, so today the line reads `slot: undefined, boot no_action`
+until plan 115 attaches the OTA handler.
 
 The command is read-only and works in every console build, including a build
 without a linked HTTPS transport. An update is started from the MQTT

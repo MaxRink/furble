@@ -31,6 +31,26 @@ Public headers for the app layer in src/, one header per module
   independent acquire/release atomics because UI, disconnect, control, and
   debug-snapshot accesses cross task boundaries. They are not one coherent
   request or reset transaction. `m_ConnectFailCount` remains control-task-owned.
+- `Control::heartbeat()` reads `m_Heartbeat`, which the control task bumps
+  once per loop pass with relaxed ordering, and once per 100 ms slice of the
+  reconnect-backoff sleep, because that bounded wait runs inside one pass. It
+  is a liveness count only: no reader may infer any other Control state from
+  it, so it needs no acquire/release pairing. The OTA boot health check keeps
+  the last time it saw the count move and requires that age to be within
+  `BootHealth::CONTROL_PROGRESS_MAX_AGE_MS`: a beat that arrived once after arm
+  and then stopped does not keep the gate open. `Control::connectInProgress()`
+  (acquire load of `m_ConnectInProgress`) is the one bounded block the seam
+  exempts, because `Camera::connect()` can hold the control pass for its
+  timeout by design.
+- `FurbleOTABoot.h` is the thin runtime seam of the OTA rollback check.
+  `arm()` runs once on the main task at the end of `app_main()`, `service()`
+  at the end of every UI or headless loop pass, outside every lock, because a
+  rollback restarts through `Platform::restart()`. Its state is main-task
+  only and takes no lock. The policy stays in `OTA::BootMonitor` in
+  `FurbleOTA.h`, which fills the rollback state, the pass count and the
+  deadline itself and returns a mark at most once; keep new gates there,
+  host-tested, and keep this seam to probes and the two `esp_ota_mark_*`
+  calls.
 - `FurbleControl::setPower` is the user-selected maximum for Bluetooth transmit
   power. Adaptive runtime changes must stay at or below that cap.
 - `Control::setWifiConnectedProbe()` is how the station state reaches the

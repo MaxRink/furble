@@ -27,6 +27,7 @@
 #include "FurbleMQTT.h"
 #endif
 #include "FurbleMemoryPressure.h"
+#include "FurbleOTABoot.h"
 #include "FurblePlatform.h"
 #include "FurbleSettings.h"
 #include "FurbleTimezone.h"
@@ -278,6 +279,8 @@ int runSimulator() {
   Sim::startRig();
 
   BootScreen::finish();
+  // As firmware app_main(): arm the OTA boot health check after every service.
+  OTABoot::arm();
 
   const auto interval = Settings::load<Settings::INTERVAL>();
   // From here this thread is the firmware UI task. Its allocations are device
