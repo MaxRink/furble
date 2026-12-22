@@ -1,6 +1,6 @@
 --- a/src/M5GFX.cpp
 +++ b/src/M5GFX.cpp
-@@ -1684,4 +1684,18 @@
+@@ -1746,4 +1746,18 @@
      std::uint32_t pkg_ver = m5gfx::get_pkg_ver();
 +#if defined ( M5GFX_BOARD )
 +    // furble: a pinned board that has no arm in this switch is returned here,
