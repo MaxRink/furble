@@ -37,11 +37,11 @@ the PR author, so GitHub refuses a formal request-changes.
   `pre_review.py --base origin/master` 13 gates (needs clang-format 21 on PATH);
   the built simulator with `run-e2e.sh`, all 277 scenarios passed, exit 0.
 
-## 1. The UI gate disables the wrong controls (src/FurbleUI.cpp:9725-9738)
+## 1. The UI gate disables the wrong controls (src/FurbleUI.cpp:9728-9741)
 
 `updateGPSPowerCapability()` disables everything in `m_Status.gpsPowerWidgets`,
 and the only members are the GPS Power page's two rollers
-(`src/FurbleUI.cpp:9917`): the "Receiver" policy (`GPS_POWER`, options
+(`src/FurbleUI.cpp:9920`): the "Receiver" policy (`GPS_POWER`, options
 `Always on / Standby (PCAS12) / Rail cycling`, `include/FurbleUI.h:852`) and
 "Sleep between fixes" (`GPS_DUTY`, `include/FurbleUI.h:853`). Neither is a
 u-blox PSM mode, and `Settings::GPS_PSM` is not exposed in the LVGL UI at all
@@ -166,8 +166,8 @@ notes 13 and 28, Tables 15 to 17 page 13, RN-M10 pages 8 and 15.
 
 Verified: no capture script seeds `gps_model`, so all six run the CASIC model
 (`sim/fake_uart.cpp:160`); the new render paths are behind a UBX backend
-(`src/FurbleUI.cpp:10321-10328`) or clear themselves for a non-UBX backend
-(`:9728-9729`); no PNG changes. The claim holds for the pages this PR can reach.
+(`src/FurbleUI.cpp:10324-10331`) or clear themselves for a non-UBX backend
+(`:9731-9732`); no PNG changes. The claim holds for the pages this PR can reach.
 But the capture script's own header says two images depend on the built binary
 ("the Device info and About heap rows come from the modelled allocator"), and
 this PR adds a vector member and a `push_back`, so prove it rather than argue it:

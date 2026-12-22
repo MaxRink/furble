@@ -45,7 +45,7 @@ tables. Those tables were not read here.
   carrier, transmit and the bounded wait.
 - `src/FurbleEthernet.cpp:133` to `:167`: the SPI pin map at 20 MHz, then
   `spi_bus_initialize` with DMA.
-- `src/FurblePlatform.cpp:493` to `:576`: the GPIO interrupt and wake path.
+- `src/FurblePlatform.cpp:495` to `:578`: the GPIO interrupt and wake path.
 - `src/FurbleUI.cpp:509` to `:512` and `:1885`: the APB lock around the backlight.
 
 ## Citation gaps

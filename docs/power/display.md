@@ -55,9 +55,9 @@ Key code:
 - Brightness loaded and applied at startup: `src/FurbleUI.cpp:384-386`.
 - Per-board dim floor: `src/FurbleUI.cpp:397-412`.
 - Sleep and wake: `src/FurbleUI.cpp:1300-1354`.
-- Inactivity state machine: `src/FurbleUI.cpp:9862-9916`.
+- Inactivity state machine: `src/FurbleUI.cpp:9865-9919`.
 - Flush path: `src/FurbleUI.cpp:1372-1382`.
-- UI task loop: `src/FurbleUI.cpp:10202-10243`.
+- UI task loop: `src/FurbleUI.cpp:10205-10246`.
 - Defaults: brightness 128, inactivity 0 (Never), screen off 0 (Dim):
   `src/FurbleSettings.cpp:569-575`.
 - Battery Saver override: `include/FurbleBatterySaver.h:22-27`.
@@ -226,7 +226,7 @@ absolute model.
 - Required test: host state machine test for Active to Dim to Off and wake from
   each state; simulator scenario with a short timeout; hardware 30 minute soak;
   confirm one SLPIN per timeout and wake below 150 ms; docs and UI screenshots.
-- Citation: `src/FurbleUI.cpp:9862-9916`, `src/FurbleUI.cpp:1300-1354`,
+- Citation: `src/FurbleUI.cpp:9865-9919`, `src/FurbleUI.cpp:1300-1354`,
   `include/FurbleUI.h:659-663`, `include/FurbleUI.h:897-898`;
   `tools/power-model/baseline/screen-dimmed-30s.json` and
   `screen-off-30s.json`.
@@ -381,7 +381,7 @@ absolute model.
   delays; measure wake latency from each input; run the intervalometer 5 frame
   scenario and blind remote; 24 hour soak with the watchdog enabled; confirm no
   missed feed and no BLE drop.
-- Citation: `src/FurbleUI.cpp:10242`, `src/FurbleUI.cpp:10202-10243`,
+- Citation: `src/FurbleUI.cpp:10245`, `src/FurbleUI.cpp:10205-10246`,
   `sdkconfig.m5stick-s3:2466`, `sdkconfig.m5stick-s3:2491-2492`,
   `sdkconfig.m5stick-s3:2115`; `sim/power_profiler.cpp:1675-1699`.
 

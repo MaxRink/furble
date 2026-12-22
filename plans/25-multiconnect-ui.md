@@ -243,7 +243,7 @@ typedef struct {
 } multiselect_t;
 ```
 
-Save it once in `doConnect` (`src/FurbleUI.cpp:8836-8870`) after the activate
+Save it once in `doConnect` (`src/FurbleUI.cpp:8839-8873`) after the activate
 loop. Load and apply it in the `addConnectMenu` refresh callback
 (`src/FurbleUI.cpp:1440-1464`), right where each item is created: if the camera
 name matches an entry, call `camera->setActive(true)` and
@@ -374,7 +374,7 @@ snapshot from that PR instead.
 - `getTargets()` hands out a reference to a vector that `Control::disconnect`
   clears (`src/FurbleControl.cpp:242`). A timer tick that runs during a
   disconnect can walk a stale vector. Re-fetch every tick, and pause the timer
-  in `doDisconnect` (`src/FurbleUI.cpp:8872-8918`) as well as in the page leave
+  in `doDisconnect` (`src/FurbleUI.cpp:8875-8921`) as well as in the page leave
   handler.
 - `NimBLEClient::getRssi()` blocks. Measured cost is unknown until it is tried
   on hardware. Mitigation is above.
