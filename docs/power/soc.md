@@ -87,7 +87,7 @@ table (IDF `esp_pm/Kconfig:72-79`).
 
 | Lock | Owner | When held | Code |
 |---|---|---|---|
-| `NO_LIGHT_SLEEP` | `control` | Entire connection when `SLEEP_CONN` is off | `src/FurbleControl.cpp:1119-1135` |
+| `NO_LIGHT_SLEEP` | `control` | Entire connection when `SLEEP_CONN` is off | `src/FurbleControl.cpp:1122-1138` |
 | `NO_LIGHT_SLEEP` | `gps` | Predicted NMEA burst windows, acquisition, resync, probe | `src/FurbleGPS.cpp:485-501` |
 | `NO_LIGHT_SLEEP` | `charging` | While the battery reports charging | `src/FurbleUI.cpp:9907-9915` |
 | `APB_FREQ_MAX` | `display` | Panel on or dimmed, released only when the panel sleeps | `src/FurbleUI.cpp:512`, `:1880`, `:1901` |
@@ -541,8 +541,8 @@ This is a documentation and build consistency item, not a separate power lever.
   liveness checks. Commands themselves wake the queue immediately.
 - **Evidence:** inferred (code-read). `sampleAdaptivePower()` is rate limited to 5 s
   by `RSSI_SAMPLE_INTERVAL_MS` (`src/FurbleControl.cpp:29-31`) against
-  `m_LastRssiSample` (`src/FurbleControl.cpp:1624-1624`), and the zombie reclaim
-  deadline is the timestamp `m_ZombieDeadline` (`src/FurbleControl.cpp:1214-1214`), so
+  `m_LastRssiSample` (`src/FurbleControl.cpp:1627-1627`), and the zombie reclaim
+  deadline is the timestamp `m_ZombieDeadline` (`src/FurbleControl.cpp:1217-1217`), so
   the tick is a service cadence, not a correctness deadline.
 - **Estimated saving:** Low. A task wake and context switch is on the order of
   tens of microseconds, so 4 wakes per second instead of 20 is well below
@@ -728,7 +728,7 @@ This is a documentation and build consistency item, not a separate power lever.
   elsewhere for an unset key; an existing stored choice is preserved.
   `Control::setState()` acquires `NO_LIGHT_SLEEP` on the transition to
   `STATE_ACTIVE` when `Settings::sleepConnEffective()` is false, and releases it
-  on the way out (`src/FurbleControl.cpp:1119-1135`). Battery Saver forces it on
+  on the way out (`src/FurbleControl.cpp:1122-1138`). Battery Saver forces it on
   on the StickS3 (`include/FurbleBatterySaver.h:22-39`).
 - **Evidence:** inferred (code-read), modeled (plan 98), measured (plans/00, different conditions). Plan 98
   models connected with the screen off at 43.6 mA with the lock held and 3.61 mA
@@ -746,7 +746,7 @@ This is a documentation and build consistency item, not a separate power lever.
   external analyzer, three repeats, plus a 30 minute connected soak per vendor.
   Measure first-shutter latency after a 30 s idle gap. Reject on any reconnect
   increase or missed notification.
-- **Citation:** `src/FurbleControl.cpp:1119-1135`, `src/FurbleSettings.cpp:787-797`,
+- **Citation:** `src/FurbleControl.cpp:1122-1138`, `src/FurbleSettings.cpp:787-797`,
   `include/FurbleBatterySaver.h:22-39`, `plans/98:138-150`, `plans/111:29-86`.
 
 ### LOCK-02 GPS burst lock window
@@ -1019,13 +1019,13 @@ These were examined and do not justify a power change on the current evidence.
 | Speaker, vibration, LED | All three are bracketed on demand and shut down between events. No idle cost found. | `src/FurbleFeedback.cpp:150-170`, `320-360` |
 | IR and SD tasks | Both block on a queue with `portMAX_DELAY`; no periodic polling. | `src/FurbleIR.cpp:219`, `src/FurbleSD.cpp:818` |
 | MQTT task | Waits on a task notification with a computed next-deadline timeout, not a fixed poll. | `src/FurbleMQTT.cpp:306-333` |
-| Disconnect waits | The waits use 20 ms `vTaskDelay` slices and feed the watchdog; no busy spin. | `src/FurbleControl.cpp:772-779`, `844-852`, `include/FurbleControl.h:98` |
+| Disconnect waits | The waits use 20 ms `vTaskDelay` slices and feed the watchdog; no busy spin. | `src/FurbleControl.cpp:775-782`, `844-852`, `include/FurbleControl.h:98` |
 | Manual light sleep | No `esp_light_sleep_start()` call exists. Only `esp_pm` automatic sleep is used. | `plans/06:70-80` |
 | Task watchdog and brownout | The 5 s task watchdog does not panic, and brownout detection is at level 7. These are safety settings, not power levers. Removing them would trade a reset or brownout risk for unmeasured microamps. | `sdkconfig.m5stick-s3:2281-2287`, `3819-3835` |
 | PM_SLP_IRAM_OPT and CPU power-down | Both are already enabled and are worth about 310 us per sleep and about 650 uA respectively. Turning them off would be a regression. | `sdkconfig.m5stick-s3:2114-2118`, IDF `esp_pm/Kconfig:62-70`, `122-135` |
 | Charging `NO_LIGHT_SLEEP` lock | The device is on external power while charging, so removing the lock cannot improve battery runtime. It could reduce heat, but that is a separate thermal question. | `src/FurbleUI.cpp:9907-9915`, `plans/implemented/13-auto-off-low-batt.md:160-170` |
 | `CPU_FREQ_MAX` lock | Created but never acquired. Removing it saves a lock object and a diagnostic slot, not energy. | `include/FurblePower.h:22`, `src/FurblePower.cpp:16-31` |
-| Task stacks and priorities | The sizes are 4 to 16 KB per task. Stack size does not change runtime current. Priorities change latency and preemption, not the idle floor. No power lever was found. | `src/main.cpp:365`, `src/FurbleControl.cpp:978`, `src/FurbleGPS.cpp:185`, `src/FurbleConsole.cpp:68-71`, `src/FurbleCompanion.cpp:128`, `src/FurbleMQTT.cpp:220` |
+| Task stacks and priorities | The sizes are 4 to 16 KB per task. Stack size does not change runtime current. Priorities change latency and preemption, not the idle floor. No power lever was found. | `src/main.cpp:365`, `src/FurbleControl.cpp:981`, `src/FurbleGPS.cpp:185`, `src/FurbleConsole.cpp:68-71`, `src/FurbleCompanion.cpp:128`, `src/FurbleMQTT.cpp:220` |
 | Busy waits | No unbounded CPU spin was found. Registration waits poll with `vTaskDelay` (10 to 100 ms), disconnect waits use 20 ms slices, and the scan start probe is host-only. | `lib/furble/Fujifilm.cpp:120-145`, `lib/furble/FujifilmSecure.cpp:456-470`, `lib/furble/Scan.cpp:489-496` |
 | Flash power-down on S3 | `CONFIG_ESP_SLEEP_POWER_DOWN_FLASH` cannot be enabled with PSRAM. The 700 us flash-ready wait would also be paid on every sleep. | IDF `esp_hw_support/Kconfig:80-96`, `sleep_modes.c:152-157` |
 | 2M PHY, MTU, scan duty, connection interval | These are radio airtime levers, not SoC or OS levers. They belong in a radio audit. The connection interval still matters to sleep residency, which is why it appears under LOCK-01. | `plans/08`, `plans/10`, `plans/11` |

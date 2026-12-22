@@ -44,6 +44,7 @@ constexpr const char *LOG_TAG = "ota_boot";
 OTA::BootMonitor s_Monitor;
 OTA::BootHealth s_Probes;
 uint32_t s_ControlBeat = 0;
+uint32_t s_LastControlProgressMs = 0;
 
 uint32_t elapsedMs(void) {
   return static_cast<uint32_t>(esp_timer_get_time() / 1000);
@@ -131,6 +132,7 @@ void arm(void) {
   s_Probes.heapFloor = MemoryPressure::ENTER[MemoryPressure::RED].freeBytes;
   s_Probes.largestBlockFloor = MemoryPressure::ENTER[MemoryPressure::RED].largestBlock;
   s_ControlBeat = Control::getInstance().heartbeat();
+  s_LastControlProgressMs = elapsedMs();
 }
 
 void service(void) {
@@ -140,9 +142,18 @@ void service(void) {
   s_Monitor.countServiceTick();
   OTA::BootHealth probes = s_Probes;
   probes.bleReady = NimBLEDevice::isInitialized();
-  // The control loop wakes at least every 250 ms, so a beat after arm() proves
-  // it is still draining its queue.
-  probes.controlReady = (Control::getInstance().heartbeat() != s_ControlBeat);
+  // The beat has to move recently, not merely once since arm(): a control task
+  // that ran a pass and then wedged must not pass the gate at the 20 s soak.
+  const uint32_t now = elapsedMs();
+  const uint32_t controlBeat = Control::getInstance().heartbeat();
+  if (controlBeat != s_ControlBeat) {
+    s_ControlBeat = controlBeat;
+    s_LastControlProgressMs = now;
+  }
+  // A Camera::connect() attempt blocks the control pass for its bounded
+  // timeout, so the task being inside one is liveness, not a stall.
+  probes.controlReady = OTA::BootHealth::controlProgressRecent(now, s_LastControlProgressMs)
+                        || Control::getInstance().connectInProgress();
   probes.freeHeap = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   probes.largestBlock = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   act(s_Monitor.poll(probes, elapsedMs()));

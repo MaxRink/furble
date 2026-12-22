@@ -123,7 +123,7 @@ Producer and consumer rates bound the window.
 
 - The UI loop runs on `app_main`'s task, which ESP-IDF starts at priority 1 and
   no sdkconfig in this tree overrides. A target task runs at priority 3
-  (`src/FurbleControl.cpp:1420`) and the control task at 4
+  (`src/FurbleControl.cpp:1423`) and the control task at 4
   (`src/main.cpp:526`).
 - Because a runnable target task preempts the UI, the queue holds at most one
   command in normal operation. It can only build a backlog while the target task
@@ -158,7 +158,7 @@ release that gets through. That makes case 1 the damaging one, and it is why the
 intervalometer and the shutter lock matter even though they are not the busiest
 producers.
 
-`allConnectedLocked` (`src/FurbleControl.cpp:823-853`) is not part of this. It
+`allConnectedLocked` (`src/FurbleControl.cpp:826-856`) is not part of this. It
 decides whether the machine stays `STATE_ACTIVE`; it does not gate the send and
 does not drop anything. The other refusal in `sendCameraCommand` is a target
 whose link is down, which is intended: the press went with the connection.

@@ -714,6 +714,38 @@ bool testBootMonitor() {
           "the image is marked once the control task beats");
   }
 
+  // Freshness is an age, not a latch: a beat that arrived and then stopped
+  // does not keep the gate open for the rest of the validation window.
+  {
+    const uint32_t maxAge = OTA::BootHealth::CONTROL_PROGRESS_MAX_AGE_MS;
+    check(OTA::BootHealth::controlProgressRecent(10000, 10000),
+          "a beat at the decision time is recent");
+    check(OTA::BootHealth::controlProgressRecent(maxAge, 0),
+          "a beat exactly the maximum age is still recent");
+    check(!OTA::BootHealth::controlProgressRecent(maxAge + 1, 0),
+          "a beat past the maximum age is stale");
+    check(!OTA::BootHealth::controlProgressRecent(OTA::BootHealth::MIN_UPTIME_MS, 0),
+          "a beat from arm time cannot pass the soak decision on its own");
+    check(OTA::BootHealth::controlProgressRecent(16, 0xFFFFFF00U),
+          "the age comparison wraps across the 32-bit millisecond clock");
+
+    OTA::BootMonitor monitor(OTA::RollbackState::PendingVerify);
+    for (uint32_t tick = 0; tick < OTA::BootHealth::MIN_SERVICE_TICKS; tick++) {
+      monitor.countServiceTick();
+    }
+    OTA::BootHealth wedged = healthyProbes();
+    wedged.controlReady = false;
+    const OTA::BootDecision waiting = monitor.poll(wedged, OTA::BootHealth::MIN_UPTIME_MS);
+    check(waiting.action == OTA::BootAction::WaitForHealth,
+          "a control task wedged after an earlier beat waits inside the window");
+    check(waiting.failure == OTA::BootFailure::Control,
+          "the wedged control task is the named failing gate");
+    const OTA::BootDecision rollback = monitor.poll(wedged, OTA::BootHealth::VALIDATION_WINDOW_MS);
+    check(rollback.action == OTA::BootAction::MarkInvalidRollbackAndReboot,
+          "a control task still wedged at the deadline rolls the image back");
+    check(rollback.failure == OTA::BootFailure::Control, "the rollback names the control gate");
+  }
+
   return g_Failures == before;
 }
 

@@ -2815,6 +2815,9 @@ void removePreferences(void) {
   // (hardware_model.cpp rtcSidecarPath()). It is scratch state too, and
   // leaving it behind would outlive the run that created it.
   std::remove((generatedPreferencesPath + ".rtc").c_str());
+  // The modelled OTA slot record is flash state too (hardware_model.cpp
+  // otaSidecarPath()), and it belongs to the run that wrote it.
+  std::remove((generatedPreferencesPath + ".ota").c_str());
   const std::string temporaryPath = generatedPreferencesPath + ".tmp." + std::to_string(getpid());
   std::remove(temporaryPath.c_str());
   crashLogRemovePersisted();

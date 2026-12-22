@@ -1,0 +1,26 @@
+# OTA boot health (plan 125): a healthy PENDING_VERIFY image with a valid
+# fallback is marked valid, then a real simulator reboot must select that same
+# slot instead of the fallback. The OTA sidecar carries the otadata record across
+# the restart, so ota.slot after the reboot is the accepted image, not a fresh
+# seed.
+seed hw_profile sticks3
+seed ota_boot pending
+wait 2000
+assert ota.slot ota_1
+assert ota.rollback yes
+assert ota.commits 0
+wait 21000
+assert ota.rollback no
+assert ota.commits 1
+assert ota.rollbacks 0
+assert ota.marks_refused 0
+
+restart
+
+assert boot.resumed yes
+assert ota.slot ota_1
+assert ota.rollback no
+assert ota.commits 1
+assert ota.rollbacks 0
+assert ota.marks_refused 0
+exit

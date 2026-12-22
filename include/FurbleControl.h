@@ -442,9 +442,22 @@ class Control {
    * Passes the control task has started through its loop.
    *
    * The OTA boot health check reads it to prove that the task is still
-   * draining its queue after boot, not only that it was created.
+   * draining its queue after boot, not only that it was created. It is bumped
+   * once per pass and once per reconnect-backoff slice, because that bounded
+   * sleep runs inside one pass.
    */
   uint32_t heartbeat(void) const { return m_Heartbeat.load(std::memory_order_relaxed); }
+
+  /**
+   * True while a connect cycle runs a Camera::connect() attempt on the control
+   * task.
+   *
+   * The attempt blocks the control pass for its bounded timeout by design, so
+   * the OTA boot health check reads this to tell that block from a wedged loop.
+   * It is false again as soon as the attempt returns, before the reconnect
+   * backoff wait.
+   */
+  bool connectInProgress(void) const { return m_ConnectInProgress.load(std::memory_order_acquire); }
 
   /**
    * Install the WiFi station probe the adaptive power policy reads.

@@ -715,8 +715,13 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   and a slot with no otadata record (`ESP_ERR_NOT_FOUND`) are settled, and so
   are an unreadable or NEW state, because a mark rewrites the active otadata
   entry, which need not be the running slot. The reset reason is not a gate:
-  a pending image boots once, so it describes the previous image. The file
-  refuses to build without
+  a pending image boots once, so it describes the previous image.
+  `service()` records the last time the control heartbeat moved and passes
+  `controlReady` only when that is within
+  `BootHealth::CONTROL_PROGRESS_MAX_AGE_MS` or
+  `Control::connectInProgress()` is true for the bounded connect attempt that
+  legitimately blocks the task; the seam keeps the clock reads and the policy
+  keeps the age predicate. The file refuses to build without
   `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`.
 - New source files must be added to `src/CMakeLists.txt` (alphabetical, before
   main.cpp). Component deps go in `idf_component_register` there.
@@ -734,7 +739,7 @@ boundaries. The reconnect mode, backoff, attempt, and hint fields are also
 independent acquire/release atomics for their cross-task reads and writes. They
 do not provide group coherence, reset-wins, or a new request policy;
 `m_ConnectFailCount` remains control-task-owned. `m_Heartbeat` is a relaxed
-counter the control task bumps per loop pass for the OTA boot health check;
-it orders nothing and must not be used as a state flag. These are narrow
+counter the control task bumps per loop pass and per backoff slice for the OTA
+boot health check; it orders nothing and must not be used as a state flag. These are narrow
 synchronization changes, not a claim that the Control state surface is
 race-free; raw TSAN and firmware/hardware evidence remain required.

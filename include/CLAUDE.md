@@ -32,10 +32,16 @@ Public headers for the app layer in src/, one header per module
   debug-snapshot accesses cross task boundaries. They are not one coherent
   request or reset transaction. `m_ConnectFailCount` remains control-task-owned.
 - `Control::heartbeat()` reads `m_Heartbeat`, which the control task bumps
-  once per loop pass with relaxed ordering. It is a liveness count only: no
-  reader may infer any other Control state from it, so it needs no
-  acquire/release pairing. The OTA boot health check compares it with the
-  value it saw at arm time.
+  once per loop pass with relaxed ordering, and once per 100 ms slice of the
+  reconnect-backoff sleep, because that bounded wait runs inside one pass. It
+  is a liveness count only: no reader may infer any other Control state from
+  it, so it needs no acquire/release pairing. The OTA boot health check keeps
+  the last time it saw the count move and requires that age to be within
+  `BootHealth::CONTROL_PROGRESS_MAX_AGE_MS`: a beat that arrived once after arm
+  and then stopped does not keep the gate open. `Control::connectInProgress()`
+  (acquire load of `m_ConnectInProgress`) is the one bounded block the seam
+  exempts, because `Camera::connect()` can hold the control pass for its
+  timeout by design.
 - `FurbleOTABoot.h` is the thin runtime seam of the OTA rollback check.
   `arm()` runs once on the main task at the end of `app_main()`, `service()`
   at the end of every UI or headless loop pass, outside every lock, because a

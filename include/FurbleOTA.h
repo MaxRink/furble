@@ -169,6 +169,21 @@ struct BootHealth {
   static_assert(MIN_UPTIME_MS < VALIDATION_WINDOW_MS,
                 "a healthy image needs a window after the soak to pass every gate");
 
+  /**
+   * How stale the last observed control-task heartbeat may be at the health
+   * decision. Control::task() bumps its heartbeat once per pass and its idle
+   * wait is 250 ms, so a running loop refreshes this many times inside the
+   * window. A pass that blocks by design (a Camera::connect attempt, bounded by
+   * Control::TIMEOUT_DEFAULT_MS) is reported separately as
+   * Control::connectInProgress() and is not read as a stall; the reconnect backoff
+   * sleep bumps the heartbeat per slice for the same reason.
+   */
+  static constexpr uint32_t CONTROL_PROGRESS_MAX_AGE_MS = 2000;
+
+  static constexpr bool controlProgressRecent(uint32_t nowMs, uint32_t lastProgressMs) {
+    return static_cast<uint32_t>(nowMs - lastProgressMs) <= CONTROL_PROGRESS_MAX_AGE_MS;
+  }
+
   static constexpr bool deadlineReached(uint32_t elapsedMs) {
     return elapsedMs >= VALIDATION_WINDOW_MS;
   }
@@ -177,6 +192,10 @@ struct BootHealth {
   bool nvsReady = false;
   bool platformReady = false;
   bool bleReady = false;
+  /**
+   * The control task made progress recently, or is inside one bounded connect
+   * attempt that blocks its pass by design.
+   */
   bool controlReady = false;
   uint32_t serviceTicks = 0;
   size_t freeHeap = 0;

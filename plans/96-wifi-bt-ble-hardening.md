@@ -254,7 +254,7 @@ medium, low.
   blocking exists. HIGH leverage, CONFIRMED structure. watchdogFeed runs
   from UI::task only (src/FurblePlatform.cpp:352-359, 10 s timeout).
   setConnSaver does up to 2 s of HCI per camera on the LVGL task
-  (src/FurbleControl.cpp:641-646), up to ~18 s worst case at 9 targets.
+  (src/FurbleControl.cpp:644-649), up to ~18 s worst case at 9 targets.
   Every UI-blocking defect above becomes a hard reset. Fix: move
   setConnSaver fan-out onto the control task via a command; consider a tiny
   dedicated feeder task that feeds only while a UI heartbeat advances.
@@ -269,7 +269,7 @@ medium, low.
 - B12. Adaptive TX control signal is wrong-direction RSSI. LOW to MEDIUM,
   SUSPECTED design caveat. getRssi measures the camera's TX, which does not
   change when furble steps down; the loop is open and bounded only by the
-  +3 dBm floor and drop recovery (src/FurbleControl.cpp:552-584). Document
+  +3 dBm floor and drop recovery (src/FurbleControl.cpp:555-587). Document
   in plan 11; optionally step up on supervision-timeout disconnects.
 
 ### C. WiFi, MQTT, WebUI (feat/33 chain)

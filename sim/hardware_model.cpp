@@ -2121,6 +2121,73 @@ void hwSetMqttMainStack(size_t bytes, size_t highWater) {
   state().mqtt.mainHighWater = highWater;
 }
 
+// The OTA slot and its counters are flash (otadata and the app image), not
+// NVS, so they outlive a reboot the way the bootloader's record does. The
+// simulator keeps them in a sidecar beside the preference store, so a
+// `restart` step boots the slot the previous process left selected.
+constexpr const char *OTA_SIDECAR_MAGIC = "furble-sim-ota";
+constexpr unsigned OTA_SIDECAR_VERSION = 1;
+
+std::string otaSidecarPath(void) {
+  const char *explicitPath = std::getenv("FURBLE_SIM_OTA_STATE");
+  if (explicitPath != nullptr && explicitPath[0] != '\0') {
+    return explicitPath;
+  }
+  const char *prefs = std::getenv("FURBLE_SIM_PREFS");
+  if (prefs == nullptr || prefs[0] == '\0') {
+    return std::string();
+  }
+  return std::string(prefs) + ".ota";
+}
+
+void persistOtaStateLocked(const hardware_state_t &hw) {
+  const std::string path = otaSidecarPath();
+  if (path.empty()) {
+    return;
+  }
+  FILE *file = std::fopen(path.c_str(), "w");
+  if (file == nullptr) {
+    return;
+  }
+  std::fprintf(file, "%s %u %s %d %u %u %u %u\n", OTA_SIDECAR_MAGIC, OTA_SIDECAR_VERSION,
+               hw.otaSlot.c_str(), hw.otaRollback ? 1 : 0, hw.otaUpdates, hw.otaCommits,
+               hw.otaRollbacks, hw.otaMarksRefused);
+  std::fclose(file);
+}
+
+bool restoreOtaStateLocked(hardware_state_t &hw) {
+  const std::string path = otaSidecarPath();
+  if (path.empty()) {
+    return false;
+  }
+  FILE *file = std::fopen(path.c_str(), "r");
+  if (file == nullptr) {
+    return false;
+  }
+  char magic[24] = {};
+  unsigned version = 0;
+  char slot[16] = {};
+  int rollback = 0;
+  unsigned updates = 0;
+  unsigned commits = 0;
+  unsigned rollbacks = 0;
+  unsigned refused = 0;
+  const int matched = std::fscanf(file, "%23s %u %15s %d %u %u %u %u", magic, &version, slot,
+                                  &rollback, &updates, &commits, &rollbacks, &refused);
+  std::fclose(file);
+  if ((matched != 8) || (std::strcmp(magic, OTA_SIDECAR_MAGIC) != 0)
+      || (version != OTA_SIDECAR_VERSION)) {
+    return false;
+  }
+  hw.otaSlot = slot;
+  hw.otaRollback = rollback != 0;
+  hw.otaUpdates = updates;
+  hw.otaCommits = commits;
+  hw.otaRollbacks = rollbacks;
+  hw.otaMarksRefused = refused;
+  return true;
+}
+
 void hwSetOtaBoot(const std::string &boot) {
   const std::lock_guard<std::mutex> lock(state().mutex);
   hardware_state_t &hw = state();
@@ -2129,6 +2196,13 @@ void hwSetOtaBoot(const std::string &boot) {
     hw.otaSlot = "ota_1";
     hw.otaRollback = true;
   }
+  // otadata lives in flash, not NVS, so a reboot keeps the slot the previous
+  // process selected. A resumed boot therefore restores that state over the
+  // scenario's fresh seed; a first boot has no sidecar and keeps the seed.
+  if (Furble::Sim::resumedDeviceBoot()) {
+    (void)restoreOtaStateLocked(hw);
+  }
+  persistOtaStateLocked(hw);
 }
 
 void hwSetBootDefaultsMarker(const std::string &marker) {
@@ -2951,12 +3025,14 @@ bool hwAction(const std::string &name) {
     hw.otaSlot = hw.otaSlot == "ota_0" ? "ota_1" : "ota_0";
     hw.otaRollback = true;
     hw.otaUpdates++;
+    persistOtaStateLocked(hw);
     ESP_LOGI(LOG_TAG, "OTA image written to %s; rollback armed", hw.otaSlot.c_str());
     return true;
   }
   if (name == "ota-commit") {
     hw.otaRollback = false;
     hw.otaCommits++;
+    persistOtaStateLocked(hw);
     ESP_LOGI(LOG_TAG, "OTA image in %s marked valid", hw.otaSlot.c_str());
     return true;
   }
@@ -2964,6 +3040,7 @@ bool hwAction(const std::string &name) {
     if (hw.otaRollback) {
       hw.otaSlot = hw.otaSlot == "ota_0" ? "ota_1" : "ota_0";
       hw.otaRollback = false;
+      persistOtaStateLocked(hw);
       ESP_LOGW(LOG_TAG, "OTA rollback selected %s", hw.otaSlot.c_str());
     }
     return true;
@@ -3669,6 +3746,9 @@ std::string hwQuery(const std::string &key) {
   if (key == "ota.slot") {
     return hw.otaSlot;
   }
+  if (key == "boot.resumed") {
+    return Furble::Sim::resumedDeviceBoot() ? "yes" : "no";
+  }
   if (key == "ota.rollback") {
     return hw.otaRollback ? "yes" : "no";
   }
@@ -4139,6 +4219,7 @@ extern "C" esp_err_t esp_ota_mark_app_valid_cancel_rollback(void) {
   if (hw.otaRollback) {
     hw.otaRollback = false;
     hw.otaCommits++;
+    Furble::Sim::persistOtaStateLocked(hw);
     ESP_LOGI(LOG_TAG, "OTA image in %s marked valid", hw.otaSlot.c_str());
   }
   return ESP_OK;
@@ -4149,15 +4230,18 @@ extern "C" esp_err_t esp_ota_mark_app_invalid_rollback(void) {
   hardware_state_t &hw = state();
   if (hw.otaBoot == "factory" || hw.otaBoot == "unrecorded") {
     hw.otaMarksRefused++;
+    Furble::Sim::persistOtaStateLocked(hw);
     return OTA_MARK_WITHOUT_RECORD;
   }
   if (hw.otaBoot == "pending_no_fallback") {
     hw.otaMarksRefused++;
+    Furble::Sim::persistOtaStateLocked(hw);
     return ESP_ERR_OTA_ROLLBACK_FAILED;
   }
   hw.otaSlot = hw.otaSlot == "ota_0" ? "ota_1" : "ota_0";
   hw.otaRollback = false;
   hw.otaRollbacks++;
+  Furble::Sim::persistOtaStateLocked(hw);
   ESP_LOGW(LOG_TAG, "OTA image marked invalid; next boot selects %s", hw.otaSlot.c_str());
   return ESP_OK;
 }

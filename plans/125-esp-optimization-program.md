@@ -544,9 +544,13 @@ which keeps room for one camera connect), and the control heartbeat.
 `service()` runs at the end of every `UI::task()` pass and every headless
 `vUITask()` pass, outside the UI mutex. Its first pass settles a slot that is
 not pending, logs it once and returns at the top of every later pass. For a
-pending image it adds the live probes: `NimBLEDevice::isInitialized()`, a
-control heartbeat newer than the one seen at arm time, and the internal 8-bit
-free heap. On MarkValid it calls `esp_ota_mark_app_valid_cancel_rollback()`.
+pending image it adds the live probes: `NimBLEDevice::isInitialized()`, control
+progress, and the internal 8-bit free heap. Control progress is an age, not a
+latch: the seam records when the heartbeat last moved and passes the gate while
+that is within `BootHealth::CONTROL_PROGRESS_MAX_AGE_MS`, or while a bounded
+`Camera::connect()` attempt is in flight (`Control::connectInProgress()`), which
+blocks the task by design. A task that beat once after arm and then wedged
+therefore fails the gate. On MarkValid it calls `esp_ota_mark_app_valid_cancel_rollback()`.
 On MarkInvalidRollbackAndReboot it logs the failing gate first, calls
 `esp_ota_mark_app_invalid_rollback()`, which selects the previous slot without
 rebooting (`esp_ota_ops.h:362-373`), and restarts through `Platform::restart()`
@@ -558,9 +562,10 @@ to the other slot if it holds an image. A failed mark valid is logged; the
 next reset then rolls back the same way.
 
 `Control::heartbeat()` is a relaxed counter the control task bumps per loop
-pass. Its idle wait is 250 ms, so a beat after arm proves the task still drains
-its queue, which is the liveness the plan 34 check names, without posting a
-command into the state machine. `FurbleOTABoot.cpp` refuses to build without
+pass and per 100 ms reconnect-backoff slice, because that bounded sleep runs
+inside one pass. Its idle wait is 250 ms, so a moving beat proves the task still
+drains its queue, which is the liveness the plan 34 check names, without posting
+a command into the state machine. The freshness window is eight idle ticks. `FurbleOTABoot.cpp` refuses to build without
 `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`.
 
 Watchdog. The 60 s window outlives the 45 s StickS3 PM1 watchdog on purpose,
@@ -620,14 +625,19 @@ Evidence.
   the rollback after 60 s, which the model refuses because it has no fallback,
   so the image stays pending. `hw-ota-boot-health-factory.txt` proves no mark
   call reaches a factory slot even past the deadline.
+  `hw-ota-boot-health-valid-restart.txt` marks a healthy pending image valid,
+  reboots through the real `restart` seam and asserts the same slot, no
+  rollback and one commit after the reboot: the OTA slot record is flash, so
+  the model keeps it in a `<FURBLE_SIM_PREFS>.ota` sidecar across the re-exec
+  instead of rebuilding it from the reapplied seed.
 - Firmware: `m5stick-s3`, `m5stick-s3-debug` and `m5stack-core-usb-debug` build,
   and pass `check_size_budget.py` and `stack_budget.py`.
 
 Gates still open.
 
-- Simulator: the accepted rollback restart is not followed into the resumed
-  boot, because the OTA slot model lives in RAM and seeds are reapplied after a
-  `restart`. Closing it needs an otadata sidecar like the RTC one.
+- Simulator: the scenario covers the accepted mark followed by a restart; the
+  crash-restart matrix and `check-preferences-lifecycle.sh` were not re-run
+  against the new sidecar on this machine.
 - Hardware, StickS3 first: OTA an image, reboot twice and read
   `esp_ota_get_running_partition()` and the slot state, which must stay on the
   new slot and read VALID. Repeat with an image forced to fail one gate and
