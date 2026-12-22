@@ -245,7 +245,34 @@ protocol core.
   `$OK` and `$FAIL` name nothing (UC 3.2 pages 30 and 31), so only one command
   may be in flight there. `match()` returns a verdict, never a bare bool:
   unsupported, parameter error, busy and a bad checksum are different outcomes
-  for the user. Every command in `GpsQuectel.h` and `GpsUnicore.h` cites its
+  for the user. A busy answer is one answer per frame, so the session resends
+  the frame after `BUSY_BACKOFF_MS` without spending an attempt; waiting for a
+  second busy that never comes was the bug. A `Command::query` read is answered
+  only by its value, never by a bare Unicore `$OK`. `GpsText::fingerprint()`
+  names the frames a plan puts on the wire, so the driver can tell a plan the
+  receiver already runs from a changed one, and `settled()` says whether a
+  verdict leaves the receiver's state known. `GpsText::Ledger` is the rule
+  built on both: a plan counts as running only once its queue drained with
+  every command settled, a re-entry with the same plan mid-flight is `KEEP`,
+  and `forget()` is for anything that may have cost the receiver its RAM. It
+  must never let a plan be skipped on a guess. A plan's `GpsText::Check` is
+  the read that proves it: `checkMatches()` compares one field, or a run of
+  0/1 flags packed into bits, under a mask. In flags mode it reads exactly the
+  fields the mask spans and requires each of them, so a trailing Reserved
+  field is never parsed. A Quectel getter's `$PAIR001`
+  result 0 is not its answer; only the value line under `Command::ack` is.
+  `PAIR066` goes first in the Quectel queue, with `SEARCH_SETTLE_MS` after it,
+  because the module reboots on it. A Quectel part the Q29 document
+  covers (`Quectel::q29Model()`) takes only its dual-band `PAIR066` set and has a
+  stationary `PAIR080` mode. A Unicore `$CFGSYS` write replaces every band
+  bit, so the plan starts with a read, the write built from it goes to the
+  front of the queue and runs before the rest (its reset would otherwise take
+  the unsaved commands with it), and `Unicore::system()` keeps the other bands
+  of each constellation left on and every bit furble has no setting for; never
+  write the mask blind. The read carries `QUERY_SETTLE_MS`, so a trailing bare
+  `$OK` cannot be credited to the write. `Unicore::save()` carries
+  the one second `SAVE_SETTLE_MS` the rail must stay on for (UC 3.3 Table 3-24
+  page 47). Every command in `GpsQuectel.h` and `GpsUnicore.h` cites its
   document, section and page, and both planners turn the GPS settings into a
   command queue the way `Ubx::plan()` does. `gps-text` and `gps-text-sim` cover
   them; the documents and the UNVERIFIED list are in plans/388.
@@ -269,7 +296,9 @@ protocol core.
   unknown key refuses the whole VALSET it travels in, so a wrong guess costs
   the batch, not one key (M10 IFD 3.10.5). `CAPS_UNKNOWN` grants nothing new and
   takes nothing away, which keeps an unnamed but working M10-generation receiver
-  configuring as it always did.
+  configuring as it always did. The B1I exclusion keys on the F10 family as well
+  as the band: the module has no B1I signal, so an F10 demoted to L1 still runs
+  BeiDou as B1C beside its preset B2a (plans/512 follow-up).
 - A dual-band receiver has no GLONASS and no CFG-PM key at all (F10-IFD 4.9.20
   pages 158 and 159; the configuration reference has no CFG-PM group), so
   `gnssValid(mask, caps)` refuses GLONASS before it is written and `plan()`

@@ -113,7 +113,7 @@
         },
         {
           "term": "gps",
-          "bytes": 4464,
+          "bytes": 4976,
           "source": "src/FurbleGPS.cpp gps task"
         },
         {
@@ -160,12 +160,12 @@
           "source": "include/FurbleUIMemory.h drawBufferBytes, singleDrawBuffer"
         }
       ],
-      "attributable_bytes": 115460,
-      "derived_free_upper_bound": 139808,
+      "attributable_bytes": 115972,
+      "derived_free_upper_bound": 139296,
       "derived_free_without": {
-        "wifi": 156548,
-        "companion": 144112,
-        "wifi_and_companion": 160852
+        "wifi": 156036,
+        "companion": 143600,
+        "wifi_and_companion": 160340
       },
       "condition": "WiFi with an SSID and the companion enabled, as in the measured seeds",
       "derived_largest_upper_bound": 129984,
@@ -281,7 +281,7 @@
         },
         {
           "term": "gps",
-          "bytes": 4464,
+          "bytes": 4976,
           "source": "src/FurbleGPS.cpp gps task"
         },
         {
@@ -328,12 +328,12 @@
           "source": "include/FurbleUIMemory.h drawBufferBytes, singleDrawBuffer"
         }
       ],
-      "attributable_bytes": 116820,
-      "derived_free_upper_bound": 138472,
+      "attributable_bytes": 117332,
+      "derived_free_upper_bound": 137960,
       "derived_free_without": {
-        "wifi": 155212,
-        "companion": 142776,
-        "wifi_and_companion": 159516
+        "wifi": 154700,
+        "companion": 142264,
+        "wifi_and_companion": 159004
       },
       "condition": "WiFi with an SSID and the companion enabled, as in the measured seeds",
       "derived_largest_upper_bound": 129984,
@@ -439,7 +439,7 @@
         },
         {
           "term": "gps",
-          "bytes": 4464,
+          "bytes": 4976,
           "source": "src/FurbleGPS.cpp gps task"
         },
         {
@@ -481,20 +481,20 @@
           "source": "include/FurbleUIMemory.h drawBufferBytes, singleDrawBuffer"
         }
       ],
-      "attributable_bytes": 88696,
-      "derived_free_upper_bound": 191768,
+      "attributable_bytes": 89208,
+      "derived_free_upper_bound": 191256,
       "derived_free_without": {
-        "wifi": 208508,
-        "companion": 196072,
-        "wifi_and_companion": 212812
+        "wifi": 207996,
+        "companion": 195560,
+        "wifi_and_companion": 212300
       },
       "condition": "WiFi with an SSID and the companion enabled, as in the measured seeds",
-      "derived_largest_upper_bound": 191768,
+      "derived_largest_upper_bound": 191256,
       "status": "derived",
       "internal_reserved_for_caps_only": 32768,
       "measured_free": 30007,
       "measured_source": "sim/scenarios/e2e/hw-memory-post394-budget.txt",
-      "unattributed_gap": 161761
+      "unattributed_gap": 161249
     },
     {
       "env": "m5stack-core",
@@ -606,7 +606,7 @@
         },
         {
           "term": "gps",
-          "bytes": 4464,
+          "bytes": 4976,
           "source": "src/FurbleGPS.cpp gps task"
         },
         {
@@ -658,15 +658,15 @@
           "source": "include/FurbleUIMemory.h drawBufferBytes, singleDrawBuffer"
         }
       ],
-      "attributable_bytes": 137684,
-      "derived_free_upper_bound": 117480,
+      "attributable_bytes": 138196,
+      "derived_free_upper_bound": 116968,
       "derived_free_without": {
-        "wifi": 134220,
-        "companion": 121784,
-        "wifi_and_companion": 138524
+        "wifi": 133708,
+        "companion": 121272,
+        "wifi_and_companion": 138012
       },
       "condition": "WiFi with an SSID and the companion enabled, as in the measured seeds",
-      "derived_largest_upper_bound": 117480,
+      "derived_largest_upper_bound": 116968,
       "status": "derived"
     },
     {
@@ -769,7 +769,7 @@
         },
         {
           "term": "gps",
-          "bytes": 4464,
+          "bytes": 4976,
           "source": "src/FurbleGPS.cpp gps task"
         },
         {
@@ -821,12 +821,12 @@
           "source": "include/FurbleUIMemory.h drawBufferBytes, singleDrawBuffer"
         }
       ],
-      "attributable_bytes": 118120,
-      "derived_free_upper_bound": 135452,
+      "attributable_bytes": 118632,
+      "derived_free_upper_bound": 134940,
       "derived_free_without": {
-        "wifi": 152192,
-        "companion": 139756,
-        "wifi_and_companion": 156496
+        "wifi": 151680,
+        "companion": 139244,
+        "wifi_and_companion": 155984
       },
       "condition": "WiFi with an SSID and the companion enabled, as in the measured seeds",
       "derived_largest_upper_bound": 129984,
@@ -839,11 +839,11 @@
       "chip": "esp32s3",
       "elf_symbols": {
         "_data_start": "0x3fc9f800",
-        "_heap_start": "0x3fcaacb0",
+        "_heap_start": "0x3fcaacb8",
         "_iram_end": "0x4038f800",
         "_iram_start": "0x40374000"
       },
-      "static_dram_bytes": 46256,
+      "static_dram_bytes": 46264,
       "dwarf_sizes": {
         "StaticTask_t": 336,
         "StaticQueue_t": 84,
@@ -855,8 +855,8 @@
         "esp_event_loop_instance_t": 24,
         "esp_event_post_instance_t": 16
       },
-      "heap_at_app_start": 283472,
-      "largest_span_at_app_start": 283472,
+      "heap_at_app_start": 283464,
+      "largest_span_at_app_start": 283464,
       "attributable_boot": [
         {
           "term": "idle0",
@@ -933,7 +933,7 @@
         },
         {
           "term": "gps",
-          "bytes": 4464,
+          "bytes": 4976,
           "source": "src/FurbleGPS.cpp gps task"
         },
         {
@@ -985,15 +985,15 @@
           "source": "include/FurbleUIMemory.h drawBufferBytes, singleDrawBuffer"
         }
       ],
-      "attributable_bytes": 114024,
-      "derived_free_upper_bound": 169448,
+      "attributable_bytes": 114536,
+      "derived_free_upper_bound": 168928,
       "derived_free_without": {
-        "wifi": 186188,
-        "companion": 173752,
-        "wifi_and_companion": 190492
+        "wifi": 185668,
+        "companion": 173232,
+        "wifi_and_companion": 189972
       },
       "condition": "WiFi with an SSID and the companion enabled, as in the measured seeds",
-      "derived_largest_upper_bound": 169448,
+      "derived_largest_upper_bound": 168928,
       "status": "derived",
       "internal_reserved_for_caps_only": 32768
     },
@@ -1097,7 +1097,7 @@
         },
         {
           "term": "gps",
-          "bytes": 4476,
+          "bytes": 4988,
           "source": "src/FurbleGPS.cpp gps task"
         },
         {
@@ -1129,15 +1129,15 @@
           "source": "src/main.cpp HEADLESS_REQUEST_QUEUE_LENGTH x sizeof(headless_request_t *)"
         }
       ],
-      "attributable_bytes": 90736,
-      "derived_free_upper_bound": 196184,
+      "attributable_bytes": 91248,
+      "derived_free_upper_bound": 195672,
       "derived_free_without": {
-        "wifi": 212936,
-        "companion": 200500,
-        "wifi_and_companion": 217252
+        "wifi": 212424,
+        "companion": 199988,
+        "wifi_and_companion": 216740
       },
       "condition": "WiFi with an SSID and the companion enabled, as in the measured seeds",
-      "derived_largest_upper_bound": 196184,
+      "derived_largest_upper_bound": 195672,
       "status": "derived",
       "internal_reserved_for_caps_only": 32768
     },
@@ -1241,7 +1241,7 @@
         },
         {
           "term": "gps",
-          "bytes": 4476,
+          "bytes": 4988,
           "source": "src/FurbleGPS.cpp gps task"
         },
         {
@@ -1273,15 +1273,15 @@
           "source": "src/main.cpp HEADLESS_REQUEST_QUEUE_LENGTH x sizeof(headless_request_t *)"
         }
       ],
-      "attributable_bytes": 90736,
-      "derived_free_upper_bound": 177816,
+      "attributable_bytes": 91248,
+      "derived_free_upper_bound": 177304,
       "derived_free_without": {
-        "wifi": 194568,
-        "companion": 182132,
-        "wifi_and_companion": 198884
+        "wifi": 194056,
+        "companion": 181620,
+        "wifi_and_companion": 198372
       },
       "condition": "WiFi with an SSID and the companion enabled, as in the measured seeds",
-      "derived_largest_upper_bound": 177816,
+      "derived_largest_upper_bound": 177304,
       "status": "derived",
       "internal_reserved_for_caps_only": 32768
     },
@@ -1385,7 +1385,7 @@
         },
         {
           "term": "gps",
-          "bytes": 4464,
+          "bytes": 4976,
           "source": "src/FurbleGPS.cpp gps task"
         },
         {
@@ -1422,15 +1422,15 @@
           "source": "include/FurbleUIMemory.h drawBufferBytes, singleDrawBuffer"
         }
       ],
-      "attributable_bytes": 86944,
-      "derived_free_upper_bound": 197264,
+      "attributable_bytes": 87456,
+      "derived_free_upper_bound": 196752,
       "derived_free_without": {
-        "wifi": 214004,
-        "companion": 201568,
-        "wifi_and_companion": 218308
+        "wifi": 213492,
+        "companion": 201056,
+        "wifi_and_companion": 217796
       },
       "condition": "WiFi with an SSID and the companion enabled, as in the measured seeds",
-      "derived_largest_upper_bound": 197264,
+      "derived_largest_upper_bound": 196752,
       "status": "derived",
       "internal_reserved_for_caps_only": 32768
     }

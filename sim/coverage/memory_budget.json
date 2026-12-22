@@ -37,7 +37,7 @@
       "max_leaks": 0
     },
     "profile-stickc": {
-      "min_internal_free": 139808,
+      "min_internal_free": 139296,
       "min_internal_largest": 129984,
       "max_leaks": 0,
       "components": {
@@ -46,7 +46,7 @@
       }
     },
     "profile-stickc-plus": {
-      "min_internal_free": 138472,
+      "min_internal_free": 137960,
       "min_internal_largest": 129984,
       "max_leaks": 0,
       "components": {
@@ -64,8 +64,8 @@
       }
     },
     "profile-core-4mb": {
-      "min_internal_free": 117480,
-      "min_internal_largest": 117480,
+      "min_internal_free": 116968,
+      "min_internal_largest": 116968,
       "max_leaks": 0,
       "components": {
         "main_stack": 16384,
@@ -73,7 +73,7 @@
       }
     },
     "profile-core2": {
-      "min_internal_free": 135452,
+      "min_internal_free": 134940,
       "min_internal_largest": 129984,
       "max_leaks": 0,
       "components": {
@@ -82,8 +82,8 @@
       }
     },
     "profile-cores3": {
-      "min_internal_free": 169448,
-      "min_internal_largest": 169448,
+      "min_internal_free": 168928,
+      "min_internal_largest": 168928,
       "max_leaks": 0,
       "components": {
         "main_stack": 12288,
@@ -91,8 +91,8 @@
       }
     },
     "profile-headless-s3": {
-      "min_internal_free": 177816,
-      "min_internal_largest": 177816,
+      "min_internal_free": 177304,
+      "min_internal_largest": 177304,
       "max_leaks": 0,
       "components": {
         "main_stack": 16384,
@@ -100,8 +100,8 @@
       }
     },
     "profile-waveshare-s3-eth": {
-      "min_internal_free": 196184,
-      "min_internal_largest": 196184,
+      "min_internal_free": 195672,
+      "min_internal_largest": 195672,
       "max_leaks": 0,
       "components": {
         "main_stack": 16384,
@@ -109,8 +109,8 @@
       }
     },
     "profile-sticks3": {
-      "min_internal_free": 191768,
-      "min_internal_largest": 191768,
+      "min_internal_free": 191256,
+      "min_internal_largest": 191256,
       "max_leaks": 0,
       "components": {
         "main_stack": 12288,
@@ -121,8 +121,8 @@
       }
     },
     "profile-tbeam-supreme": {
-      "min_internal_free": 197264,
-      "min_internal_largest": 197264,
+      "min_internal_free": 196752,
+      "min_internal_largest": 196752,
       "max_leaks": 0,
       "components": {
         "main_stack": 12288,

@@ -1,0 +1,23 @@
+# A Quectel LC76G on the port. Its PAIR066 table is the Q76 one: GPS alone,
+# GPS with one more system, or all four, each with or without QZSS (Q76 2.3.15
+# note 2 page 44). GPS, GLONASS and Galileo is two of the three and is refused
+# before it is sent. Its PAIR080 has no stationary mode (Q76 2.3.23 page 50:
+# 4 is reserved), so Stationary is refused too, while the LC29H that the other
+# scenarios seed takes it as mode 4. Plan 388, follow-up.
+seed gps true
+seed gps_model quectel
+seed gps_quectel_lc76g true
+seed gps_rate 2
+seed gps_gnss 13
+seed gps_platform 2
+wait 8000
+assert gps.backend quectel
+assert text.version LC76GABNR02A01S
+
+# The rate and SBAS go out; the search mode and the navigation mode do not.
+assert-eventually 5000 gps.config.1.state ACKED
+assert gps.text.refused gnss,platform
+assert text.reboots 0
+assert text.rate_ms 500
+assert text.gnss 101110
+exit

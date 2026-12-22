@@ -203,9 +203,9 @@ receiver reports one NAK after every GPS start. The console says which exchange
 it was: `bands: L1 (asked the receiver)` next to `naks: 1`.
 
 The probe is the only way furble learns the band, and it runs before the first
-configuration is built (`GPS::applyConfiguration` at `src/FurbleGPS.cpp:1795`, which
+configuration is built (`GPS::applyConfiguration` at `src/FurbleGPS.cpp:1831`, which
 calls `GPS::serviceCaps` and returns, and `GPS::serviceConfig` at
-`src/FurbleGPS.cpp:1755` resumes it). Two polls 1000 ms apart, then
+`src/FurbleGPS.cpp:1791` resumes it). Two polls 1000 ms apart, then
 L1: a receiver that stops answering is never sent a key it has not advertised,
 because one unknown key costs the whole VALSET that carries it, the rate and the
 dynamic model included. When a signal batch carrying an L5 key is refused anyway,
@@ -322,7 +322,7 @@ that standby clears the RAM configuration
 (`lib/furble/protocol/GpsUbx.h:318-322`). The driver sends
 `PMREQ_FLAG_BACKUP | PMREQ_FLAG_FORCE | PMREQ_WAKE_UARTRX` for the duty interval
 with V_IO kept up, so BBR and the RTC survive and the wake is a hot start
-(`src/FurbleGPS.cpp:761-764`).
+(`src/FurbleGPS.cpp:765-768`).
 
 ## CFG-RST
 
@@ -365,7 +365,7 @@ because the answer is about 190 bytes queued behind up to a second of NMEA at
   refused (`lib/furble/protocol/GpsUbx.h:182-188`, `src/FurbleGPSUbx.cpp`).
 - A configuration frame whose acknowledgement never arrives is bounded by the
   driver's ack timeout, and the driver then reports `TIMEOUT`
-  (`src/FurbleGPS.cpp:607-612,1285-1298`).
+  (`src/FurbleGPS.cpp:611-616,1285-1298`).
 - `Settle` is a wrap-safe one-shot deadline, and an unarmed gate is open. A plain
   `deadline = 0` compared with a signed difference reads as the future for ticks
   in [2^31, 2^32), which stalled every configuration command between 24.8 and

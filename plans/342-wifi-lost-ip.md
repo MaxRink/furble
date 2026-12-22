@@ -112,7 +112,7 @@ intentional stop.
   the radio, the Ethernet branch answers for the wire, as before. The wire
   branch is still a cache: `Ethernet::isConnected()` and `getIP()` are written
   only by the `IP_EVENT_ETH_GOT_IP` and `IP_EVENT_ETH_LOST_IP` handlers
-  (`src/FurbleEthernet.cpp:368-379`, `:464-472`), and the loss event comes from
+  (`src/FurbleEthernet.cpp:388-399`, `:484-492`), and the loss event comes from
   the same 120 s ip-lost timer. On waveshare-s3-eth a wired lease loss keeps the
   listener and `connected:true` for up to two minutes. Same defect class, wider
   than this PR: the follow-up is a wired sibling of `hasAssignedAddress()` that
@@ -197,7 +197,7 @@ Recorded so the next reader does not rediscover them:
 - Neither surface reacts to a lease change that keeps a valid address (a DHCP
   renewal): the address is still live, so no event is due and both stay ready.
 - `/api/status` answers `connected` from the live netif and takes `ip` from the
-  cache (`src/FurbleWebUI.cpp:1150-1152`), so between the address appearing and
+  cache (`src/FurbleWebUI.cpp:1147-1152`), so between the address appearing and
   `GOT_IP` filling the cache the page sends `connected:true` with an empty `ip`,
   which the embedded page renders as " -42 dBm" (`src/FurbleWebUI.cpp:157`). The
   window is one event-handler hop wide. The fix is a live string sibling of

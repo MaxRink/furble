@@ -190,7 +190,7 @@ rather than assuming it.
 ### Light sleep
 
 Automatic light sleep is on. `Platform::setSleep(true)` runs at
-`src/FurblePlatform.cpp:14` and calls `esp_pm_configure` with
+`src/FurblePlatform.cpp:16` and calls `esp_pm_configure` with
 `light_sleep_enable` at lines 65-72. `CONFIG_PM_ENABLE=y`
 (`sdkconfig.m5stick-s3:1359`).
 

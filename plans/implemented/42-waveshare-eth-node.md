@@ -459,8 +459,8 @@ description table on page 9. The pinned ESP-IDF PHY drives 100 us.
 `esp_rom_delay_us(100)` at `:160`, then releases at `:161`. The value is
 hard-coded, so furble cannot lengthen it through configuration.
 
-`src/FurbleEthernet.cpp:192` supplies only the GPIO number (`9`, defined at
-`src/FurbleEthernet.cpp:136`). The pulse shape belongs entirely to the PHY.
+`src/FurbleEthernet.cpp:194` supplies only the GPIO number (`9`, defined at
+`src/FurbleEthernet.cpp:138`). The pulse shape belongs entirely to the PHY.
 
 Fix direction, either one:
 
@@ -472,7 +472,7 @@ Fix direction, either one:
    the datasheet citation, and consume it here.
 
 The host suite cannot see this.
-`tests/host/boundaries/ethernet_w5500_test.cpp:183` asserts only
+`tests/host/boundaries/ethernet_w5500_test.cpp:196` asserts only
 `config->reset_gpio_num == 9`, so a wrong or shortened pulse passes. Covering it
 would need the fake PHY to model reset timing.
 

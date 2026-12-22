@@ -14,6 +14,7 @@
 
 #include "FurbleControl.h"
 #include "FurbleFeedback.h"
+#include "FurblePlatform.h"
 #include "FurblePower.h"
 #include "FurbleSD.h"
 #include "FurbleSettings.h"
@@ -23,6 +24,7 @@
 #include "esp_pm.h"
 #include "esp_sleep.h"
 #include "esp_timer.h"
+#include "freertos/task.h"
 
 const char *LOG_TAG = FURBLE_STR;
 
@@ -41,6 +43,11 @@ int64_t esp_timer_get_time(void) {
   // Monotonic but not wall clock: the platform only divides it by 1000.
   g_NowUs += 1000;
   return g_NowUs;
+}
+
+void vTaskDelay(TickType_t ticks) {
+  // one tick is one millisecond on the fake clock (platform_shims/freertos)
+  g_NowUs += static_cast<int64_t>(ticks) * 1000;
 }
 
 esp_sleep_wakeup_cause_t esp_sleep_get_wakeup_cause(void) {
@@ -131,6 +138,7 @@ SD &SD::getInstance(void) {
 }
 
 bool SD::powerOff(void) {
+  gpsSaveAllowedAtPowerOff = Platform::gpsSaveAllowed();
   return true;
 }
 

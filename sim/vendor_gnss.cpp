@@ -83,14 +83,19 @@ const char *VirtualQuectel::stateName(State state) {
 }
 
 void VirtualQuectel::setPower(bool on, uint32_t now) {
+  if (on && (m_State == State::ON)) {
+    // a rail that stayed on, such as a refused cut: nothing restarts
+    return;
+  }
   if (on) {
     m_State = State::ON;
-    if (m_EverPowered && !m_Saved && !m_Options.backup) {
-      // A power-up after a cut with no backup domain and nothing saved comes
-      // back at the defaults. "If RTC cannot be powered ... this command must be
-      // sent every time the parameters are modified" (Q76 2.3.45 note 1, page
-      // 68).
-      m_Settings = Settings();
+    if (m_EverPowered && !m_Options.backup) {
+      // A power-up after a cut with no backup domain comes back with what was
+      // saved, and at the defaults when nothing was. "If RTC cannot be powered
+      // by the hardware after the module power supply is cut off, this command
+      // must be sent every time the parameters are modified" (Q76 2.3.45 note
+      // 1, page 69).
+      m_Settings = m_Saved ? m_Flash : Settings();
     }
     m_EverPowered = true;
     m_GnssOff = false;
@@ -121,6 +126,24 @@ bool VirtualQuectel::outputting(uint32_t now) const {
   return (m_State == State::ON) && !m_GnssOff && !sleeping(now) && fixed(now);
 }
 
+void VirtualQuectel::reboot(uint32_t now) {
+  m_Settings = m_Saved ? m_Flash : Settings();
+  m_GnssOff = false;
+  m_SleepForever = false;
+  m_WakeAt = 0;
+  m_FirstFixAt = now + TTFF_MS;
+}
+
+void VirtualQuectel::swap(void) {
+  m_Flash = Settings();
+  m_Saved = false;
+}
+
+bool VirtualQuectel::q29(void) const {
+  const std::string version = m_Options.version;
+  return (version.rfind("LC29H", 0) == 0) || (version.rfind("LC79H", 0) == 0);
+}
+
 bool VirtualQuectel::fixed(uint32_t now) const {
   return (m_FirstFixAt == 0) || (static_cast<int32_t>(now - m_FirstFixAt) >= 0);
 }
@@ -131,6 +154,8 @@ std::vector<uint8_t> VirtualQuectel::ack(uint16_t id, uint8_t result) {
                 static_cast<unsigned>(result));
   if (result == 0) {
     acks++;
+  } else if (result == 1) {
+    // "being processed", neither an ack nor a refusal
   } else if (result == 3) {
     unsupported++;
     naks++;
@@ -168,6 +193,10 @@ std::vector<uint8_t> VirtualQuectel::handle(const std::string &line, uint32_t no
   if (parsed.name == "PQTMVERNO") {
     return bytes(GpsText::frame(std::string("PQTMVERNO,") + m_Options.version + ","
                                 + m_Options.buildDate + "," + m_Options.buildTime));
+  }
+  if (deaf) {
+    unknown++;
+    return {};
   }
   if (parsed.name == "PQTMSAVEPAR") {
     store();
@@ -229,6 +258,26 @@ std::vector<uint8_t> VirtualQuectel::handle(const std::string &line, uint32_t no
       m_Settings.rate_ms = static_cast<uint16_t>(rate);
       return ack(50, 0);
     }
+    case 51:
+    {  // PAIR051 get fix rate: the ack, then the value (Q76 2.3.10 page 39)
+      std::vector<uint8_t> out = ack(51, 0);
+      const std::vector<uint8_t> value =
+          bytes(GpsText::frame("PAIR051," + std::to_string(m_Settings.rate_ms)));
+      out.insert(out.end(), value.begin(), value.end());
+      return out;
+    }
+    case 67:
+    {  // PAIR067 get search mode: the ack, then the flags (Q76 2.3.16 page 45)
+      std::vector<uint8_t> out = ack(67, 0);
+      const std::string flags = std::string("PAIR067,") + (m_Settings.gps ? "1" : "0") + ","
+                                + (m_Settings.glonass ? "1" : "0") + ","
+                                + (m_Settings.galileo ? "1" : "0") + ","
+                                + (m_Settings.bds ? "1" : "0") + ","
+                                + ((m_Settings.qzss || m_Options.qzssStuck) ? "1" : "0") + ",0";
+      const std::vector<uint8_t> value = bytes(GpsText::frame(flags));
+      out.insert(out.end(), value.begin(), value.end());
+      return out;
+    }
     case 62:
     {  // PAIR062 sentence rate, types -1 and 0 to 9
       if (f.size() < 2) {
@@ -271,9 +320,16 @@ std::vector<uint8_t> VirtualQuectel::handle(const std::string &line, uint32_t no
       }
       const uint8_t voted =
           static_cast<uint8_t>((flags[1] ? 1 : 0) + (flags[2] ? 1 : 0) + (flags[3] ? 1 : 0));
-      // The documented combinations are GPS alone, one more system, or all
-      // three (Q76 2.3.15 note 2 page 44).
-      if (!flags[0] || ((voted != 0) && (voted != 1) && (voted != 3))) {
+      if (q29()) {
+        // A dual-band part in its L1 + L5 mode takes GPS, Galileo and BDS, with
+        // GLONASS and QZSS optional (Q29 2.4.15 note 3 page 65). An L1 set
+        // would need PAIR104 first (note 5), so the model refuses it.
+        if (!flags[0] || !flags[2] || !flags[3]) {
+          return ack(66, 4);
+        }
+      } else if (!flags[0] || ((voted != 0) && (voted != 1) && (voted != 3))) {
+        // The documented combinations are GPS alone, one more system, or all
+        // three (Q76 2.3.15 note 2 page 44).
         return ack(66, 4);
       }
       m_Settings.gps = true;
@@ -281,14 +337,20 @@ std::vector<uint8_t> VirtualQuectel::handle(const std::string &line, uint32_t no
       m_Settings.galileo = flags[2];
       m_Settings.bds = flags[3];
       m_Settings.qzss = flags[4];
+      // "The module reboots when it receives this command" (Q76 2.3.15 page 43)
+      reboots++;
       m_FirstFixAt = now + TTFF_MS;
       return ack(66, 0);
     }
     case 80:
-    {  // PAIR080 navigation mode: 0, 1, 5 or 7
+    {  // PAIR080 navigation mode: 0, 1, 5 or 7, and on a Q29 part also 4
+       // stationary and 9 bike (Q29 2.4.23 page 72)
       uint32_t mode = 0;
-      if (f.empty() || !number(f[0], mode)
-          || ((mode != 0) && (mode != 1) && (mode != 5) && (mode != 7))) {
+      if (f.empty() || !number(f[0], mode)) {
+        return ack(80, 4);
+      }
+      const bool common = (mode == 0) || (mode == 1) || (mode == 5) || (mode == 7);
+      if (!common && !(q29() && ((mode == 4) || (mode == 9)))) {
         return ack(80, 4);
       }
       m_Settings.nav_mode = static_cast<uint8_t>(mode);
@@ -305,10 +367,16 @@ std::vector<uint8_t> VirtualQuectel::handle(const std::string &line, uint32_t no
       m_Settings.sbas = enable != 0;
       return ack(410, 0);
     }
-    case 511:  // PAIR511 save navigation data
+    case 511:
+    {  // PAIR511 save navigation data, answered "being processed" then done,
+       // as the document's own example prints it (Q76 2.3.44 page 68)
       saves++;
       store();
-      return ack(511, 0);
+      std::vector<uint8_t> out = ack(511, 1);
+      const std::vector<uint8_t> done = ack(511, 0);
+      out.insert(out.end(), done.begin(), done.end());
+      return out;
+    }
     case 513:  // PAIR513 save settings
       saves++;
       store();
@@ -392,8 +460,6 @@ void VirtualUnicore::reset(const Options &options, uint32_t now) {
   *this = VirtualUnicore();
   m_Options = options;
   m_Settings = Settings();
-  m_Settings.sys =
-      Unicore::SYS_GPS_L1CA | Unicore::SYS_GAL_E1 | Unicore::SYS_BDS_B1I | Unicore::SYS_QZSS_L1CA;
   m_Flash = m_Settings;
   setPower(true, now);
 }
@@ -409,6 +475,10 @@ const char *VirtualUnicore::stateName(State state) {
 }
 
 void VirtualUnicore::setPower(bool on, uint32_t now) {
+  if (on && (m_State == State::ON)) {
+    // a rail that stayed on, such as a refused cut: nothing restarts
+    return;
+  }
   if (on) {
     m_State = State::ON;
     if (m_EverPowered && !m_Saved) {
@@ -416,13 +486,24 @@ void VirtualUnicore::setPower(bool on, uint32_t now) {
       // will be restored to factory settings" (UC 3.3 page 47): anything not
       // saved comes back as the model's own defaults.
       m_Settings = Settings();
-      m_Settings.sys = Unicore::SYS_GPS_L1CA | Unicore::SYS_GAL_E1 | Unicore::SYS_BDS_B1I
-                       | Unicore::SYS_QZSS_L1CA;
+    } else if (m_EverPowered) {
+      // CFGSAVE makes the configuration survive a reset (UC 3.3 Table 3-24 page
+      // 47), so a saved part comes back as saved
+      m_Settings = m_Flash;
     }
     m_EverPowered = true;
     m_FirstFixAt = now + TTFF_MS;
     return;
   }
+  if ((m_State == State::ON) && m_SaveWindow && (static_cast<int32_t>(now - m_SavedAt) < 1000)) {
+    // "Do NOT power off the product within one second after entering the
+    // $CFGSAVE command ... the configuration will be restored to factory
+    // settings" (UC 3.3 Table 3-24 page 47)
+    earlyCuts++;
+    m_Flash = Settings();
+    m_Saved = false;
+  }
+  m_SaveWindow = false;
   m_State = State::OFF;
 }
 
@@ -434,6 +515,16 @@ bool VirtualUnicore::outputting(uint32_t now) const {
 
 bool VirtualUnicore::fixed(uint32_t now) const {
   return (m_FirstFixAt == 0) || (static_cast<int32_t>(now - m_FirstFixAt) >= 0);
+}
+
+void VirtualUnicore::reboot(uint32_t now) {
+  m_Settings = m_Saved ? m_Flash : Settings();
+  m_FirstFixAt = now + TTFF_MS;
+}
+
+void VirtualUnicore::swap(void) {
+  m_Flash = Settings();
+  m_Saved = false;
 }
 
 std::vector<uint8_t> VirtualUnicore::ok(void) {
@@ -448,6 +539,9 @@ std::vector<uint8_t> VirtualUnicore::fail(uint8_t code) {
 
 void VirtualUnicore::store(void) {
   m_Flash = m_Settings;
+  if (m_Options.saveDropsSys) {
+    m_Flash.sys = Settings().sys;
+  }
   m_Saved = true;
 }
 
@@ -473,12 +567,20 @@ std::vector<uint8_t> VirtualUnicore::handle(const std::string &line, uint32_t no
                                 + "," + m_Options.hw + "," + m_Options.fw
                                 + ",UC6580-WXYZ,PI10A2235000909"));
   }
+  if (deaf) {
+    unknown++;
+    return {};
+  }
   if (parsed.name == "RESET") {
     uint32_t type = 0;
     if (f.empty() || !number(f[0], type) || (type > 3)) {
       return fail(0);
     }
     resets++;
+    // "After configuring the parameters, if you do not type in the CFGSAVE,
+    // the configurations will not be effective after the reset" (UC 3.3 Table
+    // 3-24 page 47): the part comes back with what it saved.
+    m_Settings = m_Saved ? m_Flash : Settings();
     m_FirstFixAt = now + TTFF_MS;
     return ok();
   }
@@ -495,7 +597,14 @@ std::vector<uint8_t> VirtualUnicore::handle(const std::string &line, uint32_t no
         || !number(f[4], outPro)) {
       return fail(0);
     }
-    if ((baud < Unicore::BAUD_MIN) || (baud > Unicore::BAUD_MAX)) {
+    // the UART rates the table lists (UC 3.3 Table 3-9 page 33)
+    static constexpr uint32_t BAUDS[] = {9600,   14400,  19200,  38400, 57600,
+                                         115200, 230400, 460800, 921600};
+    bool listed = false;
+    for (const uint32_t entry : BAUDS) {
+      listed = listed || (entry == baud);
+    }
+    if (!listed) {
       return fail(0);
     }
     if ((in & 0x1U) == 0) {
@@ -521,6 +630,16 @@ std::vector<uint8_t> VirtualUnicore::handle(const std::string &line, uint32_t no
     m_Settings.sentence[id] = static_cast<uint8_t>(rate);
     return ok();
   }
+  if ((parsed.name == "CFGNAV") && (f.empty() || f[0].empty())) {
+    // the read form outputs the rates (UC 3.3 Tables 3-18 and 3-19); the $OK
+    // after it is the same assumption as for the CFGSYS read
+    std::vector<uint8_t> out =
+        bytes(GpsText::frame("CFGNAV," + std::to_string(m_Settings.rate_ms) + ","
+                             + std::to_string(m_Settings.rate_ms) + ",0"));
+    const std::vector<uint8_t> done = ok();
+    out.insert(out.end(), done.begin(), done.end());
+    return out;
+  }
   if (parsed.name == "CFGNAV") {
     uint32_t meas = 0;
     uint32_t nav = 0;
@@ -536,8 +655,20 @@ std::vector<uint8_t> VirtualUnicore::handle(const std::string &line, uint32_t no
     return ok();
   }
   if (parsed.name == "CFGSYS") {
+    if (f.empty() || f[0].empty()) {
+      // the read form outputs the current mask (UC 3.3 Tables 3-20 and 3-21)
+      char body[24];
+      std::snprintf(body, sizeof(body), "CFGSYS,h%lx", static_cast<unsigned long>(m_Settings.sys));
+      // The document does not say whether a read is also answered with $OK.
+      // The model sends one after the value, which is the case the driver's
+      // settle window after the read has to survive. Assumption.
+      std::vector<uint8_t> out = bytes(GpsText::frame(body));
+      const std::vector<uint8_t> done = ok();
+      out.insert(out.end(), done.begin(), done.end());
+      return out;
+    }
     uint32_t mask = 0;
-    if (f.empty() || !uint32(f[0], mask)) {
+    if (!uint32(f[0], mask)) {
       return fail(0);
     }
     constexpr uint32_t ALLOWED =
@@ -554,6 +685,27 @@ std::vector<uint8_t> VirtualUnicore::handle(const std::string &line, uint32_t no
     }
     if (((mask & Unicore::SYS_SBAS) != 0)
         && ((mask & (Unicore::SYS_GPS_L1CA | Unicore::SYS_BDS_B1I)) == 0)) {
+      return fail(0);
+    }
+    // "When configuring L5 of multiple constellations, each constellation must
+    // be enabled or disabled at the same time" (UC 3.3 page 46): the model reads
+    // it as every enabled constellation with an L5 band having it on, or none.
+    const std::pair<uint32_t, uint32_t> bands[] = {
+        {Unicore::SYS_GPS_L1CA,  Unicore::SYS_GPS_L5 },
+        {Unicore::SYS_BDS_B1I,   Unicore::SYS_BDS_B2A},
+        {Unicore::SYS_GAL_E1,    Unicore::SYS_GAL_E5A},
+        {Unicore::SYS_QZSS_L1CA, Unicore::SYS_QZSS_L5},
+    };
+    bool any = false;
+    bool all = true;
+    for (const auto &band : bands) {
+      if ((mask & band.first) != 0) {
+        const bool l5 = (mask & band.second) != 0;
+        any = any || l5;
+        all = all && l5;
+      }
+    }
+    if (any && !all) {
       return fail(0);
     }
     m_Settings.sys = mask;
@@ -585,6 +737,8 @@ std::vector<uint8_t> VirtualUnicore::handle(const std::string &line, uint32_t no
     }
     saves++;
     store();
+    m_SavedAt = now;
+    m_SaveWindow = true;
     return ok();
   }
   if (parsed.name == "CFGCLR") {

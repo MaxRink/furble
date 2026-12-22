@@ -709,6 +709,13 @@ void testDualBand() {
   check(Ubx::maxRateHz(Ubx::GNSS_MASK_GPS, Ubx::CAPS_M10) == 18
             && Ubx::maxRateHz(Ubx::GNSS_MASK_MODULE_DEFAULT, Ubx::CAPS_M10) == 3,
         "the M10 ceilings are unchanged");
+  // DS-F10N Table 3 page 5 lists GPS and BDS alone at 20 Hz and no other single
+  // set, so Galileo alone keeps the 10 Hz the data sheet does state.
+  check(Ubx::maxRateHz(Ubx::GNSS_MASK_BDS, Ubx::CAPS_F10) == 20
+            && Ubx::maxRateHz(Ubx::GNSS_MASK_GPS | Ubx::GNSS_MASK_SBAS, Ubx::CAPS_F10) == 20,
+        "BDS alone, and GPS with SBAS, reach 20 Hz");
+  check(Ubx::maxRateHz(Ubx::GNSS_MASK_GAL, Ubx::CAPS_F10) == 10,
+        "Galileo alone is not a published 20 Hz set");
 
   // A dual-band plan writes both bands of each enabled constellation.
   Ubx::Request dual = {0,
@@ -764,6 +771,25 @@ void testDualBand() {
   // 6 lists ANA for GPS and Galileo), so ANA is written as asked.
   check(plan.ana && find(plan.base, Ubx::Key::ANA_USE_ANA) == 1,
         "AssistNow Autonomous survives BeiDou on a dual-band receiver");
+
+  // An F10 that lost its L5 rows (an unanswered probe, or an L5 refusal) is
+  // still a module with no B1I signal and B2a at its preset. BeiDou there is
+  // B1C, never B1I beside B2a, which would split the constellation's bands, a
+  // combination the module refuses (IM-F10N 2.1.3 page 10, DS-F10N 1.3 page 5).
+  Ubx::Request demoted = dual;
+  demoted.caps = {Ubx::BAND_L1, false, false, Ubx::FAMILY_F10};
+  demoted.gnss = Ubx::GNSS_MASK_GPS | Ubx::GNSS_MASK_BDS;
+  demoted.gnss_set = Ubx::GNSS_MASK_ALL;
+  plan = Ubx::plan(demoted);
+  check(!plan.gnss_refused && find(plan.signals, Ubx::Key::SIGNAL_BDS_B1) == 0
+            && find(plan.signals, Ubx::Key::SIGNAL_BDS_B1C) == 1,
+        "a demoted F10 runs BeiDou as B1C with B1I off");
+  bool demotedL5 = false;
+  for (const auto &item : plan.signals) {
+    demotedL5 = demotedL5 || Ubx::isL5Key(item.key);
+  }
+  check(!demotedL5 && plan.bands == Ubx::BAND_L1, "and still writes no L5 key");
+  check(plan.b1i_refused && plan.ana, "B1I is reported refused and ANA is left as asked");
 
   // Power save on a receiver that has none is reported, not written.
   dual.gnss = Ubx::GNSS_MASK_GPS;

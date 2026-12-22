@@ -591,11 +591,12 @@ uint8_t maxRateHz(uint8_t mask) {
 uint8_t maxRateHz(uint8_t mask, const Caps &caps) {
 #if FURBLE_GPS_L5
   if (caps.dualBand()) {
-    // NEO-F10N data sheet UBX-23002117 R05, Table 2 page 5: 10 Hz in every
-    // multi-GNSS set. Table 3 page 5: 20 Hz for one constellation. The
-    // dual-band firmware publishes no per-set table like the M10 one, so the
-    // two figures it does publish are the whole ceiling.
-    return (majors(mask) <= 1) ? 20 : 10;
+    // NEO-F10N data sheet UBX-23002117 R05, Table 2 pages 4 and 5: 10 Hz in
+    // every multi-GNSS set. Table 3 page 5: 20 Hz for GPS alone and for BDS
+    // alone, the only two single sets it lists, so Galileo or QZSS on their own
+    // keep the 10 Hz the data sheet does state. SBAS is on in every measurement.
+    const uint8_t systems = static_cast<uint8_t>(mask & ~GNSS_MASK_SBAS);
+    return ((systems == GNSS_MASK_GPS) || (systems == GNSS_MASK_BDS)) ? 20 : 10;
   }
 #endif
   return maxRateHz(mask);
@@ -625,17 +626,22 @@ Plan plan(const Request &request) {
   const uint8_t effective = out.gnss_refused ? GNSS_MASK_MODULE_DEFAULT : gnss;
   const bool bds = (effective & GNSS_MASK_BDS) != 0;
   const bool glo = (effective & GNSS_MASK_GLO) != 0;
-  // A dual-band firmware has no B1I signal (NEO-F10N data sheet UBX-23002117
-  // R05, Table 4 page 6), so B1C is the only L1-side BeiDou signal there and
-  // the B1I exclusion cannot apply.
-  const bool b1c = bds && (caps.dualBand() || glo);
+  // The F10 module has no B1I signal (NEO-F10N data sheet UBX-23002117 R05,
+  // 1.3 page 5), so B1C is its only L1-side BeiDou signal and the B1I
+  // exclusion cannot apply. That is a fact of the firmware family, not of the
+  // bands furble writes: an F10 demoted to the L1 rows still runs B2a at its
+  // preset, and B1I there would leave BeiDou with B2a and no L1 signal, a
+  // split the module refuses (NEO-F10N integration manual
+  // UBXDOC-963802114-12193 R04, 2.1.3 page 10).
+  const bool noB1i = caps.dualBand() || (caps.family == FAMILY_F10);
+  const bool b1c = bds && (noB1i || glo);
 #if FURBLE_GPS_L5
   // The band a plan reports is the band whose keys it actually queued, filled in
   // as they are written below. A request that writes no key claims no band.
   out.bands = 0;
 #endif
 #if FURBLE_GPS_L5
-  out.b1i_refused = caps.dualBand() && bds && ((request.gnss_set & GNSS_MASK_BDS) != 0);
+  out.b1i_refused = noB1i && bds && ((request.gnss_set & GNSS_MASK_BDS) != 0);
 #endif
 
   uint8_t psm = (request.psm <= PSM_ON_OFF) ? request.psm : PSM_OFF;
@@ -662,7 +668,7 @@ Plan plan(const Request &request) {
   // no such exclusion: the NEO-F10N data sheet lists AssistNow Autonomous for
   // GPS L1C/A and Galileo E1 and says nothing about BeiDou (DS-F10N Table 5
   // page 6), so a dual-band plan leaves ANA alone.
-  out.ana = request.ana && !(b1c && !caps.dualBand());
+  out.ana = request.ana && !(b1c && !noB1i);
 
   uint16_t rate = request.rate_ms;
   if (rate != 0) {
@@ -763,7 +769,7 @@ Plan plan(const Request &request) {
         continue;
       }
 #if FURBLE_GPS_L5
-      if (dual && (signal.key == Key::SIGNAL_BDS_B1)) {
+      if (noB1i && (signal.key == Key::SIGNAL_BDS_B1)) {
         // The F10 firmware does have this key (F10-IFD 4.9.20 page 158 lists
         // CFG-SIGNAL-BDS_B1_ENA 0x1031000d); it is the NEO-F10N module that has
         // no B1I signal (DS-F10N 1.3 Table 4 page 6). Write it off, in the same
@@ -778,7 +784,7 @@ Plan plan(const Request &request) {
         continue;
       }
 #endif
-      if (dual && (signal.key == Key::SIGNAL_BDS_B1C)) {
+      if (noB1i && (signal.key == Key::SIGNAL_BDS_B1C)) {
         // On a dual-band receiver BeiDou runs B1C beside B2a and the receiver
         // has no B1I and no GLONASS at all, so B1C carries no dependency of its
         // own: like every other signal key, it stays one and the constellation

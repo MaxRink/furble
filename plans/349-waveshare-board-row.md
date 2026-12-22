@@ -40,7 +40,7 @@ board identity and its simulator model wrong in three ways.
    Reachability, stated because it limits what this change can fix: the shipped
    `waveshare-s3-eth` image is `FURBLE_NO_DISPLAY`, so `UI::doPowerOff()` is not
    compiled in and the console `power off` command refuses on that build
-   (`src/FurbleConsole.cpp:1920`). The refusal below is a profile invariant, not
+   (`src/FurbleConsole.cpp:1923`). The refusal below is a profile invariant, not
    the fix for a failure a user meets on today's image: it keeps any later
    caller, and any UI image flashed onto this board, from latching a half-off
    state.
@@ -112,19 +112,19 @@ visible in the UI log and in the console.
 
 Callers, all checked:
 
-- `UI::doPowerOff()` (`src/FurbleUI.cpp:13675-13728`) already treated a false return
+- `UI::doPowerOff()` (`src/FurbleUI.cpp:13678-13731`) already treated a false return
   as "stay alive": it logs `Power off failed, resuming.`, restores the PM1
   watchdog and clears `m_PoweringOff`. No change was needed.
 - `Platform::powerOffUntil()` forwards a `seconds == 0` request to `powerOff()`
   and propagates false. Its timed path already fails closed for a row with
   `TimedWake::NONE` (`Timed wake is unsupported on this board`,
-  `src/FurblePlatform.cpp:834`), so the Waveshare row cannot reach a timed
+  `src/FurblePlatform.cpp:854`), so the Waveshare row cannot reach a timed
   sleep either.
 - `UI::processAutoOff()` and `UI::processLowBattery()` both return early when
   the row's `canPowerOff` is false, so the timer cannot reach a refusal on the
   Waveshare row.
 - The console `power off` command refuses outright on `FURBLE_NO_DISPLAY`
-  builds (`src/FurbleConsole.cpp:1920`), which is every Waveshare image.
+  builds (`src/FurbleConsole.cpp:1923`), which is every Waveshare image.
 - The simulator `Platform::powerOff()` mirrors the gate, so `platform.power_off`
   stays `no` after a refused request instead of claiming success.
 
@@ -302,7 +302,7 @@ The Waveshare pinning and Ethernet behaviour are untouched. Three nearby defects
 belong to separate changes, so a reviewer should not expect them here:
 
 - **W5500 reset timing.** The PHY reset is the `esp_eth` `reset_gpio_num = 9`
-  line (`src/FurbleEthernet.cpp:192`, plan 42 section "esp_eth W5500
+  line (`src/FurbleEthernet.cpp:194`, plan 42 section "esp_eth W5500
   bring-up"). Nothing in this change alters the reset pulse or its timing.
 - **M5.begin probe order.** Plan 42 keeps "M5.begin() on a bare S3-ETH is the
   one unproven assumption" open and asks hardware gate 2 to confirm which board

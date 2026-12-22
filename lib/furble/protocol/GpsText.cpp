@@ -133,6 +133,30 @@ bool refused(Verdict verdict) {
          || (verdict == Verdict::BAD_REPLY);
 }
 
+bool settled(Verdict verdict) {
+  return (verdict == Verdict::ACKED) || (verdict == Verdict::NACKED)
+         || (verdict == Verdict::UNSUPPORTED) || (verdict == Verdict::PARAM);
+}
+
+uint32_t fingerprint(const std::vector<Command> &commands, uint32_t seed) {
+  uint32_t hash = 2166136261U;
+  const auto mix = [&hash](uint8_t byte) {
+    hash ^= byte;
+    hash *= 16777619U;
+  };
+  for (const Command &command : commands) {
+    for (const char c : command.body) {
+      mix(static_cast<uint8_t>(c));
+    }
+    // a separator, so "AB","C" and "A","BC" differ
+    mix('\n');
+  }
+  for (int shift = 0; shift < 32; shift += 8) {
+    mix(static_cast<uint8_t>(seed >> shift));
+  }
+  return (hash == 0) ? 1 : hash;
+}
+
 uint8_t checksum(const char *body, size_t length) {
   uint8_t sum = 0;
   for (size_t i = 0; i < length; i++) {
@@ -264,7 +288,16 @@ Verdict match(const Line &line, const Command &command) {
    */
   const bool bare =
       (command.dialect == Dialect::UNICORE) && ((line.name == "OK") || (line.name == "FAIL"));
-  if (!bare && (line.name != command.ack)) {
+  // A Quectel get is answered twice: $PAIR001,<id>,<result>, then the value
+  // under the command's own name (Q76 2.3.10 page 39, 2.3.16 page 45). The
+  // acknowledgement can only refuse it; the value answers it.
+  const bool getAck = (command.dialect == Dialect::QUECTEL) && command.query
+                      && (command.ack_id != 0) && (line.name == "PAIR001");
+  if (!bare && !getAck && (line.name != command.ack)) {
+    return Verdict::NONE;
+  }
+  if (command.query && (line.name == "OK")) {
+    // a read is answered by its value, never by a bare $OK
     return Verdict::NONE;
   }
 
@@ -303,7 +336,8 @@ Verdict match(const Line &line, const Command &command) {
     if (pairAck) {
       switch (result) {
         case 0:
-          return Verdict::ACKED;
+          // a get is answered by the value that follows, not by its ack
+          return getAck ? Verdict::NONE : Verdict::ACKED;
         case 1:
           return Verdict::PENDING;
         case 2:
@@ -334,6 +368,10 @@ Verdict match(const Line &line, const Command &command) {
       // 0 is a rejected parameter, 1 is a checksum the receiver refused
       return (code == 1) ? Verdict::BAD_REPLY : Verdict::PARAM;
     }
+    if (command.query && line.fields.empty()) {
+      // a read whose reply carries no value has not answered it
+      return Verdict::BAD_REPLY;
+    }
     return Verdict::ACKED;
   }
 
@@ -346,6 +384,11 @@ Verdict match(const Line &line, const Command &command) {
     return Verdict::BAD_REPLY;
   }
   if (line.fields[0] == "ERROR") {
+    // 1 is "Invalid parameters", 2 "Execution failed" (Q29 Table 5 page 33)
+    uint32_t code = 0;
+    if ((line.fields.size() >= 2) && parseUint(line.fields[1], code) && (code == 2)) {
+      return Verdict::NACKED;
+    }
     return Verdict::PARAM;
   }
   return Verdict::ACKED;
@@ -359,6 +402,7 @@ void Session::begin(const Command &command, uint32_t now) {
   m_Busy = 0;
   m_Deadline = now + ACK_TIMEOUT_MS;
   m_Verdict = Verdict::NONE;
+  m_Resend = false;
 }
 
 void Session::clear(void) {
@@ -369,6 +413,7 @@ void Session::clear(void) {
   m_Busy = 0;
   m_Deadline = 0;
   m_Verdict = Verdict::NONE;
+  m_Resend = false;
 }
 
 Session::Step Session::service(uint32_t now) {
@@ -395,9 +440,10 @@ Session::Step Session::service(uint32_t now) {
     return Step::WAIT;
   }
   if (m_Verdict == Verdict::BUSY) {
-    // "MNL service is busy, you can try again soon" (Q76 2.3.1 result 5). That
-    // is a retry, not a refusal, so the deadline is re-armed without spending
-    // an attempt until the cap is reached.
+    // "MNL service is busy. You can try again soon" (Q76 2.3.1 result 5). The
+    // receiver has answered this frame and will not answer it again, so the
+    // frame goes out again after a short back-off, without spending an
+    // attempt, until the cap is reached.
     m_Verdict = Verdict::NONE;
     if (m_Busy >= BUSY_MAX) {
       m_Active = false;
@@ -405,7 +451,8 @@ Session::Step Session::service(uint32_t now) {
       return Step::FAILED;
     }
     m_Busy++;
-    m_Deadline = now + ACK_TIMEOUT_MS;
+    m_Deadline = now + BUSY_BACKOFF_MS;
+    m_Resend = true;
     return Step::WAIT;
   }
   if (refused(m_Verdict)) {
@@ -414,6 +461,11 @@ Session::Step Session::service(uint32_t now) {
   }
   if (static_cast<int32_t>(now - m_Deadline) < 0) {
     return Step::WAIT;
+  }
+  if (m_Resend) {
+    m_Resend = false;
+    m_Deadline = now + ACK_TIMEOUT_MS;
+    return Step::SEND;
   }
   if (m_Attempts < ATTEMPTS) {
     m_Attempts++;
@@ -443,6 +495,70 @@ Verdict Session::accept(const Line &line) {
   }
   m_Verdict = verdict;
   return verdict;
+}
+
+bool parseUnsigned(const std::string &text, uint32_t &value) {
+  const bool hex = !text.empty() && ((text[0] == 'h') || (text[0] == 'H'));
+  const size_t first = hex ? 1 : 0;
+  if (text.size() <= first) {
+    return false;
+  }
+  // Digit by digit rather than strtoul, which would take a sign, leading space
+  // and a value past 32 bits.
+  uint64_t out = 0;
+  for (size_t i = first; i < text.size(); i++) {
+    const char c = text[i];
+    uint32_t digit = 0;
+    if ((c >= '0') && (c <= '9')) {
+      digit = static_cast<uint32_t>(c - '0');
+    } else if (hex && (c >= 'a') && (c <= 'f')) {
+      digit = static_cast<uint32_t>(c - 'a' + 10);
+    } else if (hex && (c >= 'A') && (c <= 'F')) {
+      digit = static_cast<uint32_t>(c - 'A' + 10);
+    } else {
+      return false;
+    }
+    out = (out * (hex ? 16U : 10U)) + digit;
+    if (out > 0xffffffffULL) {
+      return false;
+    }
+  }
+  value = static_cast<uint32_t>(out);
+  return true;
+}
+
+bool checkMatches(const Check &check, const Line &line) {
+  if (!check.valid() || (line.name != check.read.ack) || (line.fields.size() <= check.field)) {
+    return false;
+  }
+  uint32_t value = 0;
+  if (check.flags) {
+    // Only the masked flags are read: a reply carries fields after them (the
+    // PAIR067 Reserved field, Q76 2.3.16 page 45) that the plan does not decide
+    // and that may be empty. Every masked flag has to be there.
+    size_t width = 0;
+    while ((width < 32) && ((check.mask >> width) != 0)) {
+      width++;
+    }
+    if (line.fields.size() < check.field + width) {
+      return false;
+    }
+    for (size_t bit = 0; bit < width; bit++) {
+      if (((check.mask >> bit) & 1U) == 0) {
+        continue;
+      }
+      uint32_t flag = 0;
+      if (!parseUnsigned(line.fields[check.field + bit], flag)) {
+        return false;
+      }
+      if (flag != 0) {
+        value |= 1UL << bit;
+      }
+    }
+  } else if (!parseUnsigned(line.fields[check.field], value)) {
+    return false;
+  }
+  return (value & check.mask) == check.expect;
 }
 
 bool windowed(const Line &line) {

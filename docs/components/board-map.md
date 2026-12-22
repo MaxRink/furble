@@ -135,8 +135,8 @@ slider switches rather than dims.
   `src/FurbleIMUMotionMPU6886.cpp:54-57`).
 - StickS3: the BMI270 INT1 goes to M5PM1 GPIO 4, and the PMIC drives its own IRQ
   into SoC GPIO 13 (`src/FurbleBoard.cpp:25-27`). The firmware arms GPIO 4 as a
-  wake source before light sleep (`src/FurblePlatform.cpp:677`) and clears it
-  afterwards (`src/FurblePlatform.cpp:752`).
+  wake source before light sleep (`src/FurblePlatform.cpp:679`) and clears it
+  afterwards (`src/FurblePlatform.cpp:754`).
 
 ## I2C devices
 
@@ -150,8 +150,8 @@ slider switches rather than dims.
 | AXP2101 PMIC, CoreS3 | 0x34 | M5Unified `Power_Class`, internal bus | [axp2101.md](axp2101.md) |
 | BMI270 IMU | 0x68 | M5Unified internal bus | `src/FurbleIMUMotionBMI270.cpp:24` |
 | MPU6886 IMU | 0x68 | M5Unified internal bus | `src/FurbleIMUMotionMPU6886.cpp:18` |
-| BM8563 RTC | 0x51 | M5Unified internal bus, 400 kHz | `src/FurblePlatform.cpp:42-46` |
-| M5PM1 PMIC | vendor library | M5Unified internal bus | `src/FurblePlatform.cpp:136` |
+| BM8563 RTC | 0x51 | M5Unified internal bus, 400 kHz | `src/FurblePlatform.cpp:44-48` |
+| M5PM1 PMIC | vendor library | M5Unified internal bus | `src/FurblePlatform.cpp:138` |
 | AXP2101 PMIC | 0x34 | `lib/hal` `RegisterBus`, future boards only | `lib/hal/AXP2101.h:30` |
 | BQ27220 gauge | 0x55 | `lib/hal` `RegisterBus`, future boards only | `lib/hal/BQ27220.h:30` |
 | XL9555 expander | 0x20 to 0x27 | `lib/hal` `RegisterBus`, future boards only | `lib/hal/XL9555.h:27` |
@@ -181,14 +181,14 @@ for a module the firmware does not enable.
 
 | Signal | GPIO | Citation |
 | :--- | :--- | :--- | :--- |
-| SPI SCLK | 13 | `src/FurbleEthernet.cpp:131` |
-| SPI MOSI | 11 | `src/FurbleEthernet.cpp:132` |
-| SPI MISO | 12 | `src/FurbleEthernet.cpp:133` |
-| SPI CS | 14 | `src/FurbleEthernet.cpp:134` |
-| Interrupt | 10 | `src/FurbleEthernet.cpp:135` |
-| Reset | 9 | `src/FurbleEthernet.cpp:136` |
-| SPI host | `SPI2_HOST`, DMA channel auto | `src/FurbleEthernet.cpp:165` |
-| SPI clock | 20 MHz | `src/FurbleEthernet.cpp:137,176` |
+| SPI SCLK | 13 | `src/FurbleEthernet.cpp:133` |
+| SPI MOSI | 11 | `src/FurbleEthernet.cpp:134` |
+| SPI MISO | 12 | `src/FurbleEthernet.cpp:135` |
+| SPI CS | 14 | `src/FurbleEthernet.cpp:136` |
+| Interrupt | 10 | `src/FurbleEthernet.cpp:137` |
+| Reset | 9 | `src/FurbleEthernet.cpp:138` |
+| SPI host | `SPI2_HOST`, DMA channel auto | `src/FurbleEthernet.cpp:167` |
+| SPI clock | 20 MHz | `src/FurbleEthernet.cpp:139,176` |
 
 Those six pins are the reason `board_M5StampS3` is pinned for the Waveshare
 image: it has no M5GFX probe, so no probe can drive GPIO 9 to 14
@@ -265,10 +265,10 @@ The values are 48 on StickC and StickC Plus and 32 everywhere else
 
 The console reads the USB-Serial/JTAG peripheral on boards that make it primary,
 and UART0 on the ESP32 boards behind the USB-UART bridge
-(`src/FurbleConsole.cpp:3681-3702`). The ESP32 path takes an
+(`src/FurbleConsole.cpp:3684-3705`). The ESP32 path takes an
 `ESP_PM_APB_FREQ_MAX` lock for the console's lifetime, which is why no power
 measurement may be taken from a build that contains it
-(`src/FurbleConsole.cpp:3688-3699`).
+(`src/FurbleConsole.cpp:3691-3702`).
 
 ## Board peripherals
 
@@ -330,8 +330,8 @@ output the board lacks is skipped rather than logged as a failure
 
 | Item | Value | Citation |
 | :--- | :--- | :--- |
-| S3 native USB | USB-Serial/JTAG, and the console reads it through its own driver | `src/FurbleConsole.cpp:3680-3686` |
-| ESP32 boards | UART0 behind a USB-UART bridge, read through the same driver the IDF REPL installs | `src/FurbleConsole.cpp:3687-3700` |
+| S3 native USB | USB-Serial/JTAG, and the console reads it through its own driver | `src/FurbleConsole.cpp:3683-3689` |
+| ESP32 boards | UART0 behind a USB-UART bridge, read through the same driver the IDF REPL installs | `src/FurbleConsole.cpp:3690-3703` |
 | Console capability | `FURBLE_HAS_USB_SERIAL_JTAG_CONSOLE` | `include/FurbleBoardCaps.h:40,42` |
 | VBUS sense | the Waveshare board has none, so it never infers external power | `include/FurbleBoardCaps.h:56,56` |
 | Reset on port open | the S3 resets on each host port open, which the flash helper uses as the safe state transition | `CLAUDE.md`, hardware traps |

@@ -54,12 +54,12 @@
     {
       "name": "gps",
       "entry": "^void gps_task\\(void\\*\\)$",
-      "stack_bytes": 4096,
+      "stack_bytes": 4608,
       "source": [
         "src/FurbleGPS.cpp",
         "GPS_TASK_STACK_RELEASE = (\\d+);"
       ],
-      "debug_stack_bytes": 4352,
+      "debug_stack_bytes": 4864,
       "debug_source": [
         "src/FurbleGPS.cpp",
         "GPS_TASK_STACK_DEBUG_EXTRA = (\\d+);"

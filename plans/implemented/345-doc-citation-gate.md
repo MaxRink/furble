@@ -32,14 +32,14 @@ That happened. #473 (`370c0a99`) rewrote a three line comment in
 exactly four lines at 1887 to 1893. Every line below 1893 moved by four, and
 nothing noticed. Three citations show what a reader is up against:
 
-- `plans/338-e2e-page-coverage.md` cited `src/FurbleUI.cpp:11341-11358` for
+- `plans/338-e2e-page-coverage.md` cited `src/FurbleUI.cpp:11344-11361` for
   `legendSelectable()`, which had moved to 11344-11361. The plan was written
   after the shift with the number from before it.
 - `docs/power/ble.md` cited `src/FurbleUI.cpp:6742-6753` for the `CameraList`
   clear in `UI::startScan()`; the call is at 9582, so that number never named
   the clear.
-- `plans/implemented/303-upstream-sync.md` cited `src/FurbleUI.cpp:10215` for
-  the settings roller and `:12772` for the shutter triggers. Neither was ever
+- `plans/implemented/303-upstream-sync.md` cited `src/FurbleUI.cpp:10218` for
+  the settings roller and `:12775` for the shutter triggers. Neither was ever
   right: the button-mode roller is created at 10392, and the gesture shutter
   runs in `UI::handleGesture` at 12947.
 

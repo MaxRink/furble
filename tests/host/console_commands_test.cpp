@@ -1548,8 +1548,16 @@ void testGPSDiagnostics(void) {
   checkContains(configured.out, "platform: sent", "a platform command that went out is reported");
   checkContains(configured.out, "standby: refused", "a refused standby is reported");
   checkContains(configured.out, "save: saved", "a finished save is reported");
+  checkContains(configured.out, "readback: on", "a trusted read-back reports on");
+  checkContains(configured.out, "flash: allowed", "saves are allowed until bounded");
   checkContains(configured.out, "acks: 7", "the acknowledgement count is reported");
   checkContains(configured.out, "last: sentences acked", "the last command and verdict print");
+  // The session bounds on the read-back report themselves (plan 388).
+  gps.text.readback_off = true;
+  gps.text.flash_off = true;
+  const Result bounded = runDirect("gps text");
+  checkContains(bounded.out, "readback: off", "a distrusted read-back reports off");
+  checkContains(bounded.out, "flash: stopped", "stopped saves are reported");
   gps.backend = Furble::GPS::backend_t::UNICORE;
   gps.text = {};
   const Result unicore = runDirect("gps text");

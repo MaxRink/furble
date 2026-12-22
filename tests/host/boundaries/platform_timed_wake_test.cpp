@@ -33,6 +33,7 @@
 #include <string>
 
 #include "FurblePlatform.h"
+#include "FurbleSD.h"
 #include "FurbleTimeKeeper.h"
 #include "M5PM1.h"
 
@@ -281,6 +282,50 @@ void plainPowerOffTouchesNothing(void) {
   check(bufferIsClear(), "the buffer is untouched");
 }
 
+// A Unicore $CFGSAVE must not lose power for a second after it is sent (UC 3.3
+// Table 3-24 page 47). The GPS cut paths wait it out themselves; a power off
+// drops the rail with the rest of the device, so it has to wait as well.
+void powerOffWaitsOutTheGpsRailHold(void) {
+  resetBoot();
+  TimeKeeper::setPredictionEnabled(true);
+  TimeKeeper::setAdoptResult(true);
+  const uint32_t until = platform().tick() + 800;
+  Platform::holdGpsRail(until);
+  check(platform().powerOffUntil(60), "the timed shutdown is accepted");
+  check(static_cast<int32_t>(platform().tick() - until) >= 0,
+        "the timed shutdown waited out the GPS rail hold");
+
+  resetBoot();
+  const uint32_t plainUntil = platform().tick() + 800;
+  Platform::holdGpsRail(plainUntil);
+  platform().powerOffUntil(0);
+  check(static_cast<int32_t>(platform().tick() - plainUntil) >= 0,
+        "a plain power off waited out the GPS rail hold");
+
+  // The GPS side gives a hold back once it is over; only that exact hold is
+  // cleared, so a newer one published meanwhile still holds the rail.
+  resetBoot();
+  const uint32_t older = platform().tick() + 800;
+  Platform::holdGpsRail(older);
+  const uint32_t newer = older + 100;
+  Platform::holdGpsRail(newer);
+  Platform::releaseGpsRail(older);
+  platform().powerOffUntil(0);
+  check(static_cast<int32_t>(platform().tick() - newer) >= 0,
+        "releasing an older hold leaves the newer one in force");
+  Platform::releaseGpsRail(newer);
+
+  resetBoot();
+  const uint32_t start = platform().tick();
+  check(platform().powerOffUntil(60), "a shutdown with no hold is accepted");
+  check((platform().tick() - start) < 200, "and does not wait for one");
+  check(Platform::gpsSaveAllowed(), "a finished power-off call lets GPS saves start again");
+  Furble::SD::gpsSaveAllowedAtPowerOff = true;
+  platform().powerOffUntil(0);
+  check(!Furble::SD::gpsSaveAllowedAtPowerOff,
+        "no GPS save may start while the teardown runs (the SD handshake saw the flag)");
+}
+
 // The pattern the double predicts is what the test compares against, so pin the
 // two bytes that identify it. A generator that silently returned zeros would
 // make every assertion above pass for the wrong reason.
@@ -322,6 +367,7 @@ int main() {
   shutdownWithoutPredictionClearsTheRegion();
   failedRecordWriteLeavesNoStaleRecord();
   plainPowerOffTouchesNothing();
+  powerOffWaitsOutTheGpsRailHold();
   predictionPatternIsDistinct();
 
   if (g_Failures != 0) {

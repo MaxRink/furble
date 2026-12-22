@@ -382,8 +382,14 @@ See `docs/power/board-power.md` and `plans/implemented/364-ext5v-rail.md`.
   was refused because the part has no such command or never asked for because
   the setting was off, the save state, the
   acknowledgement, refusal and timeout counts, and the last command with its
-  verdict. It reads no UART, so unlike `gps ubx` and `gps monhw` it never wakes
-  a receiver.
+  verdict. Its `standby:` line is the GPS Power Save setting, which neither
+  vendor has a command for, and `standby_state:` is the `PAIR650` standby the
+  duty cycle sent or refused. It reads no UART, so unlike `gps ubx` and
+  `gps monhw` it never wakes a receiver. Its `readback:` line
+  is `off` once the configuration read-back was distrusted for the session (it
+  did not match twice in a row, or the part refused it), and `flash:` is
+  `stopped` once two saves in a row were not kept over a rail cut, after which
+  no further save is written that session.
 - `gps power on | off` drives the external 5V rail, for rail-cut experiments.
 
 ## time
@@ -426,7 +432,7 @@ with a calendar RTC chip still seed from it on every boot.
 
 `ntp sync` fails with `NTP needs WiFi, an IP address and an enabled setting`
 when the WiFi station is not up, so a board on Ethernet only cannot sync this way
-(`src/FurbleConsole.cpp:2407-2415`).
+(`src/FurbleConsole.cpp:2410-2418`).
 
 ## provision
 
@@ -450,7 +456,7 @@ One provisioning line must fit the console line limit. The console runs at most
 buffer with `strlcpy()`. A longer line is refused with
 `error: line longer than 255 bytes, command not run` and is never handed to the
 command, so an oversized blob cannot be clipped into a shorter bundle that
-still applies (`src/FurbleConsole.cpp:3793-3794`). With the 17-character
+still applies (`src/FurbleConsole.cpp:3796-3797`). With the 17-character
 `provision base64:` prefix that leaves about 178 blob bytes per line.
 
 The [web installer](https://maxrink.github.io/furble/) sends this command over

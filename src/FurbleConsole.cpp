@@ -1746,6 +1746,9 @@ int gpsText(void) {
     printf("configured: no\n");
   }
   printf("save: %s\n", (text.save == 1) ? "saved" : (text.save == 2) ? "refused" : "not tried");
+  // The two session bounds on the read-back (plan 388, fourth follow-up).
+  printf("readback: %s\n", text.readback_off ? "off" : "on");
+  printf("flash: %s\n", text.flash_off ? "stopped" : "allowed");
   printf("standby_state: %s\n", (text.standby == 1)   ? "sent"
                                 : (text.standby == 2) ? "refused"
                                                       : "not tried");
