@@ -139,7 +139,7 @@ Four settings pages do something that disturbs an active connection:
 - GPS enable and GPS baud, `src/FurbleUI.cpp:1535` and `:1536-1551`, call
   `reloadSetting()`, which cycles the Grove 5 V rail through
   `M5.Power.setExtOutput` at `src/FurbleGPS.cpp:118` and `:128`.
-- TX Power, `src/FurbleUI.cpp:2152-2188`, calls `control.setPower()` on release,
+- TX Power, `src/FurbleUI.cpp:2152-2195`, calls `control.setPower()` on release,
   which changes the radio while connected.
 
 Show a message box when one of these pages is opened during an active

@@ -5,7 +5,7 @@ device layer (`via_device`) and the `cmd/location` topic shipped in `src/FurbleM
 The Core debug size deficit below was resolved by #435; the 8 MB and 16 MB boards use larger
 slots. Open: moving the intervalometer off the UI task. The headless LVGL
 exclusion has landed (`FURBLE_NO_DISPLAY` drops the UI sources at
-`src/CMakeLists.txt:50`, and `src/CMakeLists.txt:79-85` registers the component
+`src/CMakeLists.txt:49`, and `src/CMakeLists.txt:80-86` registers the component
 without `REQUIRES icons`; `esp32-s3-headless` also passes
 `-DEXCLUDE_COMPONENTS=icons` in `platformio.ini:74`).
 
@@ -182,12 +182,12 @@ Out of scope:
   `M5.Display.width()`, `M5.Display.height()` and calls `lv_init()` and
   `M5.Display.setBrightness()`. This is the hard dependency that forces the
   whole file out of a headless build rather than a stub.
-- `src/FurbleUI.cpp:2275-2286`, `UI::task`. The headless loop must reproduce
+- `src/FurbleUI.cpp:2282-2293`, `UI::task`. The headless loop must reproduce
   the `Platform::getInstance().update()` call at line 2125 and the 5 ms delay
   at line 2133. `update()` is what services the M5 button and PMIC state.
   Dropping it breaks power button handling on boards that have one.
-- `src/FurbleUI.cpp:2246-2263`, `UI::processInactivity`, and
-  `src/FurbleUI.cpp:2266-2273`, `UI::handleLockScreen`. Both are display only
+- `src/FurbleUI.cpp:2253-2270`, `UI::processInactivity`, and
+  `src/FurbleUI.cpp:2273-2280`, `UI::handleLockScreen`. Both are display only
   and have no headless equivalent.
 - `include/FurbleSettings.h:16-29`, `type_t`. Add `DISPLAY_MODE`.
 - `src/FurbleSettings.cpp:11-24`, `m_Setting`. Add the name, key and namespace.
@@ -226,7 +226,7 @@ because the headless main loop is the thing every later PR here depends on.
 
 ### The headless main loop
 
-`UI::task` at `src/FurbleUI.cpp:2275-2286` is three things in a loop:
+`UI::task` at `src/FurbleUI.cpp:2282-2293` is three things in a loop:
 `Platform::getInstance().update()`, the LVGL handler under `m_Mutex`, and a
 5 ms delay. Only the first and the third survive without a display.
 
@@ -255,7 +255,7 @@ Note it in the PR body as known missing, and make PR33c depend on it.
 ### Runtime toggle mechanics
 
 `CONSOLE` mode should do the same thing `plans/implemented/12-display-off.md` calls true
-display off, not merely set brightness to zero. `src/FurbleUI.cpp:2252`, inside
+display off, not merely set brightness to zero. `src/FurbleUI.cpp:2259`, inside
 `UI::processInactivity`, only calls `M5.Display.setBrightness(m_MinimumBrightness)`,
 which leaves the panel powered.
 
@@ -838,7 +838,7 @@ Out of scope:
   silently when no camera is connected.
 - `include/FurbleControl.h:99` `getTargets()` and `:124` `getState()`. These
   back the status topics.
-- The UI request queue PR27 adds at `src/FurbleUI.cpp:2275-2286`. Anything that
+- The UI request queue PR27 adds at `src/FurbleUI.cpp:2282-2293`. Anything that
   touches LVGL, which includes connect and disconnect via
   `UI::doConnect` at `src/FurbleUI.cpp:1247-1267` and `UI::doDisconnect` at
   `1251-1263`, goes through it. In a headless build it goes through the PR33a

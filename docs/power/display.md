@@ -55,9 +55,9 @@ Key code:
 - Brightness loaded and applied at startup: `src/FurbleUI.cpp:383-385`.
 - Per-board dim floor: `src/FurbleUI.cpp:396-411`.
 - Sleep and wake: `src/FurbleUI.cpp:1299-1353`.
-- Inactivity state machine: `src/FurbleUI.cpp:9854-9908`.
+- Inactivity state machine: `src/FurbleUI.cpp:9861-9915`.
 - Flush path: `src/FurbleUI.cpp:1371-1381`.
-- UI task loop: `src/FurbleUI.cpp:10194-10235`.
+- UI task loop: `src/FurbleUI.cpp:10201-10242`.
 - Defaults: brightness 128, inactivity 0 (Never), screen off 0 (Dim):
   `src/FurbleSettings.cpp:569-575`.
 - Battery Saver override: `include/FurbleBatterySaver.h:22-27`.
@@ -226,7 +226,7 @@ absolute model.
 - Required test: host state machine test for Active to Dim to Off and wake from
   each state; simulator scenario with a short timeout; hardware 30 minute soak;
   confirm one SLPIN per timeout and wake below 150 ms; docs and UI screenshots.
-- Citation: `src/FurbleUI.cpp:9854-9908`, `src/FurbleUI.cpp:1299-1353`,
+- Citation: `src/FurbleUI.cpp:9861-9915`, `src/FurbleUI.cpp:1299-1353`,
   `include/FurbleUI.h:659-663`, `include/FurbleUI.h:897-898`;
   `tools/power-model/baseline/screen-dimmed-30s.json` and
   `screen-off-30s.json`.
@@ -279,8 +279,8 @@ absolute model.
 - Required test: extend `redraw-steady` to menu idle and the Battery page;
   assert the invalidation count stays low and values still update within one
   sample period; check the header battery label and icon.
-- Citation: `src/FurbleUI.cpp:576`, `src/FurbleUI.cpp:8406-8436`,
-  `src/FurbleUI.cpp:8446-8490`; `sim/scenarios/e2e/redraw-steady.txt`.
+- Citation: `src/FurbleUI.cpp:576`, `src/FurbleUI.cpp:8413-8443`,
+  `src/FurbleUI.cpp:8453-8497`; `sim/scenarios/e2e/redraw-steady.txt`.
 
 ### D-005 Reduce the icon timer from 4 Hz to 1 Hz
 
@@ -322,7 +322,7 @@ absolute model.
   Settings > Power, assert the invalidation count over 1 s stays at or below the
   existing threshold, and capture screenshots for text readability.
 - Citation: `src/FurbleUI.cpp:1884-1905`, `src/FurbleUI.cpp:1926-1929`,
-  `src/FurbleUI.cpp:8162`, `src/FurbleUI.cpp:8216`, `src/FurbleUI.cpp:8247`;
+  `src/FurbleUI.cpp:8169`, `src/FurbleUI.cpp:8223`, `src/FurbleUI.cpp:8254`;
   `sim/scenarios/e2e/redraw-steady.txt`.
 
 ### D-007 S3: move the backlight PWM to RC_FAST and keep it alive in light sleep
@@ -381,7 +381,7 @@ absolute model.
   delays; measure wake latency from each input; run the intervalometer 5 frame
   scenario and blind remote; 24 hour soak with the watchdog enabled; confirm no
   missed feed and no BLE drop.
-- Citation: `src/FurbleUI.cpp:10234`, `src/FurbleUI.cpp:10194-10235`,
+- Citation: `src/FurbleUI.cpp:10241`, `src/FurbleUI.cpp:10201-10242`,
   `sdkconfig.m5stick-s3:2466`, `sdkconfig.m5stick-s3:2491-2492`,
   `sdkconfig.m5stick-s3:2115`; `sim/power_profiler.cpp:1675-1699`.
 
@@ -431,7 +431,7 @@ absolute model.
 - Required test: bench brightness sweep with a fixed page, current and lux or
   photo measurement; outdoor readability check; document the new default and
   the slider range.
-- Citation: `src/FurbleSettings.cpp:569-571`, `src/FurbleUI.cpp:8165-8211`,
+- Citation: `src/FurbleSettings.cpp:569-571`, `src/FurbleUI.cpp:8172-8218`,
   `tools/power-model/board-currents.yaml` StickS3 `backlight_full`.
 
 ### D-011 Teach the model effective brightness and per-board dim floors
@@ -713,7 +713,7 @@ These are arithmetic bounds, not measurements.
   continuous transition animation to remove.
 - The level page rotation is the only forced synchronous full repaint:
   `lv_obj_invalidate(screen)` then `lv_refr_now(display)` then
-  `M5.Display.waitDMA()` at `src/FurbleUI.cpp:6271-6279`. It exists to avoid a
+  `M5.Display.waitDMA()` at `src/FurbleUI.cpp:6278-6286`. It exists to avoid a
   half-written rotated screen. Keep it.
 - Short animations on the connect progress bar, sliders, and rollers are
   bounded to an interaction. They are not idle loads.

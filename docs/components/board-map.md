@@ -273,9 +273,9 @@ HTTPS server needs (`src/FurbleUI.cpp:572-578`).
 ### Brightness floor
 
 The minimum brightness per board is a multiple of the slider step, so the slider
-cannot select a level the panel renders as off (`include/FurbleBoard.h:53`).
+cannot select a level the panel renders as off (`include/FurbleBoard.h:76`).
 The values are 48 on StickC and StickC Plus and 32 everywhere else
-(`src/FurbleBoard.cpp:128-169`, and the `minBrightness` row above).
+(`src/FurbleBoard.cpp:132-171`, and the `minBrightness` row above).
 
 ## Console transport
 
@@ -317,7 +317,7 @@ simulator (`sim/coverage/hardware_quirks.json`, category `peripheral`, feature
 
 | Item | Value | Citation |
 | :--- | :--- | :--- | :--- |
-| Pin | 9 on StickC and StickC Plus, 19 on Plus2, 46 on StickS3, none elsewhere | `src/FurbleBoard.cpp:128-161` |
+| Pin | 9 on StickC and StickC Plus, 19 on Plus2, 46 on StickS3, none elsewhere | `src/FurbleBoard.cpp:132-163` |
 | Peripheral | one RMT TX channel at 1 MHz resolution | `src/FurbleIR.cpp:21,229-236` |
 | Transmit timeout | 1000 ms, then the channel is disabled regardless | `src/FurbleIR.cpp:24,289-305` |
 | Task | 4096-byte stack, priority 3, stack allowed in PSRAM because the task never writes NVS | `src/FurbleIR.cpp:27,174-186` |
@@ -339,7 +339,7 @@ The protocol timings are in [the IR remote page](../protocols/ir-remote.md).
 
 Which outputs a board has is the `feedbackSound`, `feedbackLight` and
 `feedbackVibration` fields of the board profile
-(`include/FurbleBoard.h:102-104`, `src/FurbleBoard.cpp:139-180`). A request for an
+(`include/FurbleBoard.h:102-104`, `src/FurbleBoard.cpp:140-203`). A request for an
 output the board lacks is skipped rather than logged as a failure
 (`src/FurbleFeedback.cpp:85-87`).
 

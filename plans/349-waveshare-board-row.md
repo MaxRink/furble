@@ -67,7 +67,7 @@ depend on a probe.
 | Power off | `M5.Power.powerOff()` ends at `esp_deep_sleep_start()`. `POWER_HOLD` is 255 for `board_M5StampS3` | M5Unified 0.2.20 `src/utility/Power_Class.cpp` `_powerOff()`, `M5Unified.cpp` `_pin_table_other1` |
 | RTC | no RTC part and no backup cell | plan 42 board list; no RTC part on the schematic sheets |
 | IR, IMU, speaker, vibration | none | plan 42 board list |
-| microSD | 1-line mode on GPIO 4 to 7. No card-select pin is mapped, so nothing mounts it | pin range from the vendor schematic; plan 42 board list ("microSD in 1-line mode") only records the slot. `M5Unified.cpp:202` `_pin_table_sd` has no `board_M5StampS3` row and its `board_unknown` row is 255, so `getPin(sd_spi_cs)` returns -1 (`M5Unified.hpp:259`, `int8_t`) and `src/FurbleSD.cpp:751` already reports the slot unsupported |
+| microSD | 1-line mode on GPIO 4 to 7. No card-select pin is mapped, so nothing mounts it | pin range from the vendor schematic; plan 42 board list ("microSD in 1-line mode") only records the slot. `M5Unified.cpp:202` `_pin_table_sd` has no `board_M5StampS3` row and its `board_unknown` row is 255, so `getPin(sd_spi_cs)` returns -1 (`M5Unified.hpp:259`, `int8_t`) and `src/FurbleSD.cpp:756` already reports the slot unsupported |
 | GPS rail | no Grove port, no switched Port A rail. GPS is optional over the Pico header | plan 42, section "Subsystems off or stubbed" |
 | Supplies | the optional PoE module feeds `POE_5V`, the same net as USB VBUS. No sense or negotiation signal | plan 42, section "Power-source observability" |
 
@@ -112,7 +112,7 @@ visible in the UI log and in the console.
 
 Callers, all checked:
 
-- `UI::doPowerOff()` (`src/FurbleUI.cpp:13684-13737`) already treated a false return
+- `UI::doPowerOff()` (`src/FurbleUI.cpp:13691-13744`) already treated a false return
   as "stay alive": it logs `Power off failed, resuming.`, restores the PM1
   watchdog and clears `m_PoweringOff`. No change was needed.
 - `Platform::powerOffUntil()` forwards a `seconds == 0` request to `powerOff()`

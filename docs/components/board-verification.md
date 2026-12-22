@@ -114,7 +114,7 @@ Row `src/FurbleBoard.cpp:144`.
 
 ## M5StickC Plus2
 
-Row `src/FurbleBoard.cpp:148`.
+Row `src/FurbleBoard.cpp:150`.
 
 | # | Fact | Value | Evidence | State |
 | :--- | :--- | :--- | :--- | :--- |
@@ -137,7 +137,7 @@ Row `src/FurbleBoard.cpp:148`.
 
 ## M5StickS3
 
-Row `src/FurbleBoard.cpp:152`. This is the only image with an M5PM1.
+Row `src/FurbleBoard.cpp:154`. This is the only image with an M5PM1.
 
 | # | Fact | Value | Evidence | State |
 | :--- | :--- | :--- | :--- | :--- |
@@ -160,7 +160,7 @@ Row `src/FurbleBoard.cpp:152`. This is the only image with an M5PM1.
 
 ## M5Stack Basic (Core)
 
-Row `src/FurbleBoard.cpp:156`.
+Row `src/FurbleBoard.cpp:158`.
 
 | # | Fact | Value | Evidence | State |
 | :--- | :--- | :--- | :--- | :--- |
@@ -183,7 +183,7 @@ Row `src/FurbleBoard.cpp:156`.
 
 ## M5Stack Core2
 
-Row `src/FurbleBoard.cpp:160`.
+Row `src/FurbleBoard.cpp:162`.
 
 | # | Fact | Value | Evidence | State |
 | :--- | :--- | :--- | :--- | :--- |
@@ -206,7 +206,7 @@ Row `src/FurbleBoard.cpp:160`.
 
 ## M5Tough
 
-Row `src/FurbleBoard.cpp:164`.
+Row `src/FurbleBoard.cpp:166`.
 
 | # | Fact | Value | Evidence | State |
 | :--- | :--- | :--- | :--- | :--- |
@@ -229,7 +229,7 @@ Row `src/FurbleBoard.cpp:164`.
 
 ## Waveshare ESP32-S3-ETH
 
-Row `src/FurbleBoard.cpp:200`. The image pins `board_M5StampS3`, and this row is
+Row `src/FurbleBoard.cpp:180`. The image pins `board_M5StampS3`, and this row is
 what that identity maps to.
 
 | # | Fact | Value | Evidence | State |
