@@ -75,7 +75,11 @@ touch and second expander drivers are `plans/401-hal-next-board-drivers.md`.
   VENDOR-CODE-DERIVED in the header, and listed in the page's Citation gaps
   table. Keep such a block at least seven lines from any section reference, or
   the gate attributes the section to it. Write timing literals without digit
-  separators: the gate does not read `10'000` as a token.
+  separators: the gate does not read `10'000` as a token. For CST9217, an ACK
+  frame with a zero point count is no data, not a valid empty sample, matching
+  the vendor decoder (SensorLib `.cpp` lines 75 to 81). The read still
+  acknowledges it and clears the previous sample; the cover gesture returns
+  before the count check and stays a valid no-point event.
 - When two revisions of a datasheet disagree on a register the driver writes,
   follow the newer one, record both on the page and open a row for the
   difference (AXP2101 REG 84, plan 401).

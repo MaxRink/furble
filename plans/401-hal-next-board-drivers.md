@@ -91,7 +91,11 @@ ends with a reset so the part returns to dynamic mode rather than staying in
 command mode; a bad checkcode is retried with a fresh reset; a mode command is
 never sent after a failed handshake. The checks keep the vendor order, firmware
 word first. `identify()` is bounded at 434.3 ms and the test pins that spend
-exactly for a failing part.
+exactly for a failing part. An acknowledged frame that reports zero points is no
+data, as the vendor decoder treats it (`.cpp` lines 75 to 81): the read still
+acknowledges the frame and replaces the previous sample with an invalid empty
+one. A cover gesture stays valid with no points, because it returns before the
+count check.
 
 ### AXP2101 additions (`lib/hal/AXP2101.{h,cpp}`)
 
