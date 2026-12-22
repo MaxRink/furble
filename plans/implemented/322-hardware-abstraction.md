@@ -661,3 +661,14 @@ only on the Waveshare row.
 
 `Board::profile()` is still not cached. The row is a constant table entry and the
 lookup is the same switch it was.
+
+## Follow-up: the next-board drivers (plan 401)
+
+The gap table above lists BQ25896, TCA8418 and CST9217 with no pinned support.
+Plan 401 ([401-hal-next-board-drivers.md](../401-hal-next-board-drivers.md))
+adds pure drivers for those three and for the Waveshare 1.75-G's TCA9554, plus
+the AXP2101 charge current, DCDC3 and DCDC4 voltage, TS detach and battery
+monitor enables. No board wires them yet. The BQ25896 row's "no driver yet"
+reasoning no longer holds: the 2048 mA default charge current and the 40 s
+default-mode watchdog (SLUSC76C section 9.3.1) make a driver mandatory on the
+Pager, and the driver disables that watchdog.
