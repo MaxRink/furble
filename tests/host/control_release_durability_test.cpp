@@ -402,6 +402,26 @@ int main(void) {
   check(disconnected.load(), "the teardown reaches the target task and completes");
   check(waitForState(Control::STATE_IDLE, 5000), "disconnect returns to idle");
 
+  // A burst drained entirely through getCommand()'s fast path must clear the
+  // wake flag, or the next empty call sees the stale flag and returns CMD_ERROR
+  // at once instead of waiting out the 250 ms idle tick.
+  {
+    Control::Target burstTarget(camera);
+    for (int i = 0; i < 3; i++) {
+      check(burstTarget.sendCommand(Control::CMD_SHUTTER_PRESS) == pdTRUE,
+            "a burst command enters the target queue");
+    }
+    for (int i = 0; i < 3; i++) {
+      check(burstTarget.getCommand() == Control::CMD_SHUTTER_PRESS,
+            "a burst command is dequeued through the fast path");
+    }
+    const uint32_t start = nowMs();
+    check(burstTarget.getCommand() == Control::CMD_ERROR,
+          "an empty target queue returns CMD_ERROR");
+    const uint32_t elapsed = nowMs() - start;
+    check(elapsed >= 200, "an empty target queue after a burst waits the full 250 ms idle tick");
+  }
+
   // A timed-out barrier means a parked thread was never released. That is a
   // test bug and must fail loudly, never hang the suite.
   check(!Furble::TestSync::anyTimedOut(), "no sync point timed out");

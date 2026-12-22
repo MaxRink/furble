@@ -279,6 +279,9 @@ Control::cmd_t Control::Target::getCommand(void) {
   cmd_t cmd = CMD_ERROR;
   std::unique_lock<std::mutex> queueLock(m_QueueMutex);
   if (xQueueReceive(m_Queue, &cmd, 0) == pdTRUE) {
+    // The fast path consumed an item, so the wake flag is stale too. Clearing
+    // it here keeps a drained burst from making the next wait return at once.
+    m_QueueQueued = false;
     return cmd;
   }
   // Wait on the condition variable rather than a blocking xQueueReceive: the
