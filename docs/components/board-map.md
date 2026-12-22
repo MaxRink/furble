@@ -155,8 +155,8 @@ slider switches rather than dims.
   `src/FurbleIMUMotionMPU6886.cpp:54-57`).
 - StickS3: the BMI270 INT1 goes to M5PM1 GPIO 4, and the PMIC drives its own IRQ
   into SoC GPIO 13 (`src/FurbleBoard.cpp:25-27`). The firmware arms GPIO 4 as a
-  wake source before light sleep (`src/FurblePlatform.cpp:679`) and clears it
-  afterwards (`src/FurblePlatform.cpp:754`).
+  wake source before light sleep (`src/FurblePlatform.cpp:599`) and clears it
+  afterwards (`src/FurblePlatform.cpp:674`).
 
 ## I2C devices
 
@@ -170,11 +170,11 @@ slider switches rather than dims.
 | AXP2101 PMIC, CoreS3 | 0x34 | M5Unified `Power_Class`, internal bus | [axp2101.md](axp2101.md) |
 | BMI270 IMU | 0x68 | M5Unified internal bus | `src/FurbleIMUMotionBMI270.cpp:24` |
 | MPU6886 IMU | 0x68 | M5Unified internal bus | `src/FurbleIMUMotionMPU6886.cpp:18` |
-| BM8563 RTC | 0x51 | M5Unified internal bus, 400 kHz | `src/FurblePlatform.cpp:44-48` |
+| BM8563 RTC | 0x51 | M5Unified internal bus, 400 kHz | `src/FurblePlatform.cpp:49-53` |
 | M5PM1 PMIC | vendor library | M5Unified internal bus | `src/FurblePlatform.cpp:138` |
-| AXP2101 PMIC | 0x34 | `lib/hal` `RegisterBus`, future boards only | `lib/hal/AXP2101.h:30` |
+| AXP2101 PMIC | 0x34 | `I2c::Device` (`src/FurbleI2c.cpp`) on the facts bus; `lib/hal/AXP2101` drives the T-Watch Ultra and T-Beam Supreme | `lib/hal/AXP2101.h:30` |
 | BQ27220 gauge | 0x55 | `lib/hal` `RegisterBus`, future boards only | `lib/hal/BQ27220.h:30` |
-| XL9555 expander | 0x20 to 0x27 | `lib/hal` `RegisterBus`, future boards only | `lib/hal/XL9555.h:27` |
+| XL9555 expander | 0x20 to 0x27 | `I2c::Device` on the T-Watch Ultra facts bus (0x20), pin 7 the panel supply enable | `lib/hal/XL9555.h:27` |
 
 The AXP192 (0x34) and the IP5306 (0x75 on the Core, its I2C variant) are driven
 entirely by M5Unified, so their addresses appear in this repository only as the
@@ -249,34 +249,34 @@ the eight M5 display boards.
 
 The panel datasheets require 120 ms between Sleep Out and the next Sleep In, and
 M5GFX does not enforce it, so the firmware does (`include/FurbleUI.h:1136`,
-`src/FurbleUI.cpp:1847-1850,1887-1894`).
+`src/FurbleUI.cpp:1842-1845,1887-1894`).
 
 | Rule | Behaviour | Citation |
 | :--- | :--- | :--- | :--- |
-| Sleep too soon after wake | refused, and the inactivity timer retries | `src/FurbleUI.cpp:1847-1851` |
-| Wake too soon after sleep | the UI task delays the remainder, then wakes | `src/FurbleUI.cpp:1893-1900` |
-| Frame in flight | `M5.Display.waitDMA()` before `sleep()` so the panel is never commanded to sleep mid transfer | `src/FurbleUI.cpp:1866-1869` |
-| Backlight | `ESP_PM_APB_FREQ_MAX` is released only after the panel is asleep and acquired before `wakeup()`, because M5GFX restores the backlight during wakeup | `src/FurbleUI.cpp:1887-1888,1897-1898` |
+| Sleep too soon after wake | refused, and the inactivity timer retries | `src/FurbleUI.cpp:1842-1846` |
+| Wake too soon after sleep | the UI task delays the remainder, then wakes | `src/FurbleUI.cpp:1888-1895` |
+| Frame in flight | `M5.Display.waitDMA()` before `sleep()` so the panel is never commanded to sleep mid transfer | `src/FurbleUI.cpp:1861-1864` |
+| Backlight | `ESP_PM_APB_FREQ_MAX` is released only after the panel is asleep and acquired before `wakeup()`, because M5GFX restores the backlight during wakeup | `src/FurbleUI.cpp:1882-1883,1897-1898` |
 | Dim then off | `DIM_TO_OFF_MS` is 30 s, measured from the moment the display entered DIM, so activity that restores the panel also restarts the dim dwell | `include/FurbleDisplayPolicy.h:11-23` |
 
 ### LVGL buffers
 
 Both draw buffers are `MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL` because they feed
-the SPI panel and cannot live in PSRAM (`src/FurbleUI.cpp:573-585`).
+the SPI panel and cannot live in PSRAM (`src/FurbleUI.cpp:574-586`).
 
 | Rule | Value | Citation |
 | :--- | :--- | :--- | :--- |
 | Largest panel | 320x240, the bound used for clamping | `include/FurbleUIMemory.h:12-13` |
 | Partial rows divisor | 15 | `include/FurbleUIMemory.h:20` |
 | Narrow panel width | at or below 160 px | `include/FurbleUIMemory.h:23` |
-| Single buffer | narrow panels use one buffer and wait for DMA before reporting the flush complete | `include/FurbleUIMemory.h:36-38`, `src/FurbleUI.cpp:582-606` |
+| Single buffer | narrow panels use one buffer and wait for DMA before reporting the flush complete | `include/FurbleUIMemory.h:36-38`, `src/FurbleUI.cpp:583-607` |
 | Bytes per buffer | width times partial lines, halved again on a narrow panel | `include/FurbleUIMemory.h:56-64` |
-| Second buffer missing | falls back to single buffering with a warning instead of aborting | `src/FurbleUI.cpp:596-606` |
-| First buffer missing | logs and aborts, because every sdkconfig aborts on a failed allocation | `src/FurbleUI.cpp:586-591` |
+| Second buffer missing | falls back to single buffering with a warning instead of aborting | `src/FurbleUI.cpp:597-607` |
+| First buffer missing | logs and aborts, because every sdkconfig aborts on a failed allocation | `src/FurbleUI.cpp:587-592` |
 
 Why it matters: the old fixed 320x240 pair wasted 11.8 KiB on the StickS3 and
 17.3 KiB on the StickC, all of it internal DMA-capable RAM that the optional
-HTTPS server needs (`src/FurbleUI.cpp:573-579`).
+HTTPS server needs (`src/FurbleUI.cpp:574-580`).
 
 ### Brightness floor
 
@@ -357,8 +357,8 @@ output the board lacks is skipped rather than logged as a failure
 | :--- | :--- | :--- |
 | S3 native USB | USB-Serial/JTAG, and the console reads it through its own driver | `src/FurbleConsole.cpp:3894-3898` |
 | ESP32 boards | UART0 behind a USB-UART bridge, read through the same driver the IDF REPL installs | `src/FurbleConsole.cpp:3899-3902` |
-| Console capability | `FURBLE_HAS_USB_SERIAL_JTAG_CONSOLE` | `include/FurbleBoardCaps.h:58,58` |
-| VBUS sense | the Waveshare board has none, so it never infers external power | `include/FurbleBoardCaps.h:78,81` |
+| Console capability | `FURBLE_HAS_USB_SERIAL_JTAG_CONSOLE` | `include/FurbleBoardCaps.h:70,58` |
+| VBUS sense | the Waveshare board has none, so it never infers external power | `include/FurbleBoardCaps.h:91,81` |
 | Reset on port open | the S3 resets on each host port open, which the flash helper uses as the safe state transition | `CLAUDE.md`, hardware traps |
 
 ## Status LED on the Waveshare board

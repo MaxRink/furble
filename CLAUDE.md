@@ -481,14 +481,14 @@ check.
   `ESP_PM_APB_FREQ_MAX` (`components/esp_driver_rmt/src/rmt_common.c:230`).
   `src/FurbleIR.cpp` never sets `with_dma`, and furble raises the PM CPU
   maximum itself, 160 MHz by default
-  (`include/FurblePlatform.h:26-29`, `src/FurblePlatform.cpp:309`), where APB is
+  (`include/FurblePlatform.h:26-29`, `src/FurblePlatform.cpp:219`), where APB is
   80 MHz. The sdkconfig boot default is not what pins it. Setting `with_dma` on
   the S3 would swap that lock for `ESP_PM_NO_LIGHT_SLEEP` and let the 38 kHz
   carrier drift. When touching power management, audit every peripheral clock
   source.
 - Display sleep: the display releases `ESP_PM_APB_FREQ_MAX` while the panel
   sleeps and must reacquire it before `M5.Display.wakeup()`
-  (`src/FurbleUI.cpp:1885`, `src/FurbleUI.cpp:1906`). The dwell rule is per
+  (`src/FurbleUI.cpp:1880`, `src/FurbleUI.cpp:1901`). The dwell rule is per
   panel. ILI9342C needs 120 ms in both directions, Sleep Out to the next Sleep
   In and Sleep In to the next Sleep Out (V101 sections 8.2.11 and 8.2.12,
   pages 100 and 101), and the ILI9341 copy carries the same pair. ST7789V
@@ -506,13 +506,13 @@ check.
   (`src/lgfx/v1/panel/Panel_LCD.cpp:101-107`,
   `src/lgfx/v1/LGFXBase.hpp:1436-1437`), so both 120 ms waits are furble's:
   `UI::sleepDisplay()` refuses a sleep within 120 ms of the last wake
-  (`src/FurbleUI.cpp:1956-1999`) and `UI::wakeDisplay()` waits the same interval
-  (`src/FurbleUI.cpp:1872-1916`) and `UI::wakeDisplay()` waits the same interval
-  before SLPOUT (`src/FurbleUI.cpp:1900-1903`). Together they satisfy all four
+  (`src/FurbleUI.cpp:1951-1994`) and `UI::wakeDisplay()` waits the same interval
+  (`src/FurbleUI.cpp:1867-1911`) and `UI::wakeDisplay()` waits the same interval
+  before SLPOUT (`src/FurbleUI.cpp:1895-1898`). Together they satisfy all four
   panels. The 5 ms needs no separate delay: after SLPIN the next panel command
   is the SLPOUT that the wake gate holds back 120 ms, and after SLPOUT the wake
   path writes only the brightness, which is the backlight, not a panel command
-  (`src/FurbleUI.cpp:1907`, `:1911`).
+  (`src/FurbleUI.cpp:1902`, `:1906`).
 - Never hold the Control mutex across a delay. The reconnect cancel deadlock
   bricked the device (buttons and USB dead) because furble disables all M5PM1
   power button gestures at boot. A retained `DL_LOCK` is cleared only by true
@@ -576,7 +576,7 @@ check.
   invalidation logger are the diagnosis tools.
 - PSRAM (S3 and Core2): `SPIRAM_MALLOC_ALWAYSINTERNAL=4096` routes large allocations to
   PSRAM. DMA display buffers must stay `MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL`
-  (`src/FurbleUI.cpp:583-585`). That is a source requirement. The panel
+  (`src/FurbleUI.cpp:584-586`). That is a source requirement. The panel
   corruption a wrong caps set would cause is unmeasured, and on the S3
   `SOC_PSRAM_DMA_CAPABLE=1`
   (`components/soc/esp32s3/include/soc/soc_caps.h:57`), so PSRAM is not

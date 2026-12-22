@@ -14,26 +14,26 @@ by any code, and three statements about the tree are contradicted by the tree.
 
 ## Blocker: `hw.led_active_low` is handled twice
 
-`sim/hardware_model.cpp:3244` is the new row read; `sim/hardware_model.cpp:3276`
+`sim/hardware_model.cpp:3247` is the new row read; `sim/hardware_model.cpp:3279`
 is the pre-merge `cap` copy and can never run. The CI job says so:
 
 ```text
 cppcheck and clang-tidy (run 46020695181, job 140579279732)
-cppcheck sim/hardware_model.cpp:3276: warning: Identical condition
+cppcheck sim/hardware_model.cpp:3279: warning: Identical condition
 'sub=="led_active_low"', second condition is always false
 [identicalConditionAfterEarlyExit]
 FAIL: 1 static-analysis finding(s)
 ```
 
 Delete `:3114-3116` and the `board_caps_t` columns it reads
-(`sim/hardware_model.cpp:115-116`), or point `hw.ir_mark_low` (`:3280`) at the
+(`sim/hardware_model.cpp:115-116`), or point `hw.ir_mark_low` (`:3283`) at the
 row and keep one copy. As it stands the two halves of one fact are sourced
 differently, which is the duplication the plan removes for `audio`,
 `rtcBatteryBacked` and `timedWake` and leaves in place here.
 
 ## Blocker: `hw.ir_mark_level` is a constant that three scenarios claim to pin
 
-`sim/hardware_model.cpp:3233-3238` returns `"high"` without reading any row.
+`sim/hardware_model.cpp:3236-3241` returns `"high"` without reading any row.
 The rows disagree: `src/FurbleBoard.cpp:148` and `:152` set `irMarkLow = true`
 for the StickC and Plus, `:156` sets false for the Plus2.
 
@@ -91,7 +91,7 @@ by `hw.rail_boot` only".
   deviation bullet argues against the pass-1 instruction on a row that does not
   exist. The inline comment at `hw-stickc-plus2-capabilities.txt:47-49` still
   says "not battery backed", two lines above `assert hw.rtc_backed yes`.
-- `plans/351-stickc-sim-align.md:49` and `sim/hardware_model.cpp:202-206` say
+- `plans/351-stickc-sim-align.md:49` and `sim/hardware_model.cpp:205-209` say
   every committed sdkconfig is DIO including the S3. It is not:
   `sdkconfig.m5stick-s3:558` is `CONFIG_ESPTOOLPY_FLASHMODE_QIO=y`, as are
   `sdkconfig.esp32-s3-headless`, `sdkconfig.waveshare-s3-eth`,
@@ -126,7 +126,7 @@ entry are not: they invent an open question that two sources in the tree answer.
 ## Blocker: the firmware coverage claim in the PR body is wrong
 
 "`src/FurblePlatform.cpp` ... is compiled by both simulator builds" holds for
-the header only. `sim/build.sh:361-433` lists `src/*.cpp` one by one and omits
+the header only. `sim/build.sh:362-434` lists `src/*.cpp` one by one and omits
 `src/FurblePlatform.cpp`; the simulator compiles `sim/FurblePlatformSim.cpp`
 instead. The edited file is compiled by the firmware envs (CI green) and by four
 host targets (`tests/host/CMakeLists.txt:3278`, `:3326`, `:3358`), of which
@@ -206,16 +206,16 @@ branch: master `59247a76` plus the documentation edits below.
 
 | Finding | Status | Evidence |
 | --- | --- | --- |
-| `hw.led_active_low` handled twice | Fixed | One read at `sim/hardware_model.cpp:3258`, from the row. The `cap` copy and its `board_caps_t` columns are gone. `sim/driver.cpp:2399` is the separate `board.led_active_low` twin key, not a second `hw.` handler. |
-| `hw.ir_mark_level` is a constant | Fixed | `sim/hardware_model.cpp:3247-3253` returns `low` or `high` from the row's `irMarkLow`. Plan 351 records the flip probe that makes it fail (`plans/351-stickc-sim-align.md`, Review round 1). |
-| Rail boot level not modeled | Fixed | `railBootOnFor()` (`sim/hardware_model.cpp:1173`) seeds `hw.rail.on` at start and at reset (`:1807`, `:2485`), and `platform.rail` reads `hwRailOn()` (`sim/driver.cpp:2648`), not the fake receiver's flag. |
-| Plan 351 describes another tree | Fixed | The Plus2 row is stated as `rtcBatteryBacked = true` (`plans/351-stickc-sim-align.md:57`), the flash mode row names the QIO auto-detect sdkconfigs (`sim/hardware_model.cpp:199-203`, `plans/351-stickc-sim-align.md:51`), and the "not battery backed" and "still no self-wake path" comments are gone (`sim/scenarios/e2e/hw-stickc-plus2-capabilities.txt:47-52`, `sim/scenarios/e2e/hw-stickc-plus-capabilities.txt:32-34`). |
+| `hw.led_active_low` handled twice | Fixed | One read at `sim/hardware_model.cpp:3261`, from the row. The `cap` copy and its `board_caps_t` columns are gone. `sim/driver.cpp:2399` is the separate `board.led_active_low` twin key, not a second `hw.` handler. |
+| `hw.ir_mark_level` is a constant | Fixed | `sim/hardware_model.cpp:3250-3256` returns `low` or `high` from the row's `irMarkLow`. Plan 351 records the flip probe that makes it fail (`plans/351-stickc-sim-align.md`, Review round 1). |
+| Rail boot level not modeled | Fixed | `railBootOnFor()` (`sim/hardware_model.cpp:1176`) seeds `hw.rail.on` at start and at reset (`:1810`, `:2488`), and `platform.rail` reads `hwRailOn()` (`sim/driver.cpp:2648`), not the fake receiver's flag. |
+| Plan 351 describes another tree | Fixed | The Plus2 row is stated as `rtcBatteryBacked = true` (`plans/351-stickc-sim-align.md:57`), the flash mode row names the QIO auto-detect sdkconfigs (`sim/hardware_model.cpp:202-206`, `plans/351-stickc-sim-align.md:51`), and the "not battery backed" and "still no self-wake path" comments are gone (`sim/scenarios/e2e/hw-stickc-plus2-capabilities.txt:47-52`, `sim/scenarios/e2e/hw-stickc-plus-capabilities.txt:32-34`). |
 | The Tough's audio premise is false | Fixed | `sim/scenarios/e2e/hw-profile-tough.txt:11-16` cites the M5Unified `board_M5Tough` speaker setup and the host test, and keeps `hw.audio yes`. |
 | Firmware coverage claim in the PR body | Fixed | The merged PR body says `sim/build.sh` does not compile `src/FurblePlatform.cpp`, names the three host targets that do, and names the BM8563 branch follow-up (a host double for `setAlarmIRQ`, or a bench timed wake on the Plus2). |
 | Blank line inside the plan table | Fixed | No blank line remains inside the `plans/README.md` table. |
-| `verifyPlus2Timer()` does not exist | Fixed | Both sites now name `verifyBm8563Timer()` (`sim/FurblePlatformSim.cpp:386`, `sim/scenarios/e2e/hw-plus2-rtc-wake.txt:7`), defined at `src/FurblePlatform.cpp:282`. |
+| `verifyPlus2Timer()` does not exist | Fixed | Both sites now name `verifyBm8563Timer()` (`sim/FurblePlatformSim.cpp:386`, `sim/scenarios/e2e/hw-plus2-rtc-wake.txt:7`), defined at `src/FurblePlatform.cpp:192`. |
 | Dead `hwRailBootOn`, `hwIrBusy`, `hwRtcTimedAlarmBoard` and the `hwAction` duplicates | Fixed | None of the three names appears under `sim/`, and `ir-frame` and `feedback-light` are handled once, in `sim/driver.cpp:1550` and `:1558`. |
-| `hwRtcEnabled()` comment | Fixed | `sim/hardware_model.cpp:1849-1857` says it answers the caps row, not `M5.Rtc.isEnabled()`. |
+| `hwRtcEnabled()` comment | Fixed | `sim/hardware_model.cpp:1852-1860` says it answers the caps row, not `M5.Rtc.isEnabled()`. |
 | Note for the plan: twin asserts are self-checks | Fixed | `plans/351-stickc-sim-align.md`, "What the twin asserts are worth", states it once for the whole set and names the twins that compare different sources. |
 
 The record was left untracked when #555 merged. It is committed by the

@@ -27,9 +27,13 @@ Public headers for the app layer in src/, one header per module
   `src/FurbleDisplay.cpp` defines all of them. The pure decisions the panels
   share live in `Display::Detail` so `display-probe` drives the code the
   firmware runs: the SH1106 address probe (`probeAddress()`, `probePanel()`,
-  `choosePanelAddress()`), its 128x64 init stream and the paired-window rounder
-  `roundToPairs()`. A new drawing entry point goes here rather than a new
-  direct `M5.Display` call.
+  `choosePanelAddress()`), its 128x64 init stream, the panel-rail start gate
+  `panelStartAllowed()` and the paired-window rounder `roundToPairs()`.
+  `Platform::init()` records the row's panel-rail answer with
+  `Display::setPanelRailReady()`; a false value makes `Display::begin()` return
+  before `powerOn()` can enable the XL9555 panel supply or start the controller.
+  A new drawing entry point goes here rather than a new direct `M5.Display`
+  call.
 - `FurbleLilyGo.h` is the LilyGO family facts table (T-Deck, T-Watch Ultra,
   T-Beam Supreme) and the input seam. `facts()` answers the row
   `FURBLE_LILYGO_ROW` names, and `FurbleBoardCaps.h` is the only file that reads

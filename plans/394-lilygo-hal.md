@@ -4,16 +4,13 @@ Status: implemented on `feat/394-lilygo-hal`, not run on a device. Host tests,
 firmware builds and simulator scenarios pass; every number below that a bench
 must confirm is listed under UNVERIFIED.
 
-Base. This branch stacks on two unmerged branches, merged in commit `4afd1acd`:
-
-- `fix/lilygo-port-review` at `fa2e8d9c` (the LilyGO correctness fixes, plans
-  387 and 390 follow-ups);
-- `feat/401-hal-next-board-drivers` at `353c6be2` (PR #560: the AXP2101 charge
-  current, DCDC3/4, `disableTsPin()` and `enableBatteryMonitor()`, plus four new
-  drivers).
-
-The commits after `4afd1acd` are this plan's own, so they move with
-`git rebase --onto` once those two land.
+Base. This branch is rebased onto `origin/master` at `215fb934` after the
+LilyGO review fixes (#563), the HAL drivers (#560), the #531-#555 retrospective
+fixes (#558) and the intervening #556, #557, #562 and #565 changes landed. Its
+own commits are the shared I2C adapter and AXP2101 rail-plan sequencer, the
+facts-row fold and AXP2101 backend, the plan 394 documentation, the review
+fixes, and the final citation remap. The earlier `4afd1acd` merge of the two
+stacked branches is no longer part of the series.
 
 Related: [387](387-lilygo-family-port.md) (the family seam and the T-Deck and
 T-Watch Ultra ports), [390](390-tbeam-supreme-port.md) (the T-Beam port and its
@@ -169,10 +166,15 @@ The PMIC plan runs before `Display::begin()` on both boards, so the panel rail
 is up before the panel's first command. `Plan::panelStep` names the step that
 switches the panel's rail on (ALDO2, step 1, on the Ultra; ALDO1, step 5, on
 the T-Beam), and `AxpPower::panelRailUp()` is true only when the PMIC
-identified and that step read back. When it is false the platform logs it and
-never calls `Display::begin()`, so the display stays unready exactly as when
-the SH1106 probe gets no answer; the rest of the image (BLE, the remote, the
-battery) runs. A row with no PMIC (the T-Deck) is not gated.
+identified and that step read back. The platform records that answer with
+`Display::setPanelRailReady()` and never calls `Display::begin()` when it is
+false. `Display::begin()` itself refuses before `powerOn()` when the rail is
+not ready, and `powerOn(false)` returns before enabling the XL9555 panel output
+or driving the shared-bus selects. The UI's fallback `Display::begin()` is
+compiled only for the simulator, so firmware cannot bypass the gate and enable
+the panel supply into an unpowered panel. The display stays unready exactly as
+when the SH1106 probe gets no answer; the rest of the image (BLE, the remote,
+the battery) runs. A row with no PMIC (the T-Deck) is not gated.
 
 ### The power key as an input
 
@@ -323,8 +325,11 @@ owner that cleared them.
 - **The panel is gated on its rail, not on the whole plan.** The Ultra's old
   `powerOn()` refused the panel when any rail failed; now only the panel step
   counts (`panelRailUp()`), on the T-Beam too, which used to try the OLED with
-  no PMIC. `powerOn()` still returns false, and the panel stays off, when the
-  Ultra's XL9555 panel enable does not take (two attempts).
+  no PMIC. `Display::setPanelRailReady()` and `Display::begin()` hold that gate,
+  the UI fallback is simulator-only, and `powerOn(false)` refuses before any
+  side effect, so a failed rail never enables the Ultra's XL9555 panel output.
+  `powerOn(true)` still returns false, and the panel stays off, when that
+  expander enable does not take (two attempts).
 - **M5.BtnPWR is no longer fed on the T-Beam.** Nothing on a LilyGO input path
   reads it; the power key reaches the UI through `Buttons`, and the long press is
   timed there. `getPWRClickCount()` still counts short presses.
@@ -360,6 +365,12 @@ owner that cleared them.
   panel step of both plans, the power key decoder (a click in one poll, a
   bouncing press that ends held, a bouncing release, the long press latch, a
   late short latch) and the `Buttons` role each image's row names.
+- `lilygo-power`: the production LilyGO device I/O on the T-Watch Ultra
+  against a host I2C double. `powerOn(false)` returns false with no bus opened,
+  no I2C transfer and no GPIO driven, so the XL9555 panel output is never
+  enabled on a failed rail; `powerOn(true)` writes the XL9555 output and
+  direction registers for pin 7 and drives the shared-bus selects high.
+  `display-probe` also pins the `Display::Detail::panelStartAllowed()` gate.
 - `board-profile-lilygo-twatch-ultra`: the Ultra row's battery caps and both
   power-off columns. `board-profile-tbeam` keeps its row.
 - Simulator: the Ultra's `hardware_model` row now carries the AXP2101 gauge, VBUS
@@ -367,37 +378,40 @@ owner that cleared them.
 
 ## Verification
 
-Run on this branch, macOS, 2026-11-29, after the review fixes:
+Run on this branch, macOS, 2026-12-23, after the review fixes and the rebase
+onto `215fb934`:
 
-- Host: `ctest` 242 of 242 pass, including the five new targets;
-  `hal-drivers` is 443 checks. `tools/run_sanitized_host_tests.sh --clean`
-  passes 238 of 238 under ASan and UBSan.
+- Host: `ctest` 248 of 248 pass, including the new `lilygo-power` target;
+  `hal-drivers` is 444 checks. `python3 -m unittest
+  tests.test_sim_profile_sdkconfig tests.test_stack_budget` passes 37 of 37.
+  The sanitized host suite was not rerun in this pass.
 - Mutation checks: making a failed step stop the plan, and dropping the REG 49
   drain, fail `axp-power` (five assertions between them); reading a bounced
   press as a tap again fails five `lilygo-family` assertions; a panel gate
-  that ignores the failed step fails `axp-power`.
-- Firmware, the six LilyGO envs clean-built with `check_size_budget.py` and
-  `stack_budget.py` passing, then `pio run -t clean`:
+  that ignores the failed step fails `axp-power`; enabling the XL9555 or any
+  other side effect on a failed rail fails `lilygo-power`.
+- Firmware, the three release envs rebuilt with `check_size_budget.py` and
+  `stack_budget.py` passing:
 
   | Env | Flash | DRAM | IRAM |
   | :--- | ---: | ---: | ---: |
-  | `lilygo-tbeam-supreme` | 1,904,592 / 3,145,728 | 46,772 / 48,128 | 112,640 / 113,664 |
-  | `lilygo-tbeam-supreme-debug` | 2,319,728 / 3,145,728 | 51,876 / 53,248 | 132,096 / 133,120 |
-  | `lilygo-twatch-ultra` | 1,918,656 / 6,291,456 | 47,188 / 49,152 | 112,384 / 115,712 |
-  | `lilygo-twatch-ultra-debug` | 2,333,392 / 6,291,456 | 52,300 / 54,272 | 132,096 / 136,192 |
-  | `lilygo-tdeck` | 1,921,616 / 6,291,456 | 47,472 / 49,152 | 114,944 / 115,712 |
-  | `lilygo-tdeck-debug` | 2,338,336 / 6,291,456 | 52,716 / 54,272 | 135,168 / 136,192 |
+  | `lilygo-tbeam-supreme` | 1,920,368 / 3,145,728 | 46,868 / 48,128 | 112,640 / 113,664 |
+  | `lilygo-twatch-ultra` | 1,934,368 / 6,291,456 | 47,292 / 49,152 | 112,640 / 115,712 |
+  | `m5stick-c` | 1,545,248 / 1,740,800 | 55,420 / 56,320 | 114,024 / 114,688 |
 
-  `m5stick-s3` (1,898,928 bytes) and `m5stack-core2` (1,946,880 bytes) passed
-  both budgets before the review fixes; every review change in shared sources
-  sits under `FURBLE_LILYGO_BOARD` or `FURBLE_HAS_AXP2101_HAL`. No LilyGO ELF
-  carries `i2c_driver_install` or `check_i2c_driver_conflict`, so the legacy
-  and new I2C drivers are never linked together.
+  `derive_sim_heap.py --env lilygo-tbeam-supreme` gives static DRAM 46872 and
+  derived free 195400, synced into `sim/coverage/board_heap.json` and
+  `sim/coverage/memory_budget.json`. The debug and T-Deck envs were not rebuilt
+  in this pass.
+
+  No LilyGO ELF carries `i2c_driver_install` or `check_i2c_driver_conflict`,
+  so the legacy and new I2C drivers are never linked together.
 - Simulator, the three LilyGO binaries with `SDL_VIDEODRIVER=dummy`:
   `board-row-tdeck`, `tdeck-keyboard-nav`, `tdeck-gps-sd` (with
   `FURBLE_SIM_SD=1`, its declared capability), `board-row-twatch-ultra`,
-  `tbeam-supreme-l76k` and `tbeam-supreme-m10s` pass. They stay uncertified in
-  the manifest, because no CI job builds a LilyGO simulator.
+  `tbeam-supreme-l76k` and `tbeam-supreme-m10s` passed on the earlier branch
+  run; they were not rebuilt in this final pass and stay uncertified in the
+  manifest, because no CI job builds a LilyGO simulator.
 - `tools/check_datasheet_citations.py` and `tools/check_doc_citations.py`: 0
   errors. `tools/pre_review.py --base origin/master`: 14 gates pass.
 - No device has run any of it.
@@ -455,7 +469,7 @@ fixed on this branch:
 | Id | Finding | Resolution |
 | :--- | :--- | :--- |
 | S1 | The vendor does detach TS on the T-Beam: `PMU->init()` runs XPowersLib `initImpl()` `disableTSPinMeasure()`, and Meshtastic records abnormal charging otherwise | Fixed. `TBEAM_PLAN.ts` is `TsPin::DETACH`; the plan comment, this plan and the plan 390 follow-up are corrected. Verified in the review's copies of `XPowersAXP2101.tpp` line 3023 and Meshtastic `Power.cpp` lines 1325 to 1327, and in LS1 `LoRaBoards.cpp` line 69 |
-| S2 | Nothing read `failedSteps`, though the header said the Ultra keeps its panel dark | Fixed. `Plan::panelStep` and `panelRailUp()` gate `Display::begin()`; `axp-power` and `lilygo-family` pin it |
+| S2 | Nothing read `failedSteps`, though the header said the Ultra keeps its panel dark | Fixed. `Plan::panelStep` and `panelRailUp()` gate `Display::begin()`; the platform records the answer with `Display::setPanelRailReady()`, `Display::begin()` refuses before `powerOn()` when the rail is down, the UI fallback is simulator-only, and `LilyGo::powerOn(false)` returns before the XL9555 panel enable or any select. `axp-power`, `lilygo-family`, `lilygo-power` and `display-probe` pin it |
 | S3 | REG 64 resets on a PMIC POR only, so a previous firmware's charge target survives | Fixed. `AXP2101::setChargeVoltage()` (REG 64, DS 6.13.2.62) with `hal-drivers` cases and `Plan::chargeMillivolts`; 4.2 V on both boards. The Ultra's vendor value 4288 is not a step and SensorLib writes nothing for it, so 4.2 V is both the shipped and the cell-safe value. The Ultra's TS measurement is set explicitly by `enableTsMeasure()`. UNVERIFIED 2 is restated |
 | N1 | The adapter claimed it takes no power management lock | Fixed in `include/FurbleI2c.h` and above: the driver holds `ESP_PM_NO_LIGHT_SLEEP` per transfer, which is what an XTAL-clocked transfer needs and does not touch the DFS trap |
 | N2 | Both edges in one poll read as a tap with the level released, so a bouncing press lost its hold | Fixed. The short and long press latches rebuild the level, with five new decoder cases |

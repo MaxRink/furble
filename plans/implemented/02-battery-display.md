@@ -42,12 +42,12 @@ Out of scope:
 - `include/FurbleUI.h:337`, declare `void addBatteryMenu(const menu_t &parent);`.
 - `src/FurbleUI.cpp:53-77`, add the `m_BatteryStr` entry to `UI::m_Menu`. It sits
   under Power, which is a scrolling page, so `{0, 0}` is fine.
-- `src/FurbleUI.cpp:1857-1956`, add `addBatteryMenu` following the
+- `src/FurbleUI.cpp:1852-1951`, add `addBatteryMenu` following the
   `addDisplayMenu` layout, and add the style roller to the Power page created by
   PR01.
 - `include/FurblePlatform.h:53`, `M5PM1 m_M5PM1;`. Add battery accessors on
   `Platform` so the UI never talks to the PMIC directly.
-- `src/FurblePlatform.cpp:36-41`, the `FURBLE_M5STICKS3` block where `m_M5PM1`
+- `src/FurblePlatform.cpp:40-46`, the `FURBLE_M5STICKS3` block where `m_M5PM1`
   is begun. The retry helper belongs next to it.
 - `include/FurbleSettings.h:16-29` and `:145-148`, enum and `storage_type`.
 - `src/FurbleSettings.cpp:11-24` and `:186-227`, table row and default.
@@ -93,7 +93,7 @@ the screen lock message box, and have the 250 ms timer render the cached values.
 ### Board backends
 
 Use the runtime `M5.getBoard()` switch pattern already used at
-`src/FurbleUI.cpp:96-110` and `src/FurblePlatform.cpp:26-34`. Do not compile out
+`src/FurbleUI.cpp:96-110` and `src/FurblePlatform.cpp:30-38`. Do not compile out
 board paths.
 
 - AXP192 boards, `board_M5StickC`, `board_M5StickCPlus`, `board_M5StackCore2`:
@@ -116,7 +116,7 @@ The M5PM1 sleeps after an I2C idle period, configured with `setI2cSleepTime`.
 The vendor documentation states that the first communication after that sleep
 fails and only wakes the chip. So every read path on the S3 must retry once:
 issue the transaction, and on failure repeat it. Put this in one helper in
-`Platform` and use it for every M5PM1 access. `src/FurblePlatform.cpp:99` already
+`Platform` and use it for every M5PM1 access. `src/FurblePlatform.cpp:73` already
 calls `m_M5PM1.btnGetState()` every update and checks for `M5PM1_OK`, so the
 failure mode is already reachable in the current code.
 

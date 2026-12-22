@@ -112,13 +112,13 @@ visible in the UI log and in the console.
 
 Callers, all checked:
 
-- `UI::doPowerOff()` (`src/FurbleUI.cpp:13695-13748`) already treated a false return
+- `UI::doPowerOff()` (`src/FurbleUI.cpp:13681-13734`) already treated a false return
   as "stay alive": it logs `Power off failed, resuming.`, restores the PM1
   watchdog and clears `m_PoweringOff`. No change was needed.
 - `Platform::powerOffUntil()` forwards a `seconds == 0` request to `powerOff()`
   and propagates false. Its timed path already fails closed for a row with
   `TimedWake::NONE` (`Timed wake is unsupported on this board`,
-  `src/FurblePlatform.cpp:854`), so the Waveshare row cannot reach a timed
+  `src/FurblePlatform.cpp:858`), so the Waveshare row cannot reach a timed
   sleep either.
 - `UI::processAutoOff()` and `UI::processLowBattery()` both return early when
   the row's `canPowerOff` is false, so the timer cannot reach a refusal on the
