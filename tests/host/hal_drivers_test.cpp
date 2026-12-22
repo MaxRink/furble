@@ -1555,7 +1555,8 @@ void testCst9217Frames(void) {
   check(!CST9217::decodeFrame(frame).valid, "cst9217 more than two points is invalid");
   frame[5] = 0x80;  // count 0, bit 7 is not part of the count
   t = CST9217::decodeFrame(frame);
-  check(t.valid && t.count == 0, "cst9217 zero points is a valid empty frame");
+  check(!t.valid && t.count == 0,
+        "cst9217 zero points is invalid no-data, matching the vendor decoder");
   std::copy(std::begin(one), std::end(one), frame);
   frame[4] = 0x80;
   t = CST9217::decodeFrame(frame);
@@ -1647,6 +1648,13 @@ void testCst9217(void) {
   touch.events.clear();
   check(panel.read(t) && !t.valid && touch.events.back() == "write D0 00 AB",
         "cst9217 a frame without new data is acknowledged and reported invalid");
+  // An acknowledged frame that carries the marker but zero points is no data:
+  // the read still acknowledges it and the previous sample does not survive.
+  touch.frames.push_back({0x06, 0, 0, 0, 0, 0, 0xAB, 0, 0, 0, 0, 0, 0, 0, 0});
+  t.valid = true;
+  t.count = 1;
+  check(panel.read(t) && !t.valid && t.count == 0,
+        "cst9217 a zero-point ACK frame replaces the previous touch with no data");
 
   FakeTouch dead;
   CST9217 deadPanel(dead);

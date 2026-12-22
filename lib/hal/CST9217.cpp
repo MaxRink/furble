@@ -135,7 +135,10 @@ CST9217::Touch CST9217::decodeFrame(const uint8_t (&frame)[FRAME_BYTES]) {
     return touch;
   }
   const uint8_t count = frame[5] & 0x7FU;
-  if (count > MAX_POINTS) {
+  // The vendor decoder rejects zero as well (SensorLib cpp lines 75 to 81): an
+  // ACK marker with no reported points is no data, not a valid empty sample.
+  // The cover gesture above returns before this, so it stays a valid event.
+  if ((count == 0) || (count > MAX_POINTS)) {
     return touch;
   }
   touch.valid = true;
