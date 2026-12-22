@@ -286,8 +286,12 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   power on, maps `display()` windows through the rotation and widens them to
   the PTL minimum through the pure helpers in `include/FurblePanelFacts.h`,
   bounds its BUSY_N wait at twice the 3 s full refresh and logs an expiry, and
-  keeps no row buffer on the caller's stack. Compile-check all four classes with
-  `PLATFORMIO_BUILD_FLAGS=-DFURBLE_COMPILE_PANEL_DRIVERS` on `lilygo-tdeck`
+  keeps no row buffer on the caller's stack. A failed wait aborts the transfer
+  before the command BUSY_N would swallow, `sendFullFrame()` refreshes with
+  `CMD_DRF` only after both planes landed, and a failed refresh keeps
+  `m_RangeOld`/`_range_mod` so the next `display()` resends them; `uc8253-panel`
+  runs those paths against host M5GFX doubles. Compile-check all four classes
+  with `PLATFORMIO_BUILD_FLAGS=-DFURBLE_COMPILE_PANEL_DRIVERS` on `lilygo-tdeck`
   (plans/402).
 - `FurbleEthernet.cpp` owns the W5500 RESETn pulse. The pinned ESP-IDF W5500
   PHY hardcodes 100 us in `w5500_reset_hw()`, so the transport drives a 500 us

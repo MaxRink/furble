@@ -242,3 +242,34 @@ Follow-up after the pre-push review (section 3a), 2026-11-28:
   RAM 47,384 bytes).
 - `check_doc_citations.py` 0 errors; `pre_review.py --base origin/master` 14
   gates pass.
+
+## 8. Published-head review follow-up, 2026-12-11
+
+The Copilot review of `684a7277` left three threads on the UC8253 class; the
+first was fixed on the published head in `de4242c4` and the second was already
+addressed by that commit. The third was only partly addressed, so this follow-up
+finishes it. Rows and evidence are in
+[402-review-feedback.md](402-review-feedback.md).
+
+- `sendFullFrame()` now issues `CMD_DRF` after the OLD and NEW transfers and
+  records the send time, so the initial frame actually reaches the glass.
+- `powerOn()` returns false and leaves `m_PoweredOn` false when the wait before
+  PON expires, so the next `display()` retries it.
+- `execTransfer()` and `closeTransfer()` return false when a BUSY_N wait
+  expires, aborting before commands the controller would ignore and keeping
+  `m_RangeOld`/`_range_mod` for the next refresh.
+
+Verification, 2026-12-22:
+
+- `uc8253-panel` compiles `src/FurblePanels.cpp` with
+  `FURBLE_COMPILE_PANEL_DRIVERS=1` against `tests/host/uc8253_stubs/` and passes,
+  together with `panel-facts`. Reverting the source to the published head fails
+  the retry and no-ignored-command assertions.
+- Not run here: the `pio run -e lilygo-tdeck` compile check and the simulator.
+  This machine's `pio` shim has no interpreter, and no board enables the class,
+  so CI does not compile this code either until one does. The host target is the
+  only compiler check of the class on this machine.
+- Open risk: the driver has one framebuffer, so a retry after a failed OLD
+  transfer sends the current buffer even if a newer draw already overwrote the
+  pixels. `uc8253_panel_test` verifies the retry sequence, not the bytes a panel
+  would show.

@@ -277,8 +277,8 @@ class PanelUC8253: public lgfx::Panel_HasBuffer {
                              uint_fast16_t &ys,
                              uint_fast16_t &xe,
                              uint_fast16_t &ye);
-  void execTransfer(uint8_t cmd, const lgfx::range_rect_t &range, bool invert = false);
-  void closeTransfer(void);
+  bool execTransfer(uint8_t cmd, const lgfx::range_rect_t &range, bool invert = false);
+  bool closeTransfer(void);
   void writeCdi(bool newOnly);
   bool powerOn(void);
   bool startController(void);

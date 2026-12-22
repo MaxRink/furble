@@ -164,9 +164,9 @@ void PanelUC8253::sendFullFrame(void) {
   m_RangeOld.left = 0;
   m_RangeOld.right = _cfg.panel_width - 1;
   m_RangeOld.bottom = _cfg.panel_height - 1;
-  execTransfer(CMD_DTM2, m_RangeOld);
-  closeTransfer();
-  if (waitBusy()) {
+  // Both transfers and the refresh wait must succeed before the dirty range is
+  // dropped; a failure leaves m_RangeOld set so the next refresh resends OLD.
+  if (execTransfer(CMD_DTM2, m_RangeOld) && closeTransfer() && waitBusy()) {
     _bus->writeCommand(CMD_DRF, 8);
     m_SendMs = lgfx::millis();
     clearRange(_range_mod);
@@ -260,13 +260,16 @@ void PanelUC8253::display(uint_fast16_t x, uint_fast16_t y, uint_fast16_t w, uin
   if (!m_PoweredOn && !powerOn()) {
     return;
   }
-  closeTransfer();
+  // Retry the previous frame's OLD data before any NEW data. A failure keeps
+  // m_RangeOld and _range_mod set, so the next display() retries both.
+  if (!closeTransfer()) {
+    return;
+  }
   while (lgfx::millis() - m_SendMs < REFRESH_GAP_MS) {
     lgfx::delay(1);
   }
   if (getEpdMode() == lgfx::epd_mode_t::epd_quality) {
-    execTransfer(CMD_DTM2, _range_mod, true);
-    if (!waitBusy()) {
+    if (!execTransfer(CMD_DTM2, _range_mod, true) || !waitBusy()) {
       return;
     }
     _bus->writeCommand(CMD_DRF, 8);
@@ -275,10 +278,11 @@ void PanelUC8253::display(uint_fast16_t x, uint_fast16_t y, uint_fast16_t w, uin
     while (lgfx::millis() - sent < REFRESH_GAP_MS) {
       lgfx::delay(1);
     }
-    execTransfer(CMD_DTM1, _range_mod, true);
+    if (!execTransfer(CMD_DTM1, _range_mod, true)) {
+      return;
+    }
   }
-  execTransfer(CMD_DTM2, _range_mod);
-  if (!waitBusy()) {
+  if (!execTransfer(CMD_DTM2, _range_mod) || !waitBusy()) {
     return;
   }
   m_RangeOld = _range_mod;
@@ -482,14 +486,18 @@ bool PanelUC8253::readPixel(uint_fast16_t x, uint_fast16_t y) {
   return (_buf[idx >> 3] & (0x80 >> (idx & 7))) != 0;
 }
 
-void PanelUC8253::execTransfer(uint8_t cmd, const lgfx::range_rect_t &range, bool invert) {
+bool PanelUC8253::execTransfer(uint8_t cmd, const lgfx::range_rect_t &range, bool invert) {
   // Whole banks, and at least two banks and two rows, as PTL requires
   // (UC8253-DS page 37). The data below covers exactly the same window.
   const Panel::PtlWindow win = Panel::ptlWindow(range.left, range.top, range.right, range.bottom,
                                                 _cfg.panel_width, _cfg.panel_height);
   const Panel::PtlBytes ptl = Panel::ptlBytes(win);
 
-  (void)waitBusy();
+  // A command sent while BUSY_N is low is ignored (UC8253-DS page 46), so a
+  // failed wait must stop the transfer before the window or the data go out.
+  if (!waitBusy()) {
+    return false;
+  }
 
   _bus->writeCommand(CMD_PTIN, 8);
   _bus->writeCommand(CMD_PTL, 8);
@@ -497,7 +505,9 @@ void PanelUC8253::execTransfer(uint8_t cmd, const lgfx::range_rect_t &range, boo
     _bus->writeData(byte, 8);
   }
 
-  (void)waitBusy();
+  if (!waitBusy()) {
+    return false;
+  }
 
   _bus->writeCommand(cmd, 8);
   const int32_t bytes = ((win.xe - win.xs) >> 3) + 1;
@@ -512,18 +522,24 @@ void PanelUC8253::execTransfer(uint8_t cmd, const lgfx::range_rect_t &range, boo
       _bus->writeBytes(row, bytes, true, true);
     }
   }
+  return true;
 }
 
-void PanelUC8253::closeTransfer(void) {
+bool PanelUC8253::closeTransfer(void) {
   if (m_RangeOld.empty()) {
-    return;
+    return true;
   }
   while (lgfx::millis() - m_SendMs < REFRESH_GAP_MS) {
     lgfx::delay(1);
   }
-  execTransfer(CMD_DTM1, m_RangeOld);
+  if (!execTransfer(CMD_DTM1, m_RangeOld)) {
+    // Keep the old range: the controller never received this OLD frame, so the
+    // next refresh must send it again before the NEW data.
+    return false;
+  }
   clearRange(m_RangeOld);
   _bus->wait();
+  return true;
 }
 
 void PanelUC8253::updateTransferredRect(uint_fast16_t &xs,
@@ -536,7 +552,9 @@ void PanelUC8253::updateTransferredRect(uint_fast16_t &xs,
   const int32_t x2 = (xe & ~7) + 7;
 
   if (m_RangeOld.horizon.intersectsWith(x1, x2) && m_RangeOld.vertical.intersectsWith(ys, ye)) {
-    closeTransfer();
+    // A failed OLD transfer keeps m_RangeOld, so display() sends it again
+    // before the NEW data instead of dropping the frame it could not place.
+    (void)closeTransfer();
   }
   _range_mod.top = std::min<int32_t>(ys, _range_mod.top);
   _range_mod.left = std::min<int32_t>(x1, _range_mod.left);

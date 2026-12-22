@@ -3492,6 +3492,19 @@ add_executable(panel_facts_test panel_facts_test.cpp)
 target_include_directories(panel_facts_test PRIVATE ${FURBLE_ROOT}/include)
 target_compile_options(panel_facts_test PRIVATE -Wall -Wextra -Werror)
 
+# The UC8253 class itself, compiled from the production source against minimal
+# M5GFX doubles. No board enables it yet, so the firmware build compiles none of
+# it; this target is where the BUSY_N and refresh contracts run.
+add_executable(uc8253_panel_test
+               uc8253_panel_test.cpp
+               ${FURBLE_ROOT}/src/FurblePanels.cpp)
+target_include_directories(uc8253_panel_test BEFORE PRIVATE
+                           ${CMAKE_CURRENT_SOURCE_DIR}/uc8253_stubs
+                           ${CMAKE_CURRENT_SOURCE_DIR}/settings_stubs
+                           ${FURBLE_ROOT}/include)
+target_compile_definitions(uc8253_panel_test PRIVATE FURBLE_COMPILE_PANEL_DRIVERS=1)
+target_compile_options(uc8253_panel_test PRIVATE -Wall -Wextra -Werror)
+
 # Platform::powerOff() refuses a board row without a power-off path. The
 # decision is PlatformPolicy::powerOffAction(), so the test links the real board
 # table and pins the refusal per row.
@@ -3512,6 +3525,7 @@ if(BUILD_TESTING)
   add_test(NAME board-profile-cores3 COMMAND board_profile_cores3_test)
   add_test(NAME display-probe COMMAND display_probe_test)
   add_test(NAME panel-facts COMMAND panel_facts_test)
+  add_test(NAME uc8253-panel COMMAND uc8253_panel_test)
   add_test(NAME platform-power-off COMMAND platform_power_off_test)
   add_test(NAME platform-wake COMMAND platform_wake_test)
   foreach(mode protocols psram-fallback queue-timeout unsupported)
