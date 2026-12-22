@@ -39,7 +39,7 @@ strongest argument for the whole feature.
 
 The phone writes a location and time record. furble feeds it into the existing
 geotag path, which ends at `Control::updateGPS()`
-(`include/FurbleControl.h:89`, `src/FurbleControl.cpp:193`). Cameras see no
+(`include/FurbleControl.h:257`, `src/FurbleControl.cpp:821`). Cameras see no
 difference. `Camera::updateGeoData()` is unchanged.
 
 ### 1.2 Status monitor
@@ -65,7 +65,7 @@ on a small screen, and for saving and restoring a whole configuration.
 
 The phone can press and release the shutter and focus. This maps directly onto
 `Control::sendCommand()` with the existing `cmd_t` values
-(`include/FurbleControl.h:13-22`). The phone becomes a second remote for the
+(`include/FurbleControl.h:14-39`). The phone becomes a second remote for the
 remote. This is useful when furble is mounted on the rig and the user is not.
 
 ## 2. Scope and non-goals
@@ -200,7 +200,7 @@ it only uses `age_ms` to start the staleness clock at the correct point.
 furble already has one authority on GPS freshness. `GPS::update()` runs on a 1 s
 LVGL timer, checks `location.age() < MAX_AGE_MS` with `MAX_AGE_MS = 30 s`
 (`include/FurbleGPS.h:38`), sets `m_HasFix`, drives the status bar icon, and
-calls `Control::updateGPS()` (`src/FurbleControl.cpp:766`).
+calls `Control::updateGPS()` (`src/FurbleControl.cpp:821`).
 
 The companion service does not call `Control::updateGPS()` directly. It hands
 the record to `Furble::GPS` through a new method, for example
@@ -247,7 +247,7 @@ typedef struct __attribute__((packed)) {
 ```
 
 `control_state` and `ivl_state` are the existing enums
-(`include/FurbleControl.h:24-37`, `include/FurbleUI.h:105-111`). Do not
+(`include/FurbleControl.h:41-54`, `include/FurbleUI.h:105-111`). Do not
 renumber them for the wire. Instead, copy them into fixed wire constants in the
 protocol document and map explicitly, so a future refactor of the internal enum
 cannot silently change the protocol.
@@ -336,7 +336,7 @@ uint8  op       // 0 shutter release, 1 shutter press, 2 focus press,
 uint16 hold_ms  // op 4 only
 ```
 
-Mapping to `Control::sendCommand()` (`include/FurbleControl.h:174`):
+Mapping to `Control::sendCommand()` (`include/FurbleControl.h:210`):
 
 | op | command |
 |---|---|
@@ -352,7 +352,7 @@ Rules:
 - Reject if `Control::getState()` is not `STATE_ACTIVE`. A remote trigger with
   no camera connected is a user error, not a queue entry.
 - Rate limit to ten commands per second. The `Control` queue is 32 entries deep
-  and each target queue is 8 (`include/FurbleControl.h:57,135`). A misbehaving
+  and each target queue is 8 (`include/FurbleControl.h:74,135`). A misbehaving
   phone must not be able to fill them.
 - Deadman release. If the companion link drops while the shutter is held by a
   companion press, send `CMD_SHUTTER_RELEASE`. The same applies to focus. This
@@ -690,7 +690,7 @@ Verified before inclusion.
 
 Furble source, for the interfaces this design attaches to:
 
-- `include/FurbleControl.h:13-22` command enum, `:84` `sendCommand`, `:89` `updateGPS`
+- `include/FurbleControl.h:37-46` command enum, `:97` `Target::sendCommand`, `:110` `Target::updateGPS`
 - `lib/furble/Camera.h:50-68` `gps_t` and `timesync_t`
 - `src/FurbleGPS.cpp:120-123` S3 sleep lock, `:161-192` fix validation and dispatch
 - `include/FurbleGPS.h:38` `MAX_AGE_MS`

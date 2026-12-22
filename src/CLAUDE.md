@@ -23,17 +23,25 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   interactive disconnect posts one no-op `CMD_ERROR`, or every cancel holds
   the connect gate for up to a tick (plan 317).
   A per-target queue of 8 bounds every camera command except a shutter or focus
-  release, which takes the oldest waiting command's slot instead of being
-  dropped, and only when that command is a request: a release already in the
-  queue is never displaced, because on Lumix, Sony, Canon EOS Smart, Nikon
-  Remote, Ricoh and DJI a focus release does not let go of the shutter, so the
-  two release kinds are not interchangeable (plans 374 and 546). The press a
-  release ends was already delivered and no vendor driver times the hold out, so
-  the release is the one command a full queue must not lose. A release is still
-  refused when it arrives with another release at the head of the queue, which
-  that release already covers. Both sides stay non-blocking and the queue never
-  grows. Every producer posts under `m_Mutex`, which is what keeps the
-  check-and-send atomic; `sendCommand` carries that contract. A queued
+  release, which takes the slot of the oldest waiting GPS update, or failing
+  that the oldest waiting request, instead of being dropped, wherever that
+  request sits, and goes to the tail. A release already in the queue is kept,
+  because on Lumix, Sony, Canon EOS Smart, Nikon Remote, Ricoh and DJI a focus
+  release does not let go of the shutter, so the two release kinds are not
+  interchangeable (plans 374 and 546). Only a queue of
+  releases alone gives one up, and only one that a later release of the same
+  kind repeats, so a full queue never refuses a release. The press a release
+  ends was already delivered and no vendor driver times the hold out, so the
+  release is the one command a full queue must not lose. The selection is
+  `Target::makeRoomForRelease()`. Both sides stay non-blocking and the queue
+  never grows. Every producer posts under `m_Mutex`, which is what keeps the
+  check-and-send atomic; `sendCommand` carries that contract. The producer side
+  and the target task's `getCommand()` also share `Target::m_QueueMutex`, so a
+  dequeue cannot interleave with the drain and re-send and reverse the waiting
+  order. The task waits on the `m_QueueWake` condition variable under that
+  mutex (the wait releases it), never in a blocking queue receive, so a
+  producer is never stalled by the consumer and the 250 ms idle tick is
+  unchanged. A queued
   `CMD_DISCONNECT` refuses every later command, so a release cannot evict it.
 - The simulator UI loop calls its post-`lv_task_handler` hook only after the
   real production UI handler returns. Keep this hook observational: it may
@@ -158,7 +166,7 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   (`components/esp_driver_rmt/src/rmt_common.c:230`), and `ESP_PM_APB_FREQ_MAX`
   appears nowhere in `esp_driver_rmt`. `createChannel()` never sets `with_dma`.
   furble raises the PM CPU maximum itself, 160 MHz by default
-  (`include/FurblePlatform.h:26-29`, `src/FurblePlatform.cpp:97`), and APB is
+  (`include/FurblePlatform.h:26-29`, `src/FurblePlatform.cpp:309`), and APB is
   80 MHz at that maximum, so the 38 kHz carrier holds. The divisor is
   fixed at channel creation, before the lock is taken, so this only holds while
   APB is already 80. Setting `with_dma` on the S3 would swap the lock for

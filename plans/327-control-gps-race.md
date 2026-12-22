@@ -6,7 +6,7 @@
 is the UI loop and not `GPS::task()`: `GPS::startService()` registers an LVGL
 timer for display builds and `vUITask()` calls it inline in headless ones, both
 from `app_main`'s task, while `GPS::task()` only reads the receiver and publishes
-the fix. It walked `m_Targets` with no lock from `src/FurbleControl.cpp:677`. That vector is mutated
+the fix. It walked `m_Targets` with no lock from `src/FurbleControl.cpp:673`. That vector is mutated
 under `m_Mutex` by four other paths. Line numbers in this section are those of
 the parent commit, `dc5be70f`; PR #477 touched documentation only, so
 `src/FurbleControl.cpp` is byte-identical to `b57f0118` there:
@@ -110,7 +110,7 @@ is the parent commit's unlocked loop.
 | `ctest -R "^(control|tx-power)"`, no `-E fuzz` | 40 of 40 tests pass |
 
 The no-fix race reports are the same defect the parent-commit runs recorded: the
-read side is `Control::updateGPS()` at `FurbleControl.cpp:699` reading
+read side is `Control::updateGPS()` at `FurbleControl.cpp:673-674` reading
 `_M_start`/`_M_finish` through `vector::begin()`/`end()`, and the write side is
 `addActive()`'s `push_back` reallocation in
 `__emplace_back_slow_path`/`__swap_out_circular_buffer`. The guard is what
@@ -143,7 +143,7 @@ as the defect's location and not as a line in the current file.
   ownership move is actually wanted.
 - **Open: the target-side GPS handoff.** `Target::m_GPS` and `m_Timesync` are
   written by `updateGPS()` under `m_Mutex` and read by the target task in the
-  `CMD_GPS_UPDATE` case with no lock (`FurbleControl.cpp:278`). That is a
+  `CMD_GPS_UPDATE` case with no lock (`FurbleControl.cpp:347-349`). That is a
   separate, pre-existing race that predates this fix and is unchanged by it: the
   write is now serialized against other `Control` tasks, not against the target
   task's read. Fixing it needs a per-target handoff (a queue payload or a

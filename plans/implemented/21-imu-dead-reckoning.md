@@ -340,7 +340,7 @@ Camera checks, Fujifilm only, the only hardware available:
 2. Let the hold expire, take another frame. Confirm no position is written and
    nothing else breaks.
 3. Confirm the on request path still works while held. Watch for the
-   `updateGeoData` log line at `src/FurbleControl.cpp:64`.
+   `updateGeoData` log line at `src/FurbleControl.cpp:65`.
 4. Repeat with Fix Hold off. Behaviour must match master.
 5. Ten frame run alternating live and held, then compare all ten EXIF positions
    against a phone reference track. Report the largest error.

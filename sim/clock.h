@@ -1,6 +1,7 @@
 #ifndef FURBLE_SIM_CLOCK_H
 #define FURBLE_SIM_CLOCK_H
 
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <exception>
@@ -100,11 +101,16 @@ class SchedulerConditionVariable {
       wait(lock);
     }
   }
+  template <typename Rep, typename Period, typename Predicate>
+  bool wait_for(std::unique_lock<std::mutex> &lock,
+                const std::chrono::duration<Rep, Period> &rel_time,
+                Predicate ready);
   void wait(std::unique_lock<std::mutex> &lock);
   void notify_one(void);
   void notify_all(void);
 
  private:
+  bool waitTimed(std::unique_lock<std::mutex> &lock, uint32_t deadline, uint32_t timeout_ms);
   void notifyLocked(bool all);
 
   SchedulerConditionWaiter *m_Waiters = nullptr;
@@ -127,6 +133,37 @@ constexpr uint32_t clockElapsed(uint32_t now, uint32_t since) {
 /** Return true when a clock deadline has been reached, including equality. */
 constexpr bool clockDeadlineReached(uint32_t now, uint32_t deadline) {
   return Furble::Time::deadlineReached(now, deadline);
+}
+
+template <typename Rep, typename Period, typename Predicate>
+bool SchedulerConditionVariable::wait_for(std::unique_lock<std::mutex> &lock,
+                                          const std::chrono::duration<Rep, Period> &rel_time,
+                                          Predicate ready) {
+  auto millis = std::chrono::duration_cast<std::chrono::milliseconds>(rel_time);
+  if (millis < rel_time) {
+    millis += std::chrono::milliseconds(1);
+  }
+  const long long count = millis.count();
+  const uint32_t timeout =
+      count <= 0 ? 0
+                 : (count > static_cast<long long>(UINT32_MAX) ? UINT32_MAX
+                                                               : static_cast<uint32_t>(count));
+  if (ready()) {
+    return true;
+  }
+  if (timeout == 0) {
+    return false;
+  }
+  const uint32_t deadline = Furble::Sim::clockMillis() + timeout;
+  while (!ready()) {
+    if (!waitTimed(lock, deadline, timeout)) {
+      return ready();
+    }
+    if (Furble::Sim::clockDeadlineReached(Furble::Sim::clockMillis(), deadline)) {
+      return ready();
+    }
+  }
+  return true;
 }
 
 }  // namespace Furble::Sim

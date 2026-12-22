@@ -37,7 +37,7 @@ The premise is right and most of the hardware research is right: every pin I cou
 * Every Ultra pin: QSPI SCLK 40 / D0 38 / D1 39 / D2 42 / D3 45 / CS 41 / RST 37, I2C 3/2, I2S 9/10/11, SD CS 21, shared SPI 35/33/34, GNSS 43/44/PPS 13, BOOT GPIO0, expander enable 7. Source: `LilyGoLib/variants/lilygo_twatch_ultra/pins_arduino.h`.
 * Ultra addresses, rails and cell: AXP2101 0x34, XL9555 0x20, ALDO1 SD, ALDO2 display, BLDO1 GNSS, BLDO2 speaker, VRTC GNSS backup, 1100 mAh. Source: `LilyGoLib/docs/hardware/lilygo-t-watch-ultra.md`.
 * `Board::compiledProfile()` keeps the M5 side in an adapter: the LilyGO arms name no M5 symbol, and `M5.getBoard()` stays in `src/FurbleBoard.cpp`, a declared adapter. `check_coupling_ratchet.py --base origin/master`: clean.
-* `sdCsPin` is consistent on every row: all nine rows specify 27 initialisers, the new rows carry 39 and 21, every M5 row carries -1, and the targets that compile the table build with `-Wall -Wextra -Werror` (`tests/host/CMakeLists.txt:3118`, `:3132`), so a short initialiser would fail rather than quietly default the pin to 0.
+* `sdCsPin` is consistent on every row: all nine rows specify 27 initialisers, the new rows carry 39 and 21, every M5 row carries -1, and the targets that compile the table build with `-Wall -Wextra -Werror` (`tests/host/CMakeLists.txt:3123`, `:3137`), so a short initialiser would fail rather than quietly default the pin to 0.
 
 ### What I ran
 

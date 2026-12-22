@@ -45,7 +45,7 @@ The return value is "at least one target took it", so a single target that
 refuses the command reads as `pdFALSE` to the caller.
 
 The queue that matters is `Control::Target::m_Queue`, 8 entries
-(`include/FurbleControl.h:98`), and the drop is in `Control::Target::sendCommand`
+(`include/FurbleControl.h:121`), and the drop is in `Control::Target::sendCommand`
 (lines 102 to 137 of `src/FurbleControl.cpp` on the base commit):
 
 ```
@@ -123,7 +123,7 @@ Producer and consumer rates bound the window.
 
 - The UI loop runs on `app_main`'s task, which ESP-IDF starts at priority 1 and
   no sdkconfig in this tree overrides. A target task runs at priority 3
-  (`src/FurbleControl.cpp:1423`) and the control task at 4
+  (`src/FurbleControl.cpp:1494`) and the control task at 4
   (`src/main.cpp:529`).
 - Because a runnable target task preempts the UI, the queue holds at most one
   command in normal operation. It can only build a backlog while the target task
@@ -136,7 +136,7 @@ Producer and consumer rates bound the window.
   `m_IdleTimeout = 700` in 10 ms units).
 - In those seconds the producers keep posting. At the fastest intervalometer
   settings one command leaves per 100 ms tick, so 8 slots is 800 ms. A 1 Hz GPS
-  fan-out adds one per second (`src/FurbleControl.cpp:276-278`), and a
+  fan-out adds one per second (`src/FurbleControl.cpp:347-349`), and a
   multi-connect session shares one radio across up to three queues, which
   multiplies each command's latency by the number of cameras.
 
@@ -158,7 +158,7 @@ release that gets through. That makes case 1 the damaging one, and it is why the
 intervalometer and the shutter lock matter even though they are not the busiest
 producers.
 
-`allConnectedLocked` (`src/FurbleControl.cpp:826-856`) is not part of this. It
+`allConnectedLocked` (`src/FurbleControl.cpp:881-911`) is not part of this. It
 decides whether the machine stays `STATE_ACTIVE`; it does not gate the send and
 does not drop anything. The other refusal in `sendCameraCommand` is a target
 whose link is down, which is intended: the press went with the connection.
@@ -273,7 +273,7 @@ Why it is safe:
   every driver above ignores.
 - `m_InFlight` stays exact. One reservation is taken at entry, one retires for
   the evicted item (the same rule the `CMD_DISCONNECT` drain uses at
-  `src/FurbleControl.cpp:132-135`), and one retires only if the release still
+  `src/FurbleControl.cpp:136-139`), and one retires only if the release still
   fails. `Target::idle()` (`971-974`) and `waitForCameraCommands()` (`976`)
   therefore keep their meaning, which the deep-sleep release wait depends on.
 - Two attempts, because another producer can take the freed slot between the
@@ -284,7 +284,7 @@ Why it is safe:
   target task exits on it, and losing it hangs `disconnect()` until its cap.
   Posting a teardown therefore sets `Target::m_DisconnectPending` before the
   drain, and every other command is refused from then on
-  (`src/FurbleControl.cpp:144-150`). The drain then leaves exactly one item, so
+  (`src/FurbleControl.cpp:148-154`). The drain then leaves exactly one item, so
   no release can ever find a disconnect at the front to evict, and no producer
   can race work past the flag into the window between the drain and the
   front insert. That also makes the existing "Reset guarantees space" claim
@@ -404,3 +404,68 @@ No hardware gate is satisfied or claimed. Which model stays stuck, and for how
 long, after a real dropped release is untested, and no vendor's camera was
 attached to this branch. The fix does not depend on the answer: the command is
 no longer lost for any of the nine vendor paths in the table above.
+
+## Follow-up: a release of the other kind behind a queued release
+
+State: fixed on master by the #531-#555 retrospective follow-up. Found by the
+retrospective review of #546.
+
+The #546 rule refused an incoming release whenever the head of a full queue was
+a release, and justified that with "the release already queued covers the
+press that is held". That holds only when both are the same kind. Behind a
+queued shutter release, a refused focus release left focus held on Sony, where
+a focus release is `FOCUS_UP` and a shutter release `SHUTTER_UP`, and on every
+other body where the two kinds differ. The same rule also refused a release
+when a press of its own kind waited behind the queued release, which left that
+press held after the drain. Only Fujifilm, which writes one frame for both
+releases, hid it, and step 7 of the test asserted the refusal.
+
+The rule now lives in `Control::Target::makeRoomForRelease()`
+(`src/FurbleControl.cpp:194`). It takes the queue out, drops the oldest GPS
+update, or failing that the oldest other request, wherever it sits, puts the
+rest back in order and appends the release. A GPS update goes first because it
+only re-sends the stored fix, so a newer fix loses nothing, while a press is a
+shot the user asked for. A queue
+that holds only releases gives up the oldest release that a later release of
+the same kind repeats, which leaves the camera in the same state after the
+drain; eight releases of two kinds always repeat one, so a full queue never
+refuses a release. Every producer still holds `Control::m_Mutex`, so no slot
+is taken between the receives and the sends. The `sendCommand` contract in
+`include/FurbleControl.h`, `src/CLAUDE.md`, `include/CLAUDE.md`,
+`docs/console-commands.md` and the wiki copy now say this.
+
+Evidence: `control-release-durability` step 7 queues the shutter release, a
+focus press and six presses, and now expects the focus release to be accepted,
+15 shutter writes (dropping the newest press instead of the oldest request
+would be 14) and the shutter release still first in the journal. Step 7b fills
+the queue with eight focus releases and expects a shutter release to be
+accepted with 9 writes. Step 7c interleaves two GPS updates with three shots
+and expects 13 writes, where dropping the first press would be 11. Against
+master's `src/FurbleControl.cpp` the test fails across steps 7 to 7c, and the
+rule that dropped the oldest request without preferring a GPS update fails
+step 7c with 11 writes; with the fix it passes.
+
+## Follow-up: the dequeue cannot interleave with the rearrangement
+
+The published-head review found that `Control::m_Mutex` only excludes
+producers. The target task's `getCommand()` could dequeue between any two
+non-blocking receives in `makeRoomForRelease()`, so an item that was ahead of
+the stolen one was re-sent behind it once the drain finished: `[A, B, C]` with
+`A` requeued after the task took `B` executes `B` before `A`.
+
+`Target` now has an `m_QueueMutex` that `sendCommand()` (and with it the drain
+and re-sends) and the target task's receive both take, so the rearrangement is
+atomic with respect to the dequeue. Lock order is `Control::m_Mutex` then
+`m_QueueMutex`; the target task takes only the second. The target task waits on
+an `m_QueueWake` condition variable under the mutex, never in a blocking queue
+receive, so a producer is never stalled by the consumer and the 250 ms idle
+tick is unchanged.
+
+Evidence: `control-release-durability` step 7d parks the target after a
+delivered press, fills the queue with a focus press, a shutter press, five more
+presses and a GPS update the eviction prefers, and installs a callback on the
+new `release_queue_first_removed` sync point that unparks the task mid-drain.
+The first three shutter writes must be focus press `{01 00}`, shutter press
+`{01 00}`, `{02 00}`; with the consumer's `m_QueueMutex` removed the test fails
+exactly that assertion (the shutter press is delivered first), and with the
+lock restored it passes.

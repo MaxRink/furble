@@ -63,7 +63,7 @@ Verified current state:
 - `lib/furble/Camera.h:175-178` declares `onConnect` and `onDisconnect` as
   `override final`. `onConnParamsUpdateRequest` is not overridden, so the NimBLE
   default applies today.
-- `src/FurbleControl.cpp:41-80` is the per camera task loop that dispatches
+- `src/FurbleControl.cpp:42-81` is the per camera task loop that dispatches
   `CMD_SHUTTER_PRESS`, `CMD_SHUTTER_RELEASE`, `CMD_FOCUS_PRESS`,
   `CMD_FOCUS_RELEASE` and `CMD_GPS_UPDATE`.
 - `lib/furble/Fujifilm.cpp:28-31` sets `m_GeoRequested` from a notification on
@@ -132,7 +132,7 @@ Snap to fast:
 - Do it before the write, not after the button press is queued. The queue path is
   `UI` to `Control::sendCommand()` to `Control::Target::sendCommand()` to
   `Control::Target::task()`. The earliest reliable point is
-  `src/FurbleControl.cpp:165-179`, where the state machine fans a command out to
+  `src/FurbleControl.cpp:713-731`, where the state machine fans a command out to
   every target. Renegotiate there, then dispatch.
 - Renegotiation is not instant. It takes at least one connection interval and the
   peer must accept. Measure the real cost. If it exceeds the interval saved, keep

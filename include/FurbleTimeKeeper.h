@@ -215,11 +215,14 @@ class TimeKeeper {
    * Predict the wall clock at a timed power-on and write the record the board
    * keeps across it.
    *
-   * Call immediately before arming a timed wake. The record is free to write:
+   * Call at the instant the timed wake is armed, never after a wait: the
+   * prediction is the clock at this call plus the interval, so any delay
+   * between arming and this call makes the adopted clock run fast by that
+   * much, outside the uncertainty it reports. The record is free to write:
    * it belongs in the board's power-off retained memory, never in NVS, so a
    * timelapse cycle cannot turn a timed wake into a flash write.
    *
-   * @param programmed_seconds the interval the caller is about to arm
+   * @param programmed_seconds the interval the caller armed
    * @param buffer receives up to TimeKeeperPolicy::RECORD_BYTES bytes
    * @param capacity size of buffer
    * @return bytes written, or 0 when no record was produced and the next boot

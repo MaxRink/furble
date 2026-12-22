@@ -2,6 +2,7 @@
 #define FURBLE_CONTROL_H
 
 #include <atomic>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -13,7 +14,23 @@
 
 #include "FurbleReconnectBackoff.h"
 
+#if defined(FURBLE_SIM) && !defined(FURBLE_SIM_NO_SCHED_MUTEX)
+// FURBLE_SIM only, and a type alias only: the simulator substitutes a
+// condition variable that reports its wait to the scheduler. Target::getCommand()
+// waits here for a producer on another task, and a host wait the scheduler
+// cannot see would keep that producer from getting the turn (issue 289).
+// Firmware, the host tests and FURBLE_SIM_NO_SCHED_MUTEX all compile
+// std::condition_variable, so the shipping path is unchanged.
+#include "clock.h"
+#endif
+
 namespace Furble {
+
+#if defined(FURBLE_SIM) && !defined(FURBLE_SIM_NO_SCHED_MUTEX)
+using target_queue_condition_t = Sim::SchedulerConditionVariable;
+#else
+using target_queue_condition_t = std::condition_variable;
+#endif
 
 class Control {
  public:
@@ -57,19 +74,25 @@ class Control {
      * Send one command to this target's queue without blocking.
      *
      * Caller must hold Control::m_Mutex. Every producer of this queue does, and
-     * that lock, not the queue, is what makes the rules below atomic: the
-     * CMD_DISCONNECT drain and the m_DisconnectPending check sit in the same
-     * critical section as every other producer's check and send, and no producer
-     * can take a slot this side just freed. A caller that posts here without the
-     * lock voids both guarantees.
+     * that lock, not the queue, is what makes the disconnect rule and the
+     * pending check atomic: the CMD_DISCONNECT drain and the m_DisconnectPending
+     * check sit in the same critical section as every other producer's check
+     * and send, and no producer can take a slot this side just freed. A caller
+     * that posts here without the lock voids both guarantees.
+     *
+     * Both this side and the target task's getCommand() also take
+     * m_QueueMutex, so a dequeue cannot land between makeRoomForRelease()'s
+     * non-blocking drain and its re-sends. That is what keeps the waiting
+     * commands in their original order.
      *
      * Every request is bounded by the queue and refused when it is full. A
-     * shutter or focus release is not: it displaces the oldest waiting command
-     * instead, because the press it ends has already been delivered and no
-     * vendor driver times that hold out, so losing the release leaves the shutter
-     * held (plan 374). A queued release is never displaced, so the one command a
-     * full queue still refuses is a release that finds another release at the
-     * head of the queue (plan 546).
+     * shutter or focus release is not: it displaces the oldest waiting GPS
+     * update, or failing that the oldest waiting request, and goes to the tail, because the press
+     * it ends has already been delivered and no vendor driver times that hold out, so losing the
+     * release leaves the shutter held (plan 374). A queued release is displaced only when the queue
+     * holds nothing but releases, and then only one that a later release of the same kind repeats,
+     * because a focus release and a shutter release are not interchangeable (plan 546). Eight
+     * releases of two kinds always repeat one, so a full queue never refuses a release.
      */
     BaseType_t sendCommand(cmd_t cmd);
 
@@ -80,7 +103,7 @@ class Control {
      * calls this in the same critical section, which is what keeps the target
      * alive across the call. That is a lifetime contract, not reader
      * synchronization: the target task reads both fields with no lock in the
-     * CMD_GPS_UPDATE case (FurbleControl.cpp:278), so that read stays the
+     * CMD_GPS_UPDATE case (FurbleControl.cpp:347-349), so that read stays the
      * handoff race recorded in plan 327. Pure member assignment, so it must
      * never grow a radio call, a heap allocation or a delay.
      */
@@ -97,7 +120,20 @@ class Control {
    private:
     static constexpr UBaseType_t m_QueueLength = 8;
 
+    /** sendCommand()'s full-queue path for a release. Caller holds m_Mutex and m_QueueMutex. */
+    BaseType_t makeRoomForRelease(cmd_t cmd);
+
     QueueHandle_t m_Queue = NULL;
+    // Serializes the producer-side queue drain/re-send with the target task's
+    // dequeue. Without it a command the target takes halfway through a
+    // rearrangement is re-sent behind the items that were behind it, reversing
+    // their execution order. Lock order: Control::m_Mutex, then this.
+    std::mutex m_QueueMutex;
+    // Wakes the target task's getCommand() when a producer has queued an item.
+    // Guarded by m_QueueMutex; one flag covers every item posted before the
+    // task takes it, and the consumer receives under the lock.
+    target_queue_condition_t m_QueueWake;
+    bool m_QueueQueued = false;
     std::atomic<uint32_t> m_InFlight {0};
     // Set when CMD_DISCONNECT is queued and read by every other producer. Once
     // the teardown is on the queue nothing may follow it: the target task exits

@@ -1107,11 +1107,15 @@ int cmdCompanion(int argc, char **argv) {
   return fail("usage: companion password set <pw> | clear | status");
 }
 
-void printProvisionDeferred(const char *name) {
-  // These fields are intentionally accepted by the shared parser before their
-  // companion or MQTT backends land. Never print their values: this includes
-  // PSKs and passwords.
+void printProvisionMqttField(const char *name) {
+  // An MQTT image applies the four MQTT fields as settings 57 to 60
+  // (Provision::apply()); an image without the backend parses them and
+  // applies nothing. Never print their values: this includes the password.
+#if defined(FURBLE_MQTT) && FURBLE_MQTT
+  printf("provision: %s applied\n", name);
+#else
   printf("provision: %s parsed (not applied; backend pending #53)\n", name);
+#endif
 }
 
 void reloadProvisionSetting(uint8_t wireId) {
@@ -1164,6 +1168,19 @@ void reloadProvisionSetting(uint8_t wireId) {
     case Settings::NTP_SERVER:
       WiFi::reloadNtp();
       break;
+#if defined(FURBLE_MQTT) && FURBLE_MQTT
+    // The provisioning path writes the same settings the `settings set` path
+    // does, so it owes the same live reload: a running enabled client keeps the
+    // old URI and credentials in its cache until this runs.
+    case Settings::MQTT:
+    case Settings::MQTT_URI:
+    case Settings::MQTT_USER:
+    case Settings::MQTT_PASS:
+    case Settings::MQTT_BASE:
+    case Settings::MQTT_HA:
+      MQTT::getInstance().reloadSetting();
+      break;
+#endif
 #if defined(FURBLE_WEBUI) && FURBLE_WEBUI
     case Settings::WEB_UI:
       WebUI::getInstance().reloadSetting();
@@ -1231,16 +1248,16 @@ int cmdProvision(int argc, char **argv) {
     printf("provision: companion_password applied\n");
   }
   if (bundle.mqttUri.has_value()) {
-    printProvisionDeferred("mqtt_uri");
+    printProvisionMqttField("mqtt_uri");
   }
   if (bundle.mqttUsername.has_value()) {
-    printProvisionDeferred("mqtt_username");
+    printProvisionMqttField("mqtt_username");
   }
   if (bundle.mqttPassword.has_value()) {
-    printProvisionDeferred("mqtt_password");
+    printProvisionMqttField("mqtt_password");
   }
   if (bundle.mqttBaseTopic.has_value()) {
-    printProvisionDeferred("mqtt_base_topic");
+    printProvisionMqttField("mqtt_base_topic");
   }
   for (const auto &field : bundle.settings) {
     const auto *setting = Settings::getByWireId(field.wireId);

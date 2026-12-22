@@ -45,8 +45,8 @@ Verified current state:
 - `lib/furble/Camera.cpp:14-19` calls `NimBLEDevice::setPower(m_Power)` again on
   every connect, with the log line "Connected, adjusting transmit power to %d".
 - `lib/furble/Camera.cpp:27-30` stores the level passed to `connect()`.
-- `src/FurbleControl.cpp:106` passes `m_Power`, set by
-  `Control::setPower()` at `src/FurbleControl.cpp:1810` from the UI slider at
+- `src/FurbleControl.cpp:494` passes `m_Power`, set by
+  `Control::setPower()` at `src/FurbleControl.cpp:1865` from the UI slider at
   `src/FurbleUI.cpp:12447`.
 - `src/FurbleUI.cpp:2002-2047` is the TX Power page: a slider with range 0 to 2
   that saves on `LV_EVENT_RELEASED`.
@@ -77,7 +77,7 @@ added it.
   from `ble_gap_conn_rssi()` and returns 0 when the client is not connected.
   Treat 0 as "no sample" and skip that round.
 - Sample every 5 seconds from the control task loop
-  (`src/FurbleControl.cpp:135-187`), which already wakes every 50 ms. Do not add
+  (`src/FurbleControl.cpp:615-739`), which already wakes every 50 ms. Do not add
   a new task.
 - Smooth the samples. Use an exponentially weighted moving average with a small
   weight so a single bad packet does not step the power.

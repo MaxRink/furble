@@ -432,7 +432,7 @@ with a calendar RTC chip still seed from it on every boot.
 
 `ntp sync` fails with `NTP needs WiFi, an IP address and an enabled setting`
 when the WiFi station is not up, so a board on Ethernet only cannot sync this way
-(`src/FurbleConsole.cpp:2410-2418`).
+(`src/FurbleConsole.cpp:2565-2571`).
 
 ## provision
 
@@ -443,10 +443,17 @@ even all-hex string is read as hex and anything else as padded or unpadded
 standard base64.
 
 On success the command prints `provision: decoded <n> bytes as hex` or
-`base64`, then one line per applied field. On failure it prints
+`base64`, then one line per applied field. The four MQTT fields print
+`provision: mqtt_uri applied` and the like in an MQTT image, which stores them
+as settings 57 to 60 and reloads the live client cache through the same
+`MQTT::reloadSetting()` the `settings set` path uses, so a running client picks
+the new URI and credentials up without a reboot (`src/FurbleConsole.cpp:1121`).
+In an image without MQTT the fields print
+`provision: mqtt_uri parsed (not applied; backend pending #53)` and count as
+deferred (`src/FurbleConsole.cpp:1110-1119`). On failure it prints
 `error: provision: <code> at offset <n>` for a text or record decode error, or
 `error: provision: <reason>` with the failing wire id for an apply error, and
-returns 1 (`src/FurbleConsole.cpp:1173-1249`). A batch that stops on a refused
+returns 1 (`src/FurbleConsole.cpp:1202-1236`). A batch that stops on a refused
 NVS write also prints
 `provision: <n> field(s) applied, <m> field(s) deferred, 1 field(s) failed`, so
 the counts stay visible and no field is claimed as applied.
@@ -456,7 +463,7 @@ One provisioning line must fit the console line limit. The console runs at most
 buffer with `strlcpy()`. A longer line is refused with
 `error: line longer than 255 bytes, command not run` and is never handed to the
 command, so an oversized blob cannot be clipped into a shorter bundle that
-still applies (`src/FurbleConsole.cpp:3796-3797`). With the 17-character
+still applies (`src/FurbleConsole.cpp:3966-3971`). With the 17-character
 `provision base64:` prefix that leaves about 178 blob bytes per line.
 
 The [web installer](https://maxrink.github.io/furble/) sends this command over
@@ -519,14 +526,17 @@ The record layout, the tag numbers, the size limits and every error code are in
   command uses `OperationRequest {0x01, 0x01}` for capture with autofocus.
 - A full per-camera command queue makes room for a release instead of dropping
   it, because a lost release leaves the camera holding the shutter. It displaces
-  the oldest waiting command, and only if that command is a press or another
-  request: a release already in the queue is never displaced, since on most
-  cameras the two release kinds are not interchangeable and a focus release does
-  not let go of the shutter. A press displaced that way fires nothing, and the
-  release behind it is harmless. The one command a full queue can still refuse
-  is a release that arrives with another release at the head of the queue, which
-  the queued release already covers; `shutter` and `focus` then report the
-  failure.
+  the oldest waiting GPS update, which the next fix replaces, or failing that
+  the oldest waiting press, wherever it sits in the queue, and puts the release
+  at the tail. A release already in the queue is kept, since on
+  most cameras the two release kinds are not interchangeable: a focus release
+  does not let go of the shutter, and a shutter release does not end a held half
+  press. A press displaced that way fires nothing, and the release behind it is
+  harmless. Only a queue that holds nothing but releases gives one up, and then
+  only a release that a later one of the same kind repeats. A full queue
+  therefore never refuses a release. The rearrangement is atomic with the
+  target task's dequeue, so the commands that stay queued keep their order and
+  an item ahead of the eviction cannot end up behind one that was behind it
 
 These enqueue camera commands directly. They bypass the button-mode dispatch and
 the shutter-lock state, so use them to trigger the camera, not to test the

@@ -1837,11 +1837,11 @@ answers `esp_get_free_heap_size()` and `esp_get_minimum_free_heap_size()` from
 which this follow-up now makes mean internal plus PSRAM. Pointing the shim at
 `MALLOC_CAP_DEFAULT` was reviewed and deferred, because a scenario plausibly
 moves and the simulator suite cannot be run in this environment. The two
-consumers are `src/FurbleUI.cpp:12208-12209`, which renders
+consumers are `src/FurbleUI.cpp:12523-12524`, which renders
 `"Heap:\n%lu B, min %lu B"` into the About and Device info rows
-(`src/FurbleUI.cpp:12213`, `:12216`), and `src/FurbleConsole.cpp:2523-2524`,
+(`src/FurbleUI.cpp:12528`, `:12531`), and `src/FurbleConsole.cpp:2678-2679`,
 the `heap` and `heap_min` console lines. The StickS3 profile seeds 8 MiB of
-PSRAM (`sim/hardware_model.cpp:557-561`, `:727-732`), so the rendered number
+PSRAM (`sim/hardware_model.cpp:1998-2000`, `:2496-2499`), so the rendered number
 would grow from five digits to seven on the `about` page, and
 `sim/scenarios/bughunt/page-matrix.txt:275`, `:280` and `:284` assert
 `ui.cut_labels 0` there, which is "no label lost any of its own text". That

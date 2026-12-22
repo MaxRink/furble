@@ -695,6 +695,26 @@ void conditionNotifierTask(void *argument) {
   state.notifierDone.store(true);
 }
 
+struct TimedConditionWaitState {
+  Furble::Sim::SchedulerConditionVariable condition;
+  std::mutex mutex;
+  bool ready = false;
+  std::atomic<bool> outcome {false};
+  std::atomic<bool> done {false};
+};
+
+void timedConditionWaiterTask(void *argument) {
+  auto &state = *static_cast<TimedConditionWaitState *>(argument);
+  bool outcome = false;
+  {
+    std::unique_lock<std::mutex> lock(state.mutex);
+    outcome = state.condition.wait_for(lock, std::chrono::milliseconds(250),
+                                       [&state]() { return state.ready; });
+  }
+  state.outcome.store(outcome);
+  state.done.store(true);
+}
+
 }  // namespace
 
 int main() {
@@ -1017,6 +1037,64 @@ int main() {
     if (xTaskCreate(conditionWaiterTask, "cond-early", 0, &early, kControlPriority, &earlyWaiter)
             != pdPASS
         || !waitFor(early.waiterDone) || early.woken.load() != 1) {
+      return fail(__LINE__);
+    }
+  }
+  furble_sim_stop_all_tasks();
+  furble_sim_reset_tasks();
+
+  // A timed condition wait is a scheduler block too, and its deadline is on
+  // the simulator's virtual clock.
+  {
+    TimedConditionWaitState timed;
+    const std::string expectedDeadline =
+        "deadline_ms=" + std::to_string(Furble::Sim::clockMillis() + 250);
+    TaskHandle_t timedWaiter = nullptr;
+    if (xTaskCreate(timedConditionWaiterTask, "cond-timed", 0, &timed, kControlPriority,
+                    &timedWaiter)
+            != pdPASS
+        || !waitForBlocked(timedWaiter)) {
+      return fail(__LINE__);
+    }
+    std::string timedDump;
+    const bool timedReported =
+        waitUntil("timed condition report", [&timedDump, expectedDeadline]() {
+          timedDump.clear();
+          furble_sim_report_tasks(timedDump);
+          return timedDump.find("wait=condition") != std::string::npos
+                 && timedDump.find(expectedDeadline) != std::string::npos;
+        });
+    if (!timedReported) {
+      return fail(__LINE__);
+    }
+    advanceClock(249);
+    if (timed.done.load()) {
+      return fail(__LINE__);
+    }
+    advanceClock(1);
+    if (!waitFor(timed.done) || timed.outcome.load()) {
+      return fail(__LINE__);
+    }
+  }
+  furble_sim_stop_all_tasks();
+  furble_sim_reset_tasks();
+
+  // A notify before the deadline wakes the timed waiter and reports true.
+  {
+    TimedConditionWaitState notified;
+    TaskHandle_t notifiedWaiter = nullptr;
+    if (xTaskCreate(timedConditionWaiterTask, "cond-timed-notify", 0, &notified, kControlPriority,
+                    &notifiedWaiter)
+            != pdPASS
+        || !waitForBlocked(notifiedWaiter)) {
+      return fail(__LINE__);
+    }
+    {
+      const std::lock_guard<std::mutex> lock(notified.mutex);
+      notified.ready = true;
+      notified.condition.notify_all();
+    }
+    if (!waitFor(notified.done) || !notified.outcome.load()) {
       return fail(__LINE__);
     }
   }

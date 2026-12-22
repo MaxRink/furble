@@ -51,8 +51,18 @@ bool isHTTPSUrl(const char *url) {
     }
   }
   const char *authority = url + (sizeof(HTTPS_PREFIX) - 1);
-  if ((authority[0] == '\0') || (authority[0] == '/') || (authority[0] == '?')
-      || (authority[0] == '#')) {
+  // The host is what follows the last '@' in the authority and precedes any
+  // port, so `https://@/x` and `https://:443/x` name no host even though their
+  // authority is not empty.
+  const char *host = authority;
+  for (const char *cursor = authority;
+       (*cursor != '\0') && (*cursor != '/') && (*cursor != '?') && (*cursor != '#'); cursor++) {
+    if (*cursor == '@') {
+      host = cursor + 1;
+    }
+  }
+  if ((host[0] == '\0') || (host[0] == '/') || (host[0] == '?') || (host[0] == '#')
+      || (host[0] == ':')) {
     return false;
   }
   for (const char *cursor = url; *cursor != '\0'; cursor++) {
@@ -177,9 +187,14 @@ Handler::Result Handler::handle(const Request &request, const Meta &meta) {
       if ((url[0] == '\0') || !isHTTPSUrl(url)) {
         return refuse(Refusal::InvalidSource, Action::Check);
       }
+      // A check during a transfer would overwrite the version and the
+      // update-available answer the running update reports, and with a real
+      // source it would fetch a manifest on the MQTT owner task mid-download.
+      if (m_Engine.busy()) {
+        return refuse(Refusal::Busy, Action::Check);
+      }
 
-      Conditions conditions = m_Context.conditions();
-      conditions.updateBusy = m_Engine.busy();
+      const Conditions conditions = m_Context.conditions();
       if (!conditions.linkReady) {
         return refuse(Refusal::LinkDown, Action::Check);
       }
@@ -374,7 +389,11 @@ bool Handler::fetchAvailable(const char *url, Source::Available &available) {
 }
 
 void Handler::rememberUrl(const char *url) {
-  copyBounded(m_LastUrl, url);
+  // A bare `check` re-checks m_LastUrl itself, and memcpy onto itself is
+  // undefined.
+  if (url != m_LastUrl) {
+    copyBounded(m_LastUrl, url);
+  }
 }
 
 void Handler::copyVersion(char (&destination)[STATUS_VERSION_BYTES], const char *source) const {

@@ -126,4 +126,4 @@ follow whatever they decide, not decide it first.
 - [M5Stack M5StickC Plus2, SPM1423 microphone](https://docs.m5stack.com/en/core/M5StickC%20PLUS2)
 - [M5Stack Core2, SPM1423 PDM microphone](https://docs.m5stack.com/en/core/core2)
 - [M5Stack Core Basic, no microphone listed](https://docs.m5stack.com/en/core/basic)
-- Furble source: `include/FurbleControl.h:13-22`, `src/FurbleUIIntervalometer.cpp`
+- Furble source: `include/FurbleControl.h:14-39`, `src/FurbleUIIntervalometer.cpp`

@@ -241,3 +241,50 @@ No radio and no browser are needed. The whole browser half runs under Node.
   the broker connection and Home Assistant discovery.
 - Confirm the companion password set this way authenticates, and that the panel
   renders no credential value.
+
+## Follow-up: MQTT fields reported as deferred on MQTT builds
+
+State: fixed on master by the #531-#555 retrospective follow-up. Found by the
+retrospective review of #537.
+
+With `FURBLE_MQTT`, `Provision::apply()` stores the four MQTT fields as
+settings 57 to 60 and counts them applied, but `cmdProvision()` still printed
+`provision: mqtt_uri parsed (not applied; backend pending #53)` for each of them
+on every build. The installer only sends MQTT fields when `BOARD_HAS_MQTT` is
+true, and its parser fails a step with a deferred field, so every MQTT
+provisioning run reported a failure for fields that had been applied.
+
+`printProvisionMqttField()` (`src/FurbleConsole.cpp:1110`) now prints
+`provision: mqtt_uri applied` and the like in an MQTT image and keeps the
+deferred line without one. `web-installer/provision.js` accepts the four
+applied names. `docs/console-commands.md` and its wiki copy describe both
+lines.
+
+Evidence: `console-commands-mqtt` is a new host target that compiles the same
+console suite with `FURBLE_MQTT=1` against an MQTT client double
+(`tests/host/console/FurbleMQTT.h`). Its provisioning case asserts the four
+applied lines, no deferred line, the `8 field(s) applied, 0 field(s) deferred`
+summary and the broker and base topic in the real Settings store; the plain
+`console-commands` target keeps the deferred assertions. The twin also covers
+the `mqtt` and `ota` commands, which no host target compiled before. The
+installer test `an MQTT image's applied MQTT fields are a success` covers the
+parser.
+
+## Follow-up: provisioning reloads the live MQTT cache
+
+The published-head review found that the provisioning path reported the four
+MQTT fields as `applied` but did not reload the running MQTT service. A
+provisioned URI or credential was persisted while the cached client
+configuration kept the old value until a later manual reload or reboot,
+whereas `settings set` already calls `MQTT::reloadSetting()` for those types.
+
+`reloadProvisionSetting()` now routes `Settings::MQTT`, `MQTT_URI`,
+`MQTT_USER`, `MQTT_PASS`, `MQTT_BASE` and `MQTT_HA` through the same
+`MQTT::reloadSetting()` call, under the MQTT-image guard, so the `applied`
+line means what it says.
+
+Evidence: the MQTT client double counts `reloadSetting()` calls, and
+`console-commands-mqtt` records the count before its provisioning blob and
+requires it to increase. With the new cases removed the test fails at
+"provisioned MQTT fields reload the live MQTT settings cache" (1467/1468
+checks); with them it passes.
