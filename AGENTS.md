@@ -203,6 +203,10 @@ Development builds using `FURBLE_VERSION=dev` identify the checkout as
 non-ignored untracked changes. Ignored-only changes stay clean. Explicit release
 versions remain unchanged. See `CLAUDE.md` for build details.
 
+`m5stack-cores3` (M5Stack CoreS3, not the SE) is built by CI with its `-debug`
+variant but is not a release, Pages or web installer image until a unit has
+run it; see `plans/393-cores3-port.md`.
+
 S3 release images disable `CONFIG_SPIRAM_MEMTEST`; the S3 debug environments
 merge `sdkconfig.spiram-memtest` back in. `waveshare-s3-eth-debug` also merges
 `sdkconfig.full-diagnostics` to keep full assertions and logging over its plan

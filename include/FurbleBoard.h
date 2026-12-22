@@ -60,8 +60,8 @@ struct Profile {
   // stop, and it is read on a backed row only.
   bool rtcBatteryBacked;
   // M5Unified can reach an RTC chip on the internal I2C bus: a BM8563 at 0x51
-  // answers on the StickC, the StickC Plus, the StickC Plus2, the Core2 and the
-  // Tough, and on no other row. This is not the timed-wake column, so a write
+  // answers on the StickC, the StickC Plus, the StickC Plus2, the Core2, the
+  // Tough and the CoreS3, and on no other row. This is not the timed-wake column, so a write
   // reaches hardware on every one of those and only the Plus2 and the Tough
   // also wake on the alarm.
   bool rtcOnBus;

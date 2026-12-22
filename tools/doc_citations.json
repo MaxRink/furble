@@ -45,6 +45,18 @@
       "reason": "M5GFX 0.2.27 source, vendored under .pio/libdeps at build time and not tracked."
     },
     {
+      "prefix": "src/M5GFX.cpp",
+      "reason": "M5GFX 0.2.27 top-level source, vendored under .pio/libdeps at build time with the two furble m5gfx_board patches applied and not tracked. Plan 393 and the CoreS3 component pages cite its patched line numbers."
+    },
+    {
+      "prefix": "src/M5Unified.cpp",
+      "reason": "M5Unified 0.2.20 top-level source, vendored under .pio/libdeps at build time and not tracked. Plan 393 and the CoreS3 component pages cite it by its library-relative path."
+    },
+    {
+      "prefix": "src/M5Unified.hpp",
+      "reason": "M5Unified 0.2.20 top-level header, vendored under .pio/libdeps at build time and not tracked. Plan 393 cites its touch button height member."
+    },
+    {
       "prefix": "src/utility/",
       "reason": "M5Unified 0.2.x source, vendored under .pio/libdeps at build time and not tracked. The datasheet corpus cites its RTC classes by their M5Unified-relative path."
     },

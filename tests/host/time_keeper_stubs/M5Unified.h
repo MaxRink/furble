@@ -14,6 +14,8 @@ enum class board_t {
   board_M5StickCPlus2,
   board_M5StickS3,
   board_M5Tough,
+  // profileFor() names the CoreS3 row (plan 393).
+  board_M5StackCoreS3,
   // profileFor() names the row the Waveshare ESP32-S3-ETH image reports.
   board_M5StampS3,
 };

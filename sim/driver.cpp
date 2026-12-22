@@ -718,8 +718,8 @@ void validateSeed(const std::string &name, const std::string &value) {
     // so a scenario always states which flash assumption it means.
     if (value != "stickc" && value != "stickc-plus" && value != "stickc-plus2" && value != "sticks3"
         && value != "core-4mb" && value != "core-16mb" && value != "core2" && value != "tough"
-        && value != "headless-s3" && value != "waveshare-s3-eth" && value != "tdeck"
-        && value != "twatch-ultra" && value != "tbeam-supreme") {
+        && value != "cores3" && value != "headless-s3" && value != "waveshare-s3-eth"
+        && value != "tdeck" && value != "twatch-ultra" && value != "tbeam-supreme") {
       std::cerr << "Invalid hw_profile: " << value << '\n';
       std::exit(2);
     }
@@ -2844,6 +2844,9 @@ m5::board_t boardProfileForName(const std::string &profile) {
   }
   if (profile == "tough") {
     return m5::board_t::board_M5Tough;
+  }
+  if (profile == "cores3") {
+    return m5::board_t::board_M5StackCoreS3;
   }
   if (profile == "waveshare-s3-eth" || profile == "stamps3") {
     return m5::board_t::board_M5StampS3;

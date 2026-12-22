@@ -214,6 +214,7 @@ Initially targeted at the M5StickC, the following controllers are supported:
 * M5Core Basic
 * M5Core2 (8 MB PSRAM enabled)
 * M5Tough (untested)
+* M5Stack CoreS3 (ESP32-S3, bench port, no device run yet; the CoreS3 SE untested)
 * LilyGO T-Beam Supreme (ESP32-S3, bench port, no device run yet)
 
 Two [LilyGO](https://lilygo.cc/) handhelds are also supported, with their own
@@ -233,7 +234,13 @@ furble builds six release firmware images, one per M5 board environment, plus
 the T-Beam Supreme bench environment. M5Unified detects the exact board at
 runtime, so one image covers a board family. The M5Tough is not a build
 environment. It shares the M5Core2 image through M5Unified board detection, but
-it has not been verified on hardware. The T-Beam Supreme is the first non-M5
+it has not been verified on hardware. The M5Stack CoreS3 has its own
+`m5stack-cores3` environment: M5Unified detects it and drives its AXP2101,
+panel, touch and speaker, CI builds it, and it is not a release or web installer
+image until a unit has been run. It has no front buttons, so the touch layout is
+its input, with the power-button screen lock of the Core2. A CoreS3 SE runs the
+image with touch and no battery, SD card, speaker or RTC support, untested.
+The T-Beam Supreme is the first non-M5
 board and is not a release image yet: no M5Unified detection exists for it, so
 its image answers with the compile-time row and drives the AXP2101 through
 `lib/hal` and the SH1106 OLED through M5GFX's `Panel_SH110x`. Its receiver is

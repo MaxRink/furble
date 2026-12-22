@@ -117,7 +117,8 @@
       ],
       "envs": [
         "m5stack-core",
-        "m5stack-core2"
+        "m5stack-core2",
+        "m5stack-cores3"
       ]
     },
     {
@@ -131,6 +132,7 @@
       "envs": [
         "m5stick-s3",
         "m5stack-core2",
+        "m5stack-cores3",
         "waveshare-s3-eth",
         "esp32-s3-headless"
       ]
@@ -151,6 +153,7 @@
       "envs": [
         "m5stick-s3",
         "m5stack-core2",
+        "m5stack-cores3",
         "waveshare-s3-eth",
         "esp32-s3-headless"
       ]
@@ -171,6 +174,7 @@
       "envs": [
         "m5stick-s3",
         "m5stack-core2",
+        "m5stack-cores3",
         "waveshare-s3-eth",
         "esp32-s3-headless"
       ]
@@ -186,6 +190,7 @@
       "envs": [
         "m5stick-s3",
         "m5stack-core2",
+        "m5stack-cores3",
         "waveshare-s3-eth",
         "esp32-s3-headless"
       ]
@@ -201,6 +206,7 @@
       "envs": [
         "m5stick-s3",
         "m5stack-core2",
+        "m5stack-cores3",
         "waveshare-s3-eth",
         "esp32-s3-headless"
       ]

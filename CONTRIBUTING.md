@@ -52,6 +52,11 @@ master pushes and manual runs build every debug environment, so the other
 debug size and stack budgets are checked on master. Releases publish the six release images and five OTA-compatible debug
 images. The Core single-factory USB debug profile remains developer-only.
 
+CI also builds `m5stack-cores3` and `m5stack-cores3-debug`, the M5Stack CoreS3
+port (not the SE). It is not a release, Pages or web installer image until a
+unit has run it, so the six release images above are unchanged. See
+`plans/393-cores3-port.md`.
+
 Normal CI builds both Core debug profiles: the USB-only
 `m5stack-core-usb-debug` and the dual-OTA `m5stack-core-debug`. Both fail
 strictly, so a Core debug image that outgrows its OTA slot fails CI.

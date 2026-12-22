@@ -423,7 +423,7 @@ settings-touching rebase.
   removed its RTC backup cell (plans/354).
   `rtcOnBus` means an RTC chip the driver can reach answers on the internal
   I2C bus: a BM8563 at 0x51 on the StickC, the StickC Plus, the StickC Plus2,
-  the Core2 and the Tough, and on no other row. It is not the same fact as
+  the Core2, the Tough and the CoreS3, and on no other row. It is not the same fact as
   `rtcBatteryBacked` or as the `TimedWake` kind, so gate RTC writes on it and
   never derive it from a timed wake. The boot IRQ clear is
   `clearsStaleRtcAlarm(row)`, the one place the two columns meet, and

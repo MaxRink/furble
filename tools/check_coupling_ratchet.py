@@ -68,6 +68,7 @@ BOARD_MACROS = (
     "FURBLE_GROVE_CORE",
     "FURBLE_WAVESHARE_S3_ETH",
     "FURBLE_LILYGO_TBEAM_SUPREME",
+    "FURBLE_M5STACK_CORES3",
 )
 BOARD_MACRO = re.compile(r"\b(?:" + "|".join(BOARD_MACROS) + r")\b")
 CONDITIONAL = re.compile(r"^\s*#\s*(?:if|ifdef|ifndef|elif)\b")

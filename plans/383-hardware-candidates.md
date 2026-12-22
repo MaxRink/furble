@@ -284,7 +284,10 @@ Library citation, not a URL and not a tracked file:
 9. T-Display S3 charger IC and charge current; PMIC part numbers for the
    T-Display S3 AMOLED, T4-S3 and Waveshare 2.06 [S1][S2][S3][S15].
 10. T4-S3 AMOLED controller: RM67162, SH8601 or another part [S3].
-11. CoreS3 Unit GPS port and bus: Grove UART against I2C [S10].
+11. CoreS3 Unit GPS port and bus: Grove UART against I2C [S10]. Settled in
+    [plan 393](393-cores3-port.md): the Unit GPS v1.1 is a UART unit, and the
+    CoreS3 image reads it on Port A, G1/G2; which port a bench run prefers stays
+    open there.
 12. Exposed GPIO counts per LilyGO SKU. The pages show headers, not pin counts
     [S1] to [S5].
 13. BLE 5 central behaviour and throughput per board. That is an SoC

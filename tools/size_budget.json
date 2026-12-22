@@ -25,6 +25,12 @@
       "dram_bytes": 57344,
       "iram_bytes": 121856
     },
+    "m5stack-cores3": {
+      "partitions": "partitions_two_ota_16m.csv",
+      "flash_slot": 6291456,
+      "dram_bytes": 47104,
+      "iram_bytes": 113664
+    },
     "m5stick-s3": {
       "partitions": "partitions_two_ota_8m.csv",
       "flash_slot": 3145728,
@@ -72,6 +78,12 @@
       "flash_slot": 6291456,
       "dram_bytes": 62464,
       "iram_bytes": 125952
+    },
+    "m5stack-cores3-debug": {
+      "partitions": "partitions_two_ota_16m.csv",
+      "flash_slot": 6291456,
+      "dram_bytes": 52224,
+      "iram_bytes": 133120
     },
     "m5stick-s3-debug": {
       "partitions": "partitions_two_ota_8m.csv",
