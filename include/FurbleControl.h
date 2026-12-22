@@ -2,6 +2,7 @@
 #define FURBLE_CONTROL_H
 
 #include <atomic>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -57,11 +58,16 @@ class Control {
      * Send one command to this target's queue without blocking.
      *
      * Caller must hold Control::m_Mutex. Every producer of this queue does, and
-     * that lock, not the queue, is what makes the rules below atomic: the
-     * CMD_DISCONNECT drain and the m_DisconnectPending check sit in the same
-     * critical section as every other producer's check and send, and no producer
-     * can take a slot this side just freed. A caller that posts here without the
-     * lock voids both guarantees.
+     * that lock, not the queue, is what makes the disconnect rule and the
+     * pending check atomic: the CMD_DISCONNECT drain and the m_DisconnectPending
+     * check sit in the same critical section as every other producer's check
+     * and send, and no producer can take a slot this side just freed. A caller
+     * that posts here without the lock voids both guarantees.
+     *
+     * Both this side and the target task's getCommand() also take
+     * m_QueueMutex, so a dequeue cannot land between makeRoomForRelease()'s
+     * non-blocking drain and its re-sends. That is what keeps the waiting
+     * commands in their original order.
      *
      * Every request is bounded by the queue and refused when it is full. A
      * shutter or focus release is not: it displaces the oldest waiting GPS
@@ -98,10 +104,20 @@ class Control {
    private:
     static constexpr UBaseType_t m_QueueLength = 8;
 
-    /** sendCommand()'s full-queue path for a release. Caller holds m_Mutex. */
+    /** sendCommand()'s full-queue path for a release. Caller holds m_Mutex and m_QueueMutex. */
     BaseType_t makeRoomForRelease(cmd_t cmd);
 
     QueueHandle_t m_Queue = NULL;
+    // Serializes the producer-side queue drain/re-send with the target task's
+    // dequeue. Without it a command the target takes halfway through a
+    // rearrangement is re-sent behind the items that were behind it, reversing
+    // their execution order. Lock order: Control::m_Mutex, then this.
+    std::mutex m_QueueMutex;
+    // Wakes the target task's getCommand() when a producer has queued an item.
+    // Guarded by m_QueueMutex; one flag covers every item posted before the
+    // task takes it, and the consumer receives under the lock.
+    std::condition_variable m_QueueWake;
+    bool m_QueueQueued = false;
     std::atomic<uint32_t> m_InFlight {0};
     // Set when CMD_DISCONNECT is queued and read by every other producer. Once
     // the teardown is on the queue nothing may follow it: the target task exits

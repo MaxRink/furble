@@ -255,7 +255,9 @@ explicit `hex:` or `base64:` prefix selects the encoding. On success the command
 prints `provision: decoded <n> bytes as base64` and one line per applied field,
 then `provision: <n> field(s) applied, <m> field(s) deferred`. The MQTT fields
 are applied in an MQTT image and deferred in an image without MQTT, and each
-line says which. On failure it
+line says which. An applied MQTT field also reloads the live client cache
+through `MQTT::reloadSetting()`, as `settings set` does, so a running client
+uses the new URI and credentials without a reboot. On failure it
 prints `error: provision: <code> at <n>` and returns 1. Settings are validated
 before the first write, so a rejected batch changes nothing. A refused NVS write
 adds `provision: <n> field(s) applied, <m> field(s) deferred, 1 field(s) failed`
@@ -516,7 +518,9 @@ with a calendar RTC chip still seed from it on every boot.
   press. A press displaced that way fires nothing, and the release behind it is
   harmless. Only a queue that holds nothing but releases gives one up, and then
   only a release that a later one of the same kind repeats. A full queue
-  therefore never refuses a release.
+  therefore never refuses a release. The rearrangement is atomic with the
+  target task's dequeue, so the commands that stay queued keep their order and
+  an item ahead of the eviction cannot end up behind one that was behind it
 
 These enqueue camera commands directly. They bypass the button-mode dispatch and
 the shutter-lock state, so use them to trigger the camera, not to test the

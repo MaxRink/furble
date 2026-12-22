@@ -432,7 +432,7 @@ with a calendar RTC chip still seed from it on every boot.
 
 `ntp sync` fails with `NTP needs WiFi, an IP address and an enabled setting`
 when the WiFi station is not up, so a board on Ethernet only cannot sync this way
-(`src/FurbleConsole.cpp:2549-2555`).
+(`src/FurbleConsole.cpp:2562-2568`).
 
 ## provision
 
@@ -445,12 +445,16 @@ standard base64.
 On success the command prints `provision: decoded <n> bytes as hex` or
 `base64`, then one line per applied field. The four MQTT fields print
 `provision: mqtt_uri applied` and the like in an MQTT image, which stores them
-as settings 57 to 60, and `provision: mqtt_uri parsed (not applied; backend
+as settings 57 to 60 and reloads the live client cache through the same
+`MQTT::reloadSetting()` the `settings set` path uses, so a running client picks
+the new URI and credentials up without a reboot (`src/FurbleConsole.cpp:1121`).
+In an image without MQTT the fields print
+`provision: mqtt_uri parsed (not applied; backend
 pending #53)` in an image without MQTT, where they count as deferred
 (`src/FurbleConsole.cpp:1110-1119`). On failure it prints
 `error: provision: <code> at offset <n>` for a text or record decode error, or
 `error: provision: <reason>` with the failing wire id for an apply error, and
-returns 1 (`src/FurbleConsole.cpp:1189-1223`). A batch that stops on a refused
+returns 1 (`src/FurbleConsole.cpp:1202-1236`). A batch that stops on a refused
 NVS write also prints
 `provision: <n> field(s) applied, <m> field(s) deferred, 1 field(s) failed`, so
 the counts stay visible and no field is claimed as applied.
@@ -460,7 +464,7 @@ One provisioning line must fit the console line limit. The console runs at most
 buffer with `strlcpy()`. A longer line is refused with
 `error: line longer than 255 bytes, command not run` and is never handed to the
 command, so an oversized blob cannot be clipped into a shorter bundle that
-still applies (`src/FurbleConsole.cpp:3950-3955`). With the 17-character
+still applies (`src/FurbleConsole.cpp:3963-3968`). With the 17-character
 `provision base64:` prefix that leaves about 178 blob bytes per line.
 
 The [web installer](https://maxrink.github.io/furble/) sends this command over
@@ -531,7 +535,9 @@ The record layout, the tag numbers, the size limits and every error code are in
   press. A press displaced that way fires nothing, and the release behind it is
   harmless. Only a queue that holds nothing but releases gives one up, and then
   only a release that a later one of the same kind repeats. A full queue
-  therefore never refuses a release.
+  therefore never refuses a release. The rearrangement is atomic with the
+  target task's dequeue, so the commands that stay queued keep their order and
+  an item ahead of the eviction cannot end up behind one that was behind it
 
 These enqueue camera commands directly. They bypass the button-mode dispatch and
 the shutter-lock state, so use them to trigger the camera, not to test the

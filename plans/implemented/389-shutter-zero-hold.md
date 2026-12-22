@@ -138,7 +138,7 @@ remote press, and on a body in continuous drive it sets how long the burst runs.
 - With Shutter and Delay both 0 the run issues a press and release pair per UI
   pass. That is the configuration the user asked for, the command path is
   non-blocking, and a full per-target queue drops the command and logs it
-  (`src/FurbleControl.cpp:131-134`). The transport, not furble, sets the real rate.
+  (`src/FurbleControl.cpp:135-138`). The transport, not furble, sets the real rate.
   Release durability on a dropped command is plans/374, not this change.
 - No hardware capture is claimed. A 0 duration is scheduled through the same
   path as any other duration, and the press and release bytes are unchanged.

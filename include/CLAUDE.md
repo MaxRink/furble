@@ -87,9 +87,13 @@ Public headers for the app layer in src/, one header per module
   so it goes before a press. A queued release is
   kept, except in a queue of releases alone, which gives up one that a later
   release of the same kind repeats; eight releases of two kinds always repeat
-  one, so a full queue never refuses a release (plans 374 and 546). The press a
-  release ends has already been delivered and no vendor driver times that hold
-  out, so the loss leaves the shutter held, and on Lumix, Sony, Canon EOS Smart,
+  one, so a full queue never refuses a release (plans 374 and 546). The
+  rearrangement takes `Target::m_QueueMutex`, which the target task's dequeue
+  also takes, so a command cannot be taken halfway through the drain and end up
+  re-sent behind one that was behind it; lock order is `Control::m_Mutex` then
+  `m_QueueMutex`. The press a release ends has already been delivered and no
+  vendor driver times that hold out, so the loss leaves the shutter held, and on
+  Lumix, Sony, Canon EOS Smart,
   Nikon Remote, Ricoh and DJI a focus release does not let go of the shutter, so
   one release kind never stands in for the other. Both sends stay non-blocking
   and the queue never grows, and an evicted request is answered by the release

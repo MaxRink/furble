@@ -123,7 +123,7 @@ restores the previous level afterwards (`src/FurblePlatform.cpp:606-639`).
   access that follows an idle sleep.
 - `include/FurblePlatform.h:110` to `:122`: the watchdog feed and the wake
   helper, and `:516` to `:539` for the retry contract.
-- `src/FurbleConsole.cpp:2628`: reports the retry count so a bench session can
+- `src/FurbleConsole.cpp:2641`: reports the retry count so a bench session can
   see the idle-sleep behaviour.
 
 ## Error handling

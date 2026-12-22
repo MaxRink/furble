@@ -218,7 +218,7 @@ Camera checks, Fujifilm only:
    was written and how long the receiver took to serve the request.
 4. Confirm the geodata request path still works after several stationary and
    moving cycles. Watch for the `updateGeoData` log line at
-   `src/FurbleControl.cpp:64`.
+   `src/FurbleControl.cpp:65`.
 
 Battery impact, on-board instrumentation only, no external meter:
 

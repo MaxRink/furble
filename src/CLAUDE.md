@@ -35,7 +35,13 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   release is the one command a full queue must not lose. The selection is
   `Target::makeRoomForRelease()`. Both sides stay non-blocking and the queue
   never grows. Every producer posts under `m_Mutex`, which is what keeps the
-  check-and-send atomic; `sendCommand` carries that contract. A queued
+  check-and-send atomic; `sendCommand` carries that contract. The producer side
+  and the target task's `getCommand()` also share `Target::m_QueueMutex`, so a
+  dequeue cannot interleave with the drain and re-send and reverse the waiting
+  order. The task waits on the `m_QueueWake` condition variable under that
+  mutex (the wait releases it), never in a blocking queue receive, so a
+  producer is never stalled by the consumer and the 250 ms idle tick is
+  unchanged. A queued
   `CMD_DISCONNECT` refuses every later command, so a release cannot evict it.
 - The simulator UI loop calls its post-`lv_task_handler` hook only after the
   real production UI handler returns. Keep this hook observational: it may

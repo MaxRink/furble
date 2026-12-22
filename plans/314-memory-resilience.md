@@ -1839,7 +1839,7 @@ which this follow-up now makes mean internal plus PSRAM. Pointing the shim at
 moves and the simulator suite cannot be run in this environment. The two
 consumers are `src/FurbleUI.cpp:12495-12496`, which renders
 `"Heap:\n%lu B, min %lu B"` into the About and Device info rows
-(`src/FurbleUI.cpp:12500`, `:12503`), and `src/FurbleConsole.cpp:2662-2663`,
+(`src/FurbleUI.cpp:12500`, `:12503`), and `src/FurbleConsole.cpp:2675-2676`,
 the `heap` and `heap_min` console lines. The StickS3 profile seeds 8 MiB of
 PSRAM (`sim/hardware_model.cpp:1923-1925`, `:2337-2340`), so the rendered number
 would grow from five digits to seven on the `about` page, and

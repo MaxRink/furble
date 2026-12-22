@@ -107,7 +107,7 @@ clock. The FreeRTOS POSIX port is an alternative and is more faithful, but it
 is heavier and its macOS story is weaker. The thin shim is the better trade
 here because furble uses six FreeRTOS calls.
 
-What actually needs work is the BLE seam. `include/FurbleControl.h:7` includes
+What actually needs work is the BLE seam. `include/FurbleControl.h:8` includes
 `Camera.h`, which includes `NimBLEAddress.h`, `NimBLEClient.h` and
 `NimBLEDevice.h`. `lib/furble/Scan.h` includes `NimBLEScan.h`. So the UI cannot
 even parse its own headers without NimBLE present. There are two ways out:
@@ -412,7 +412,7 @@ merges.
 Scope. Make the hard-to-reach UI states reachable from a script.
 
 - `sim/FurbleControlSim.cpp` gains commands to force each of the six
-  `Control::state_t` values at `include/FurbleControl.h:24-37`.
+  `Control::state_t` values at `include/FurbleControl.h:25-38`.
 - `sim/FurblePlatformSim.cpp` gains a settable battery level and current for the
   icon timer at `src/FurbleUI.cpp:160-182`.
 - `sim/FurbleGPSSim.cpp` gains fix, no fix and stale fix modes for

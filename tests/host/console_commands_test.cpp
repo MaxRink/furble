@@ -55,6 +55,9 @@
 #include "FurblePower.h"
 #include "FurbleRequestState.h"
 #include "FurbleSettings.h"
+#if defined(FURBLE_MQTT) && FURBLE_MQTT
+#include "FurbleMQTT.h"
+#endif
 
 #include "protocol/ProvisionTLV.h"
 
@@ -2274,8 +2277,19 @@ void testProvision(void) {
     hex.push_back(HEX[byte & 0x0f]);
   }
 
+#if defined(FURBLE_MQTT) && FURBLE_MQTT
+  const size_t mqttReloadsBefore = Furble::MQTT::reloadSettingCalls;
+#endif
   const Result applied = runDirect("provision " + hex);
   check(applied.rc == 0, "a valid blob returns success");
+  // The MQTT fields are settings 57 to 60, so the provisioning path owes the
+  // live client the same reload `settings set` gives them. Without the MQTT
+  // cases in reloadProvisionSetting() a running client keeps the old URI and
+  // credentials cached.
+#if defined(FURBLE_MQTT) && FURBLE_MQTT
+  check(Furble::MQTT::reloadSettingCalls > mqttReloadsBefore,
+        "provisioned MQTT fields reload the live MQTT settings cache");
+#endif
   checkContains(applied.out,
                 "provision: decoded " + std::to_string(encoded.size()) + " bytes as hex",
                 "the blob is reported as hex with its length");

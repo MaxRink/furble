@@ -149,7 +149,7 @@ that matter are taken by drivers:
   which the battery-saver profile only forces on the StickS3
   (`src/FurbleSettings.cpp:1036-1046`).
 - `Control` adds its own `NO_LIGHT_SLEEP` while `STATE_ACTIVE` when sleep while
-  connected is off (`src/FurbleControl.cpp:1594-1622`).
+  connected is off (`src/FurbleControl.cpp:1628-1656`).
 
 So a station does not add a lock of its own. It adds wake events: every DTIM
 receive window re-acquires APB, and every application exchange extends the time
@@ -497,7 +497,7 @@ The coordinator assigns `P-xxx` identifiers when these rows are merged into
 - **Required test:** unit test the guard predicate against every state; on-device,
   start a camera connect and a `wifi connect` together and confirm the refusal
   log with no BLE drop.
-- **Citation:** `src/FurbleWiFi.cpp:328-332`; `include/FurbleControl.h:33-43`;
+- **Citation:** `src/FurbleWiFi.cpp:328-332`; `include/FurbleControl.h:34-44`;
   `lib/furble/FujifilmSecure.cpp:165-174`;
   `esp_wifi_types_generic.h:249`; D4.
 
@@ -551,7 +551,7 @@ The coordinator assigns `P-xxx` identifiers when these rows are merged into
 - **Change:** floor the adaptive TX range one step higher, or suspend step-down,
   while the station is connected.
 - **Current behavior:** the adaptive policy steps through P3, P6 and P9 on RSSI
-  hysteresis (`src/FurbleControl.cpp:35-45`, `Control::sampleAdaptivePower`).
+  hysteresis (`src/FurbleControl.cpp:36-46`, `Control::sampleAdaptivePower`).
   Camera-side RSSI is measured on the camera's transmissions, so it does not see
   Wi-Fi bursts on the shared front end. The floor is implemented: while the
   station reports connected, the policy will not step below P6, and a link that
@@ -568,7 +568,7 @@ The coordinator assigns `P-xxx` identifiers when these rows are merged into
 - **Effort:** small (a two-line condition in `sampleAdaptivePower`).
 - **Required test:** 24 h soak with Wi-Fi plus MQTT traffic at the far edge of
   range, counting supervision timeouts with and without the floor.
-- **Citation:** `src/FurbleControl.cpp:1625-1791`;
+- **Citation:** `src/FurbleControl.cpp:1659-1825`;
   `plans/96-wifi-bt-ble-hardening.md:360-364`.
 
 #### W-19 Cap hub-mode camera count

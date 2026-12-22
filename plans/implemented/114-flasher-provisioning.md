@@ -269,3 +269,22 @@ summary and the broker and base topic in the real Settings store; the plain
 the `mqtt` and `ota` commands, which no host target compiled before. The
 installer test `an MQTT image's applied MQTT fields are a success` covers the
 parser.
+
+## Follow-up: provisioning reloads the live MQTT cache
+
+The published-head review found that the provisioning path reported the four
+MQTT fields as `applied` but did not reload the running MQTT service. A
+provisioned URI or credential was persisted while the cached client
+configuration kept the old value until a later manual reload or reboot,
+whereas `settings set` already calls `MQTT::reloadSetting()` for those types.
+
+`reloadProvisionSetting()` now routes `Settings::MQTT`, `MQTT_URI`,
+`MQTT_USER`, `MQTT_PASS`, `MQTT_BASE` and `MQTT_HA` through the same
+`MQTT::reloadSetting()` call, under the MQTT-image guard, so the `applied`
+line means what it says.
+
+Evidence: the MQTT client double counts `reloadSetting()` calls, and
+`console-commands-mqtt` records the count before its provisioning blob and
+requires it to increase. With the new cases removed the test fails at
+"provisioned MQTT fields reload the live MQTT settings cache" (1467/1468
+checks); with them it passes.

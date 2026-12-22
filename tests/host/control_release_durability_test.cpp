@@ -52,6 +52,9 @@
 //      be accepted, displacing a focus release that a later one repeats,
 //   7c. interleave two GPS updates with three shots: a release must displace
 //      the oldest GPS update, never a press,
+//   7d. unparks the target mid-rearrangement through
+//      release_queue_first_removed: the dequeuer must wait for m_QueueMutex, so
+//      the focus press queued ahead of a shutter press is still delivered first,
 //   8. park once more, queue a teardown, and prove that no command is accepted
 //      once the teardown is queued. That check is deliberately made on a queue
 //      with seven free slots, because a full queue refuses a press on its own
@@ -317,6 +320,58 @@ int main(void) {
   check(gpsWrites == 13,
         "a GPS update made room before any press: expected 13 accepted shutter writes, saw "
             + std::to_string(gpsWrites));
+
+  // Step 7d: the target task's dequeue cannot interleave with the producer's
+  // drain and re-send. A full queue with a focus press at the head, a shutter
+  // press behind it, five more presses and a GPS update the eviction prefers
+  // (the GPS update is the victim) is rearranged by a shutter release. The
+  // release_queue_first_removed point fires with the head removed and the rest
+  // still to come, and its callback unparks the target so it tries to dequeue
+  // mid-rearrangement. Without m_QueueMutex it takes the shutter press and
+  // delivers it before the focus press that is re-sent ahead of it; with the
+  // mutex it waits until the queue is whole again and delivers the focus press
+  // first. A focus press is one {01 00}, a shutter press {01 00} then
+  // {02 00}, so the first three shutter writes name the order.
+  Furble::TestSync::armBarrier("target_command_complete", 15000);
+  check(control.sendCommand(Control::CMD_SHUTTER_PRESS) == pdTRUE, "press before the reorder park");
+  check(Furble::TestSync::awaitArrival("target_command_complete", 5000),
+        "target task parked before the reorder check");
+  const size_t orderJournalBaseline = peer.writes().size();
+
+  check(control.sendCommand(Control::CMD_FOCUS_PRESS) == pdTRUE, "focus press at the head");
+  check(control.sendCommand(Control::CMD_SHUTTER_PRESS) == pdTRUE, "shutter press behind it");
+  check(fillQueue(Control::CMD_SHUTTER_PRESS, 5) == 5, "five more presses fill the queue");
+  check(control.sendCommand(Control::CMD_GPS_UPDATE) == pdTRUE,
+        "a GPS update reaches the control queue");
+  // The control task forwards the update to the target queue. Give it the hop
+  // so the update is the eighth item, where the eviction prefers it.
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+
+  Furble::TestSync::onPoint("release_queue_first_removed", []() {
+    Furble::TestSync::release("target_command_complete");
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  });
+  check(control.sendCommand(Control::CMD_SHUTTER_RELEASE) == pdTRUE,
+        "the shutter release is accepted and rearranges the queue");
+  Furble::TestSync::onPoint("release_queue_first_removed", {});
+  check(control.waitForCameraCommands(10000), "the rearranged queue drains");
+  check(peer.lastShutterValue() == FujifilmVirtualCamera::kShutterRelease,
+        "the camera ends the rearranged drain released");
+
+  std::vector<std::vector<uint8_t>> orderWrites;
+  const auto orderJournal = peer.writes();
+  for (size_t i = orderJournalBaseline; i < orderJournal.size(); i++) {
+    if (orderJournal[i].characteristic
+        == FujifilmVirtualCamera::shutterCharacteristicUUID().toString()) {
+      orderWrites.push_back(orderJournal[i].payload);
+    }
+  }
+  const std::vector<uint8_t> halfPress {0x01, 0x00};
+  const std::vector<uint8_t> fullPress {0x02, 0x00};
+  check((orderWrites.size() >= 3) && (orderWrites[0] == halfPress) && (orderWrites[1] == halfPress)
+            && (orderWrites[2] == fullPress),
+        "the focus press queued ahead of the shutter press is delivered first, even though the "
+        "release was rearranging the full queue");
 
   // Step 8: once the teardown is queued no command is accepted. The queue holds
   // exactly one item at that point, the CMD_DISCONNECT the drain left at the

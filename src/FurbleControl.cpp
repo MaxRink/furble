@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <string>
 #include <utility>
 
@@ -128,6 +129,9 @@ std::shared_ptr<Camera> Control::Target::getCamera(void) const {
 }
 
 BaseType_t Control::Target::sendCommand(cmd_t cmd) {
+  // Excludes the target task's dequeue for the whole check/send sequence, so a
+  // rearrangement below cannot interleave with it and lose the queue order.
+  const std::lock_guard<std::mutex> queueLock(m_QueueMutex);
   if (cmd == CMD_DISCONNECT) {
     // Refuse every other command from here on, before this side drains. The
     // drain then leaves exactly one item, the disconnect, because no producer
@@ -153,6 +157,9 @@ BaseType_t Control::Target::sendCommand(cmd_t cmd) {
     const BaseType_t sent = xQueueSendToFront(m_Queue, &cmd, 0);
     if (sent != pdTRUE) {
       m_InFlight.fetch_sub(1, std::memory_order_acq_rel);
+    } else {
+      m_QueueQueued = true;
+      m_QueueWake.notify_one();
     }
     return sent;
   }
@@ -176,11 +183,17 @@ BaseType_t Control::Target::sendCommand(cmd_t cmd) {
   if (ret != pdTRUE) {
     m_InFlight.fetch_sub(1, std::memory_order_acq_rel);
     ESP_LOGE(LOG_TAG, "Failed to send command to target.");
+  } else {
+    // sendCommand holds m_QueueMutex and the caller holds Control::m_Mutex.
+    m_QueueQueued = true;
+    m_QueueWake.notify_one();
   }
   return ret;
 }
 
 BaseType_t Control::Target::makeRoomForRelease(cmd_t cmd) {
+  // Called from sendCommand() with m_QueueMutex held, so the target task cannot
+  // take an item between the drain below and the re-sends.
   // A release must not be the command a full queue discards. The press it ends
   // has already been delivered, the camera is holding it, and nothing in the
   // firmware or in a vendor driver lets go on its own (plan 374), so a dropped
@@ -197,6 +210,11 @@ BaseType_t Control::Target::makeRoomForRelease(cmd_t cmd) {
   UBaseType_t count = 0;
   while ((count < m_QueueLength) && (xQueueReceive(m_Queue, &queued[count], 0) == pdTRUE)) {
     count++;
+    if (count == 1) {
+      // The moment a consumer outside m_QueueMutex could steal an item that is
+      // about to be re-sent behind it. control-release-durability uses it.
+      FURBLE_TEST_SYNC_POINT("release_queue_first_removed");
+    }
   }
 
   // The victim is a request, never a release. The oldest GPS update goes first:
@@ -247,20 +265,36 @@ BaseType_t Control::Target::makeRoomForRelease(cmd_t cmd) {
   // the camera held when the drain ends. With a full queue and no victim the
   // send is refused, which the selection above makes unreachable; a queue the
   // target task drained in the meantime has the room without a victim.
-  return xQueueSend(m_Queue, &cmd, 0);
+  const BaseType_t sent = xQueueSend(m_Queue, &cmd, 0);
+  if (sent == pdTRUE) {
+    // Caller holds m_QueueMutex, so the task cannot dequeue until the
+    // rearranged queue is complete; one wake covers the whole batch.
+    m_QueueQueued = true;
+    m_QueueWake.notify_one();
+  }
+  return sent;
 }
 
 Control::cmd_t Control::Target::getCommand(void) {
   cmd_t cmd = CMD_ERROR;
-  // Commands arrive through the queue and wake this receive immediately. The
-  // timeout is only the idle tick that drives the saver and RSSI sampler, both
-  // internally rate limited; 250 ms cuts idle wakeups fivefold with no command
-  // latency change.
-  BaseType_t ret = xQueueReceive(m_Queue, &cmd, pdMS_TO_TICKS(250));
-  if (ret != pdTRUE) {
+  std::unique_lock<std::mutex> queueLock(m_QueueMutex);
+  if (xQueueReceive(m_Queue, &cmd, 0) == pdTRUE) {
+    return cmd;
+  }
+  // Wait on the condition variable rather than a blocking xQueueReceive: the
+  // producer needs m_QueueMutex to post a command or to finish a full-queue
+  // rearrangement, and holding the mutex across a blocking receive would stall
+  // it (deadlock for the drain). wait_for releases the mutex while parked and
+  // the 250 ms timeout is the idle tick that drives the saver and RSSI sampler.
+  if (!m_QueueWake.wait_for(queueLock, std::chrono::milliseconds(250),
+                            [this] { return m_QueueQueued; })) {
     return CMD_ERROR;
   }
-  return cmd;
+  m_QueueQueued = false;
+  if (xQueueReceive(m_Queue, &cmd, 0) == pdTRUE) {
+    return cmd;
+  }
+  return CMD_ERROR;
 }
 
 void Control::Target::updateGPS(const Camera::gps_t &gps, const Camera::timesync_t &timesync) {

@@ -197,10 +197,10 @@ at `src/FurbleUI.cpp:53-77`. Only one of the two PRs creates the page.
 - Idle is `lv_disp_get_inactive_time(m_Display)`, the same source already used at
   `src/FurbleUI.cpp:2111`. Auto off compares it against `AUTO_OFF * 60000`.
 - Disconnected is `Control::getInstance().getState() == Control::STATE_IDLE`
-  (`include/FurbleControl.h:24-37`, `:124`).
+  (`include/FurbleControl.h:25-38`, `:140`).
 - Important interaction. With Infinite-ReConnect enabled, the control task keeps
   returning `STATE_CONNECT` from the reconnect loop
-  (`src/FurbleControl.cpp:124-131`), so the state never returns to `STATE_IDLE`
+  (`src/FurbleControl.cpp:125-135`), so the state never returns to `STATE_IDLE`
   and auto off never fires. That is the correct behaviour, since the user asked
   for endless reconnects. Say so in the settings help text and in the PR body.
 - Battery sampling. The header icon timer already reads

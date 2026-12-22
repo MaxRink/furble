@@ -713,7 +713,7 @@ range with its basis, not a claim.
 - **Effort.** S.
 - **Required test.** Host and simulator suites pass; the verbose build still
   shows the lines; measure console line volume before and after.
-- **Citation.** `src/FurbleControl.cpp:155-158`; `src/FurblePower.cpp:84-92`,
+- **Citation.** `src/FurbleControl.cpp:159-165`; `src/FurblePower.cpp:84-92`,
   `:118-130`; `sdkconfig.m5stick-s3:2585-2594`.
 
 ### G-14 Buffer sizing is a correctness item, not a power lever
@@ -1282,7 +1282,7 @@ current saving.
 | Gesture thresholds | `include/FurbleUIGesture.h:45-53`, `src/FurbleUIGesture.cpp:70-190` |
 | Platform IMU and wake path | `src/FurblePlatform.cpp:53-60`, `:414-618`, `:687-753` |
 | Defaults | `src/FurbleSettings.cpp:545-760` |
-| Per-second logs | `src/FurbleControl.cpp:155-158`, `src/FurblePower.cpp:84-92`, `:118-130` |
+| Per-second logs | `src/FurbleControl.cpp:159-165`, `src/FurblePower.cpp:84-92`, `:118-130` |
 | PM and log config | `sdkconfig.m5stick-s3:2110-2120`, `:2466`, `:2491`, `:2585-2594` |
 | TinyGPSPlus pin | `platformio.ini:29` |
 

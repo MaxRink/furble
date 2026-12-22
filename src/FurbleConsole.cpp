@@ -1168,6 +1168,19 @@ void reloadProvisionSetting(uint8_t wireId) {
     case Settings::NTP_SERVER:
       WiFi::reloadNtp();
       break;
+#if defined(FURBLE_MQTT) && FURBLE_MQTT
+    // The provisioning path writes the same settings the `settings set` path
+    // does, so it owes the same live reload: a running enabled client keeps the
+    // old URI and credentials in its cache until this runs.
+    case Settings::MQTT:
+    case Settings::MQTT_URI:
+    case Settings::MQTT_USER:
+    case Settings::MQTT_PASS:
+    case Settings::MQTT_BASE:
+    case Settings::MQTT_HA:
+      MQTT::getInstance().reloadSetting();
+      break;
+#endif
 #if defined(FURBLE_WEBUI) && FURBLE_WEBUI
     case Settings::WEB_UI:
       WebUI::getInstance().reloadSetting();

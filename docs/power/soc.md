@@ -40,7 +40,7 @@ Hard rules applied in this note:
   active-current number.
 - A developer console build is not a power measurement build. The ESP32 console
   holds `ESP_PM_APB_FREQ_MAX` for its lifetime
-  (`src/FurbleConsole.cpp:3897-3899`) and the S3 console uses the USB Serial/JTAG
+  (`src/FurbleConsole.cpp:3910-3912`) and the S3 console uses the USB Serial/JTAG
   path.
 
 ## The current power architecture
@@ -87,7 +87,7 @@ table (IDF `esp_pm/Kconfig:72-79`).
 
 | Lock | Owner | When held | Code |
 |---|---|---|---|
-| `NO_LIGHT_SLEEP` | `control` | Entire connection when `SLEEP_CONN` is off | `src/FurbleControl.cpp:1594-1622` |
+| `NO_LIGHT_SLEEP` | `control` | Entire connection when `SLEEP_CONN` is off | `src/FurbleControl.cpp:1628-1656` |
 | `NO_LIGHT_SLEEP` | `gps` | Predicted NMEA burst windows, acquisition, resync, probe | `src/FurbleGPS.cpp:485-501` |
 | `NO_LIGHT_SLEEP` | `charging` | While the battery reports charging | `src/FurbleUI.cpp:9934-9942` |
 | `APB_FREQ_MAX` | `display` | Panel on or dimmed, released only when the panel sleeps | `src/FurbleUI.cpp:512`, `:1885`, `:1906` |
@@ -127,7 +127,7 @@ Approximate periodic wake sources per second, read from the code:
 |---|---|---|---|---|
 | UI loop | 5 ms | main task, priority 1 | 200 | `src/FurbleUI.cpp:10177-10218` |
 | PMIC button read | 20 ms | main task, I2C | 50 | `src/FurblePlatform.cpp:980-996`, `include/FurblePlatformPolicy.h:19-24` |
-| Control queue | 250 ms | control task, priority 4 | 4 | `src/FurbleControl.cpp:603`, `src/main.cpp:524` |
+| Control queue | 250 ms | control task, priority 4 | 4 | `src/FurbleControl.cpp:637`, `src/main.cpp:524` |
 | Target queue | 250 ms per camera | target task, priority 3 | 4 per camera, up to 36 at 9 cameras | `src/FurbleControl.cpp:259`, `1448-1453` |
 | GPS UART queue | 100 ms or event | GPS task, priority 3 | 10 plus UART events | `src/FurbleGPS.cpp:209-260`, `525-592` |
 | Companion service | 1000 ms | companion task, priority 2 | 1 when enabled | `src/FurbleCompanion.cpp:424-456` |
@@ -533,16 +533,16 @@ This is a documentation and build consistency item, not a separate power lever.
 ### OS-02 Lengthen the control task queue timeout
 
 - **Change:** Implemented at 250 ms. `Control::task()` blocks in `xQueueReceive`
-  for 250 ms (`src/FurbleControl.cpp:603`) instead of 50 ms, unconditionally
+  for 250 ms (`src/FurbleControl.cpp:637`) instead of 50 ms, unconditionally
   rather than only when the state machine is idle; commands still wake the queue
   immediately.
-- **Current behavior:** 250 ms (`src/FurbleControl.cpp:603`), which is 4 wakes
+- **Current behavior:** 250 ms (`src/FurbleControl.cpp:637`), which is 4 wakes
   per second used for `reapZombieTargets()`, `sampleAdaptivePower()`, and
   liveness checks. Commands themselves wake the queue immediately.
 - **Evidence:** inferred (code-read). `sampleAdaptivePower()` is rate limited to 5 s
-  by `RSSI_SAMPLE_INTERVAL_MS` (`src/FurbleControl.cpp:33`) against
-  `m_LastRssiSample` (`src/FurbleControl.cpp:1638-1641`), and the zombie reclaim
-  deadline is the timestamp `m_ZombieDeadline` (`src/FurbleControl.cpp:1231`), so
+  by `RSSI_SAMPLE_INTERVAL_MS` (`src/FurbleControl.cpp:34`) against
+  `m_LastRssiSample` (`src/FurbleControl.cpp:1672-1675`), and the zombie reclaim
+  deadline is the timestamp `m_ZombieDeadline` (`src/FurbleControl.cpp:1265`), so
   the tick is a service cadence, not a correctness deadline.
 - **Estimated saving:** Low. A task wake and context switch is on the order of
   tens of microseconds, so 4 wakes per second instead of 20 is well below
@@ -555,15 +555,15 @@ This is a documentation and build consistency item, not a separate power lever.
   `control-zombie-cancel`, `control-interleave`, and the simulator connect and
   reconnect scenarios. Confirm the reclaim deadline still fires within its
   documented bound.
-- **Citation:** `src/FurbleControl.cpp:33`, `603`, `1638`, `1231`,
-  `include/FurbleControl.h:168`, `631`.
+- **Citation:** `src/FurbleControl.cpp:34`, `603`, `1638`, `1231`,
+  `include/FurbleControl.h:184`, `631`.
 
 ### OS-03 Lengthen the per-target queue timeout
 
 - **Change:** Raise the 50 ms target `xQueueReceive` timeout to 250 ms, or move
   `maybeSetIdle()` and `updateConnStats()` to an explicit timer.
 - **Current behavior:** 20 wakes per second per connected camera
-  (`src/FurbleControl.cpp:253-264`, `271-341`). At the nine-camera maximum that
+  (`src/FurbleControl.cpp:278-298`, `271-341`). At the nine-camera maximum that
   is 180 wakes per second. The timeout is deliberately reused as the idle
   profile timer and statistics sampler.
 - **Evidence:** inferred (code-read). The idle profile threshold is 10 s
@@ -579,7 +579,7 @@ This is a documentation and build consistency item, not a separate power lever.
 - **Required test:** `control-interleave`, `connect-mid-drop`, the multiconnect
   simulator scenario, and a hardware shutter latency run with 1 and 9 cameras.
   Confirm `CONN_SAVER` still reaches the idle interval after 10 s.
-- **Citation:** `src/FurbleControl.cpp:253-341`, `lib/furble/Camera.h:578-580`.
+- **Citation:** `src/FurbleControl.cpp:278-375`, `lib/furble/Camera.h:578-580`.
 
 ### OS-04 Block the GPS task indefinitely when GPS is disabled
 
@@ -728,7 +728,7 @@ This is a documentation and build consistency item, not a separate power lever.
   elsewhere for an unset key; an existing stored choice is preserved.
   `Control::setState()` acquires `NO_LIGHT_SLEEP` on the transition to
   `STATE_ACTIVE` when `Settings::sleepConnEffective()` is false, and releases it
-  on the way out (`src/FurbleControl.cpp:1594-1622`). Battery Saver forces it on
+  on the way out (`src/FurbleControl.cpp:1628-1656`). Battery Saver forces it on
   on the StickS3 (`include/FurbleBatterySaver.h:22-39`).
 - **Evidence:** inferred (code-read), modeled (plan 98), measured (plans/00, different conditions). Plan 98
   models connected with the screen off at 43.6 mA with the lock held and 3.61 mA
@@ -746,7 +746,7 @@ This is a documentation and build consistency item, not a separate power lever.
   external analyzer, three repeats, plus a 30 minute connected soak per vendor.
   Measure first-shutter latency after a 30 s idle gap. Reject on any reconnect
   increase or missed notification.
-- **Citation:** `src/FurbleControl.cpp:1594-1622`, `src/FurbleSettings.cpp:729-733`,
+- **Citation:** `src/FurbleControl.cpp:1628-1656`, `src/FurbleSettings.cpp:729-733`,
   `include/FurbleBatterySaver.h:22-39`, `plans/98:138-150`, `plans/111:29-86`.
 
 ### LOCK-02 GPS burst lock window
@@ -843,13 +843,13 @@ This is a documentation and build consistency item, not a separate power lever.
   removes a blocking log from under the stats mutex. Expect well under 0.1 mA
   average; the value is less jitter and less console noise more than milliamps.
 - **Risk:** Low. The release diagnostics lose per-transition lines but keep the
-  counters exposed by `power stats` (`src/FurbleConsole.cpp:1959-1981`). Debug
+  counters exposed by `power stats` (`src/FurbleConsole.cpp:1972-1994`). Debug
   builds still compile the lines.
 - **Effort:** Small.
 - **Required test:** Build all boards. Run the `console-commands` host test and
   the simulator power scenarios. Confirm `power stats` still reports counts and
   held time.
-- **Citation:** `src/FurblePower.cpp:85-155`, `src/FurbleConsole.cpp:1959-1981`,
+- **Citation:** `src/FurblePower.cpp:85-155`, `src/FurbleConsole.cpp:1972-1994`,
   `sdkconfig.m5stick-s3:1975-1985`.
 
 ### LOG-02 Audit recurring INFO sites
@@ -859,7 +859,7 @@ This is a documentation and build consistency item, not a separate power lever.
 - **Current behavior:** The obvious recurring sites are the power lock lines
   above, GPS configuration commands (`src/FurbleGPS.cpp:1015`, `1062`), and
   vendor connection progress. Shutter and focus logs are event-driven and
-  useful (`src/FurbleControl.cpp:293-309`). Library logs from NimBLE and WiFi are
+  useful (`src/FurbleControl.cpp:327-343`). Library logs from NimBLE and WiFi are
   at the sdkconfig default.
 - **Evidence:** inferred (code-read). No log-rate measurement was made.
 - **Estimated saving:** Small and `unknown`. Mostly boot, connect, and
@@ -869,7 +869,7 @@ This is a documentation and build consistency item, not a separate power lever.
 - **Required test:** Capture the log for boot, scan, connect, shutter, GPS
   configuration, and a 10 minute idle run on the StickS3. Count lines per state
   and confirm the retained lines still tell the support story.
-- **Citation:** `src/FurbleGPS.cpp:995`, `1062`, `src/FurbleControl.cpp:293-309`,
+- **Citation:** `src/FurbleGPS.cpp:995`, `1062`, `src/FurbleControl.cpp:327-343`,
   `sdkconfig.m5stick-s3:1975-1985`.
 
 ### LOG-03 Change the release default log level, keeping INFO available
@@ -902,7 +902,7 @@ This is a documentation and build consistency item, not a separate power lever.
   line count in boot, connect, and idle. On a console build, verify
   `log * info` restores the lines. Run the full host and simulator suites.
 - **Citation:** `sdkconfig.m5stick-s3:1975-1985`, `sdkconfig.m5stick-c:1710-1720`,
-  IDF `log/Kconfig.level:1-77`, `src/FurbleConsole.cpp:3450-3482`.
+  IDF `log/Kconfig.level:1-77`, `src/FurbleConsole.cpp:3463-3495`.
 
 ## Console and USB serial
 
@@ -970,8 +970,8 @@ This is a documentation and build consistency item, not a separate power lever.
 
 - **Change:** Raise the 100 ms console read timeout to 1 s when idle.
 - **Current behavior:** `readByte()` waits 100 ms for a byte
-  (`src/FurbleConsole.cpp:3903-3909`), and the task loops on it
-  (`src/FurbleConsole.cpp:3928-3980`). That is 10 wakes per second in console
+  (`src/FurbleConsole.cpp:3916-3922`), and the task loops on it
+  (`src/FurbleConsole.cpp:3941-3993`). That is 10 wakes per second in console
   builds.
 - **Evidence:** inferred (code-read).
 - **Estimated saving:** Negligible. Console builds are developer builds and are
@@ -983,20 +983,20 @@ This is a documentation and build consistency item, not a separate power lever.
   and the `power log` cadence check (the task calls `powerLogTick()` before and
   after the read, so a 1 s timeout still meets a 1 s log interval only
   approximately; keep the timeout at or below the `power log` interval).
-- **Citation:** `src/FurbleConsole.cpp:3903-3909`, `3928-3980`.
+- **Citation:** `src/FurbleConsole.cpp:3916-3922`, `3928-3980`.
 
 ### Console and USB cost summary
 
 - **CON-03, ESP32 console APB lock.** The ESP32 console path holds
   `ESP_PM_APB_FREQ_MAX` for the whole console lifetime
-  (`src/FurbleConsole.cpp:3897-3899`). It defeats light sleep entirely. This is
+  (`src/FurbleConsole.cpp:3910-3912`). It defeats light sleep entirely. This is
   deliberate and developer-only. Do not copy it into release and do not use a
   console build for a power claim.
 - **CON-05, measurement tooling.** The S3 console path uses the USB Serial/JTAG
-  driver (`src/FurbleConsole.cpp:3878-3882`). With a host attached, the USJ lock
+  driver (`src/FurbleConsole.cpp:3891-3895`). With a host attached, the USJ lock
   keeps the chip out of light sleep. With no host attached, the console task
   still polls the driver every 100 ms. `power stats` and `power log` are
-  measurement tools (`src/FurbleConsole.cpp:1959-1981`, `1993-2048`). They add
+  measurement tools (`src/FurbleConsole.cpp:1972-1994`, `1993-2048`). They add
   output and CPU work on the console task. Use them to correlate state, not as
   the current measurement.
 - **CON-06, USB measurement constraint.** The release S3 builds are not free of
@@ -1019,13 +1019,13 @@ These were examined and do not justify a power change on the current evidence.
 | Speaker, vibration, LED | All three are bracketed on demand and shut down between events. No idle cost found. | `src/FurbleFeedback.cpp:150-170`, `320-360` |
 | IR and SD tasks | Both block on a queue with `portMAX_DELAY`; no periodic polling. | `src/FurbleIR.cpp:219`, `src/FurbleSD.cpp:825` |
 | MQTT task | Waits on a task notification with a computed next-deadline timeout, not a fixed poll. | `src/FurbleMQTT.cpp:306-333` |
-| Disconnect waits | The waits use 20 ms `vTaskDelay` slices and feed the watchdog; no busy spin. | `src/FurbleControl.cpp:1180-1187`, `1264-1272`, `include/FurbleControl.h:159` |
+| Disconnect waits | The waits use 20 ms `vTaskDelay` slices and feed the watchdog; no busy spin. | `src/FurbleControl.cpp:1214-1221`, `1264-1272`, `include/FurbleControl.h:175` |
 | Manual light sleep | No `esp_light_sleep_start()` call exists. Only `esp_pm` automatic sleep is used. | `plans/06:70-80` |
 | Task watchdog and brownout | The 5 s task watchdog does not panic, and brownout detection is at level 7. These are safety settings, not power levers. Removing them would trade a reset or brownout risk for unmeasured microamps. | `sdkconfig.m5stick-s3:2281-2287`, `3819-3835` |
 | PM_SLP_IRAM_OPT and CPU power-down | Both are already enabled and are worth about 310 us per sleep and about 650 uA respectively. Turning them off would be a regression. | `sdkconfig.m5stick-s3:2114-2118`, IDF `esp_pm/Kconfig:62-70`, `122-135` |
 | Charging `NO_LIGHT_SLEEP` lock | The device is on external power while charging, so removing the lock cannot improve battery runtime. It could reduce heat, but that is a separate thermal question. | `src/FurbleUI.cpp:9934-9942`, `plans/implemented/13-auto-off-low-batt.md:160-170` |
 | `CPU_FREQ_MAX` lock | Created but never acquired. Removing it saves a lock object and a diagnostic slot, not energy. | `include/FurblePower.h:22`, `src/FurblePower.cpp:16-31` |
-| Task stacks and priorities | The sizes are 4 to 16 KB per task. Stack size does not change runtime current. Priorities change latency and preemption, not the idle floor. No power lever was found. | `src/main.cpp:524`, `src/FurbleControl.cpp:1448-1453`, `src/FurbleGPS.cpp:235`, `src/FurbleConsole.cpp:89-92`, `src/FurbleCompanion.cpp:273-274`, `src/FurbleMQTT.cpp:388-389` |
+| Task stacks and priorities | The sizes are 4 to 16 KB per task. Stack size does not change runtime current. Priorities change latency and preemption, not the idle floor. No power lever was found. | `src/main.cpp:524`, `src/FurbleControl.cpp:1482-1487`, `src/FurbleGPS.cpp:235`, `src/FurbleConsole.cpp:89-92`, `src/FurbleCompanion.cpp:273-274`, `src/FurbleMQTT.cpp:388-389` |
 | Busy waits | No unbounded CPU spin was found. Registration waits poll with `vTaskDelay` (10 to 100 ms), disconnect waits use 20 ms slices, and the scan start probe is host-only. | `lib/furble/Fujifilm.cpp:120-145`, `lib/furble/FujifilmSecure.cpp:456-470`, `lib/furble/Scan.cpp:489-496` |
 | Flash power-down on S3 | `CONFIG_ESP_SLEEP_POWER_DOWN_FLASH` cannot be enabled with PSRAM. The 700 us flash-ready wait would also be paid on every sleep. | IDF `esp_hw_support/Kconfig:80-96`, `sleep_modes.c:152-157` |
 | 2M PHY, MTU, scan duty, connection interval | These are radio airtime levers, not SoC or OS levers. They belong in a radio audit. The connection interval still matters to sleep residency, which is why it appears under LOCK-01. | `plans/08`, `plans/10`, `plans/11` |

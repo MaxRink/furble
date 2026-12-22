@@ -16,9 +16,12 @@ class MQTT {
   }
   bool isConfigured(void) const { return false; }
   bool isConnected(void) const { return false; }
-  void reloadSetting(void) {}
+  void reloadSetting(void) { reloadSettingCalls++; }
   void disconnect(void) {}
   void clearDiscovery(void) {}
+
+  // Counted so a test can prove a write path reloads the live client cache.
+  inline static size_t reloadSettingCalls = 0;
 };
 
 }  // namespace Furble
