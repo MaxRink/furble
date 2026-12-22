@@ -47,7 +47,7 @@ Verified current state:
   `STATE_DISCONNECTING`, calls `ble_gap_conn_cancel()`, then blocks on the same
   `m_Mutex`.
 - `src/FurbleControl.cpp:116-119` clears `failcount` on success.
-- `src/FurbleUI.cpp:1256` passes `Settings::load<Settings::RECONNECT>()` into
+- `src/FurbleUI.cpp:1262` passes `Settings::load<Settings::RECONNECT>()` into
   `connectAll()`.
 - `src/FurbleUI.cpp:1741-1744` builds the Features page with `AUTOCONNECT`,
   `FAUXNY`, `RECONNECT`, `MULTICONNECT`.
@@ -82,8 +82,8 @@ item when `RECONNECT` is off, using the same event pattern already used for the
 - Reset the attempt counter to zero on all of:
   - a successful connect (`src/FurbleControl.cpp:542-546`),
   - `Control::connectAll(bool)` being called by the user
-    (`src/FurbleControl.cpp:1001-1040`),
-  - `Control::disconnect()` (`src/FurbleControl.cpp:1113-1335`).
+    (`src/FurbleControl.cpp:1005-1044`),
+  - `Control::disconnect()` (`src/FurbleControl.cpp:1117-1339`).
 - The delay must be interruptible. Today the code blocks the control task for
   5 s while holding `m_Mutex`, and `Control::disconnect()` waits on that mutex.
   A 120 s block would freeze the disconnect button for two minutes. Sleep in

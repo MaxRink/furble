@@ -28,7 +28,7 @@ The chain, from the UI back to the link layer:
 2. `src/FurbleControl.cpp:542-546` `connectAll()` returns `STATE_ACTIVE` as soon
    as `allConnected()` is true.
 
-3. `src/FurbleControl.cpp:869-904` `allConnected()` is true when every target's
+3. `src/FurbleControl.cpp:873-908` `allConnected()` is true when every target's
    `isConnected()` is true.
 
 4. `lib/furble/Camera.cpp:92-99` `isConnected()` is

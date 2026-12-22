@@ -148,7 +148,7 @@ arrived, for example `ota status refused: transport_unavailable`, and
 publishes `ota none refused: transport_unavailable`. The reason label is
 `refusalName()` (`src/FurbleOTAAdmission.cpp:115`). The console
 command `ota status`, built with the hub, prints the same record
-(`src/FurbleConsole.cpp:3779`).
+(`src/FurbleConsole.cpp:3782`).
 
 The 60 s hold limit and the 256-byte topic limit are
 `include/FurbleMQTT.h:164,167`.

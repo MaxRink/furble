@@ -149,7 +149,7 @@ that matter are taken by drivers:
   which the battery-saver profile only forces on the StickS3
   (`src/FurbleSettings.cpp:1036-1046`).
 - `Control` adds its own `NO_LIGHT_SLEEP` while `STATE_ACTIVE` when sleep while
-  connected is off (`src/FurbleControl.cpp:1628-1656`).
+  connected is off (`src/FurbleControl.cpp:1632-1660`).
 
 So a station does not add a lock of its own. It adds wake events: every DTIM
 receive window re-acquires APB, and every application exchange extends the time
@@ -188,7 +188,7 @@ do not use it. That makes W-03 most valuable exactly there.
 | MQTT camera state | Sampled at 1 Hz, published on change (`include/FurbleMQTT.h:73`, `src/FurbleMQTT.cpp:1350-1388`) | inferred |
 | MQTT battery | Sampled at 1 Hz, published every 60 s or on charging change (`include/FurbleMQTT.h:74`, `src/FurbleMQTT.cpp:1390-1408`) | inferred |
 | MQTT GPS | Published every 10 s while a fix is held (`include/FurbleMQTT.h:75`, `src/FurbleMQTT.cpp:1410-1435`) | inferred |
-| MQTT discovery | Republished on every connect (`src/FurbleMQTT.cpp:770-782`, `:1658-1825`) | inferred |
+| MQTT discovery | Republished on every connect (`src/FurbleMQTT.cpp:770-782`, `:1666-1833`) | inferred |
 | WebUI, branch only | Supervisor at 500 ms; page polls `/api/status` every 3000 ms; three requests at page load; new TLS session per request | inferred |
 | OTA over MQTT | Protocol library only; no caller in `src/`, so no present energy cost (`src/FurbleOTAMQTT.cpp` is linked but unreferenced) | inferred |
 
@@ -568,7 +568,7 @@ The coordinator assigns `P-xxx` identifiers when these rows are merged into
 - **Effort:** small (a two-line condition in `sampleAdaptivePower`).
 - **Required test:** 24 h soak with Wi-Fi plus MQTT traffic at the far edge of
   range, counting supervision timeouts with and without the floor.
-- **Citation:** `src/FurbleControl.cpp:1659-1825`;
+- **Citation:** `src/FurbleControl.cpp:1663-1829`;
   `plans/96-wifi-bt-ble-hardening.md:360-364`.
 
 #### W-19 Cap hub-mode camera count

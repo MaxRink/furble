@@ -432,7 +432,7 @@ with a calendar RTC chip still seed from it on every boot.
 
 `ntp sync` fails with `NTP needs WiFi, an IP address and an enabled setting`
 when the WiFi station is not up, so a board on Ethernet only cannot sync this way
-(`src/FurbleConsole.cpp:2562-2568`).
+(`src/FurbleConsole.cpp:2565-2571`).
 
 ## provision
 
@@ -464,7 +464,7 @@ One provisioning line must fit the console line limit. The console runs at most
 buffer with `strlcpy()`. A longer line is refused with
 `error: line longer than 255 bytes, command not run` and is never handed to the
 command, so an oversized blob cannot be clipped into a shorter bundle that
-still applies (`src/FurbleConsole.cpp:3963-3968`). With the 17-character
+still applies (`src/FurbleConsole.cpp:3966-3971`). With the 17-character
 `provision base64:` prefix that leaves about 178 blob bytes per line.
 
 The [web installer](https://maxrink.github.io/furble/) sends this command over

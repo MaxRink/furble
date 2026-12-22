@@ -217,7 +217,7 @@ medium, low.
   destroy outside).
 - B5. m_Targets is iterated without the mutex from three tasks. MEDIUM,
   CONFIRMED. updateGPS from the GPS task (src/FurbleControl.cpp:334-341 via
-  src/FurbleGPS.cpp:798), allConnected and the STATE_ACTIVE fan-out on the
+  src/FurbleGPS.cpp:802), allConnected and the STATE_ACTIVE fan-out on the
   control task (:272-287, 309-317), the disconnect wait loop on the UI task
   (:360-364), while mutations happen under the mutex on the UI task.
   Iterator invalidation and use-after-free windows on every disconnect.
@@ -254,7 +254,7 @@ medium, low.
   blocking exists. HIGH leverage, CONFIRMED structure. watchdogFeed runs
   from UI::task only (src/FurblePlatform.cpp:354-361, 10 s timeout).
   setConnSaver does up to 2 s of HCI per camera on the LVGL task
-  (src/FurbleControl.cpp:674-679), up to ~18 s worst case at 9 targets.
+  (src/FurbleControl.cpp:678-683), up to ~18 s worst case at 9 targets.
   Every UI-blocking defect above becomes a hard reset. Fix: move
   setConnSaver fan-out onto the control task via a command; consider a tiny
   dedicated feeder task that feeds only while a UI heartbeat advances.
@@ -269,7 +269,7 @@ medium, low.
 - B12. Adaptive TX control signal is wrong-direction RSSI. LOW to MEDIUM,
   SUSPECTED design caveat. getRssi measures the camera's TX, which does not
   change when furble steps down; the loop is open and bounded only by the
-  +3 dBm floor and drop recovery (src/FurbleControl.cpp:586-617). Document
+  +3 dBm floor and drop recovery (src/FurbleControl.cpp:586-621). Document
   in plan 11; optionally step up on supervision-timeout disconnects.
 
 ### C. WiFi, MQTT, WebUI (feat/33 chain)

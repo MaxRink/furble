@@ -75,7 +75,7 @@ gnss_set=0 dual:  bands=3 signals=0 unset=18 power=0 l5_written=1
 ```
 
 So `src/FurbleGPSUbx.cpp:232-236` logs "GPS signals: L1 and L5, both bands of
-each enabled constellation" with nothing queued, `src/FurbleGPSUbx.cpp:702` sets
+each enabled constellation" with nothing queued, `src/FurbleGPSUbx.cpp:704` sets
 `status.l5_written`, and `src/FurbleConsole.cpp:1728` prints `l5_signals:
 written`. Gate `out.bands` on `(request.gnss_set != 0) && !out.gnss_refused` and
 add the negative case to `testDualBand()`.

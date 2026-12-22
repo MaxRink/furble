@@ -134,8 +134,8 @@ Twelve were then checked against the code:
 | `plans/29-virtual-test-rig.md:106-113` -> `src/FurbleCompanion.cpp:928`, `src/FurbleCompanionService.cpp:304` | the NimBLE value is only passed on | 928 is inside `CompanionGatt::onWrite` (924), 304 is `CompanionService::handleLocation`; its continuations 215, 1027, 1213, 1226 and 1293 are the five `CompanionService` definition lines |
 | `plans/implemented/76-reconnect-stuck.md:57,59` -> `lib/furble/Camera.cpp:1458`, `lib/furble/Fujifilm.h:112` | link state only; `m_Configured` | `Camera::isConnected` at 1458; `std::atomic<bool> m_Configured` at 112 |
 | `plans/implemented/60-issue-257.md:135,192` -> `include/FurbleControl.h:106`, `lib/furble/NikonSmart.cpp:238-264` | 5 s timeout; the scale function | `TIMEOUT_INFINITE_MS` at 100; `degreesToDMSubMin` at 238 in a 266 line file |
-| `plans/implemented/34-ota-partitions.md:424-440` -> `src/main.cpp:424-426`, `src/main.cpp:442`, `src/main.cpp:477`, `src/FurbleUI.cpp:13416-13474` | init order and the UI loop | `Settings::init()` at 426 in the cited range, `Platform::init()` at 442, `Device::init()` at 477, `UI::task` at 13416 |
-| `plans/25-multiconnect-ui.md:246,324` -> `src/FurbleUI.cpp:8596-8630`, `components/esp-nimble-cpp/src/NimBLEClient.h:65` | `doConnect`; `getRssi()` | `UI::doConnect` at 8596, `int getRssi() const;` at 65 |
+| `plans/implemented/34-ota-partitions.md:424-440` -> `src/main.cpp:429-431`, `src/main.cpp:447`, `src/main.cpp:482`, `src/FurbleUI.cpp:13444-13502` | init order and the UI loop | `Settings::init()` at 426 in the cited range, `Platform::init()` at 442, `Device::init()` at 477, `UI::task` at 13416 |
+| `plans/25-multiconnect-ui.md:246,324` -> `src/FurbleUI.cpp:8616-8650`, `components/esp-nimble-cpp/src/NimBLEClient.h:65` | `doConnect`; `getRssi()` | `UI::doConnect` at 8596, `int getRssi() const;` at 65 |
 
 The symbol-less half is confirmed by the probe, not by assertion: a citation with
 no code span in its clause is only path and range checked. That is why the two

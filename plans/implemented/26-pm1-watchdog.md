@@ -200,8 +200,8 @@ change beyond the two declarations.
 
 ### Where to feed
 
-Feed from `Platform::update()` (`src/FurblePlatform.cpp:1847-1907`), rate limited
-to once per second using `Platform::tick()` (`src/FurblePlatform.cpp:647-649`).
+Feed from `Platform::update()` (`src/FurblePlatform.cpp:1871-1931`), rate limited
+to once per second using `Platform::tick()` (`src/FurblePlatform.cpp:649-651`).
 
 `Platform::update()` is called from `UI::task` at `src/FurbleUI.cpp:2138`, once
 every loop, and the loop delays 5 ms at line 2133. So the feed is attempted
@@ -221,7 +221,7 @@ What this catches: anything that stops the `app_main` host task. That is the
 observed failure and it covers a hung LVGL callback, a deadlock on `UI::m_Mutex`
 (`src/FurbleUI.cpp:42`), a hung I2C transaction, and a hard CPU hang.
 
-What it does not catch: the control task (`src/main.cpp:524`) or a per camera
+What it does not catch: the control task (`src/main.cpp:529`) or a per camera
 target task (`src/FurbleControl.cpp:305-375`) dying while the UI keeps drawing.
 Those are already visible to the user, because the UI stops responding to
 shutter presses. Do not try to cover them here. A dedicated low priority feed

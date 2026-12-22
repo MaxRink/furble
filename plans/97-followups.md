@@ -67,7 +67,7 @@ remediation batches. The batch is named in each GATED-ON tag.
   queue and posts the disconnect at the front, so a full queue cannot drop it
   (`src/FurbleControl.cpp:131-164`, 332f711a, #62), and `Control::disconnect()`
   waits on the target tasks with the caller's own bound instead of spinning on
-  the link (`src/FurbleControl.cpp:1207-1221`, 633fd8f4, #128).
+  the link (`src/FurbleControl.cpp:1211-1225`, 633fd8f4, #128).
   `control_disconnect_test` covers the dead-camera and clean-disconnect paths.
 - Force-complete on disconnect timeout. High. On timeout mark targets stopped,
   clear m_Targets under the mutex, setState(IDLE), log loudly. Never leave
@@ -85,7 +85,7 @@ remediation batches. The batch is named in each GATED-ON tag.
   `src/FurbleControl.cpp:43-48, 371-372`. READY-NOW.
   State: already fixed before this tranche, 633fd8f4 (#128). `disconnect()`
   moves the targets into the drain set under the mutex without running a
-  destructor, and `reapZombieTargets()` (`src/FurbleControl.cpp:1371`) frees
+  destructor, and `reapZombieTargets()` (`src/FurbleControl.cpp:1375`) frees
   only a target whose task has published m_Stopped, so the destructor skips
   its radio call while the lock is held. `control_zombie_cancel_test` and
   `control_reclaim_uaf_test` pin the drain and the reclaim.
@@ -178,11 +178,11 @@ remediation batches. The batch is named in each GATED-ON tag.
   CLAUDE.md warns about.
 - setConnSaver fan-out moved off the LVGL task. High leverage. Move the up-to
   18 s HCI fan-out to the control task via a command; document the watchdog
-  feeder decision. Source: plan 96 B9, `src/FurbleControl.cpp:674-679`.
+  feeder decision. Source: plan 96 B9, `src/FurbleControl.cpp:678-683`.
   READY-NOW.
   State: fixed in this tranche, d08621e2, PR #530. setConnSaver() publishes the value
   and wakes the control task, which applies it before any state work
-  (`src/FurbleControl.cpp:1869`, `src/FurbleControl.cpp:1886`), so the LVGL
+  (`src/FurbleControl.cpp:1873`, `src/FurbleControl.cpp:1890`), so the LVGL
   task never enters NimBLE for the toggle. `control_conn_saver_test` is the
   red-first regression. Deviation from the item text: a pending flag applied
   every tick replaces a new command, which keeps the request from being
@@ -455,7 +455,7 @@ remediation batches. The batch is named in each GATED-ON tag.
 - Adaptive TX wrong-direction RSSI caveat. Low to medium, design note.
   getRssi measures the camera TX, so the step-down loop is open; document in
   plan 11 and optionally step up on supervision-timeout disconnects. Source:
-  plan 96 B12, `src/FurbleControl.cpp:586-617`. READY-NOW. Present upstream in
+  plan 96 B12, `src/FurbleControl.cpp:586-621`. READY-NOW. Present upstream in
   latent form, see the upstream section.
   State: the documentation half is already done, in
   [implemented/11-adaptive-tx-power.md](implemented/11-adaptive-tx-power.md),

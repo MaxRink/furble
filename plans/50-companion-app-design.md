@@ -39,7 +39,7 @@ strongest argument for the whole feature.
 
 The phone writes a location and time record. furble feeds it into the existing
 geotag path, which ends at `Control::updateGPS()`
-(`include/FurbleControl.h:241`, `src/FurbleControl.cpp:814`). Cameras see no
+(`include/FurbleControl.h:241`, `src/FurbleControl.cpp:818`). Cameras see no
 difference. `Camera::updateGeoData()` is unchanged.
 
 ### 1.2 Status monitor
@@ -200,7 +200,7 @@ it only uses `age_ms` to start the staleness clock at the correct point.
 furble already has one authority on GPS freshness. `GPS::update()` runs on a 1 s
 LVGL timer, checks `location.age() < MAX_AGE_MS` with `MAX_AGE_MS = 30 s`
 (`include/FurbleGPS.h:38`), sets `m_HasFix`, drives the status bar icon, and
-calls `Control::updateGPS()` (`src/FurbleControl.cpp:814`).
+calls `Control::updateGPS()` (`src/FurbleControl.cpp:818`).
 
 The companion service does not call `Control::updateGPS()` directly. It hands
 the record to `Furble::GPS` through a new method, for example

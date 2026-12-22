@@ -98,7 +98,7 @@ the companion GATT server, which is off by default.
 | Phase | Code | Radio behavior |
 | --- | --- | --- |
 | Idle, no link | `Scan` inactive, no client | No BLE radio. The controller is initialized and modem sleeps. |
-| Discovery page | `UI::startScan` to `Scan::start` (`src/FurbleUI.cpp:6741-6778`) | Controller scan at the user preset. Default Full, 100 percent duty. No default timeout. |
+| Discovery page | `UI::startScan` to `Scan::start` (`src/FurbleUI.cpp:6761-6798`) | Controller scan at the user preset. Default Full, 100 percent duty. No default timeout. |
 | Connect | `Control::connectAll` to `Camera::connect` (`src/FurbleControl.cpp:485-518`, `lib/furble/Camera.cpp:545-722`) | For Fujifilm Secure and Nikon, a targeted scan first. Then `NimBLEClient::connect`, which uses the initiator scan at 100 percent duty. |
 | GATT setup | vendor `_connect`, `Camera::gattSubscribe` | Service and characteristic discovery, then CCCD writes at the fast interval. |
 | Connected fast | `Camera.h:469-472` | 30 to 50 ms requested interval, latency 1, 5.12 s supervision timeout. About 20 to 33 connection events per second. |
@@ -1003,7 +1003,7 @@ document it.
 **Current behavior.** `RECON_BACKOFF` defaults to false. With it off, each failed
 attempt waits a flat 5 s (`ReconnectBackoff::delayMs`). With it on, the first
 retry is 2.5 s and later retries follow 10, 20, 40, 80, 120, 120 s
-(`include/FurbleReconnectBackoff.h`, `src/FurbleControl.cpp:562-604`).
+(`include/FurbleReconnectBackoff.h`, `src/FurbleControl.cpp:562-607`).
 
 **Evidence.** Inferred, code reading.
 
@@ -1022,7 +1022,7 @@ interactive cancel path is already bounded by the 100 ms slice.
 time after the camera returns. A drain A/B for 60 minutes with the camera off.
 
 **Citation.** `include/FurbleReconnectBackoff.h`;
-`src/FurbleControl.cpp:562-604`; `plans/implemented/09-reconnect-backoff.md`.
+`src/FurbleControl.cpp:562-607`; `plans/implemented/09-reconnect-backoff.md`.
 
 ### BLE-25 TX power below 3 dBm (no change for power)
 

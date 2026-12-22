@@ -52,7 +52,7 @@ link being up.
   every camera reports connected, it returns `STATE_ACTIVE`
   (`src/FurbleControl.cpp:542-546`), keyed on `allConnected()`.
 - `allConnected()` is `isConnected()` for every target
-  (`src/FurbleControl.cpp:869-904`).
+  (`src/FurbleControl.cpp:873-908`).
 - `Camera::isConnected()` is `m_Connected && m_Client && m_Client->isConnected()`
   (`lib/furble/Camera.cpp:1666`). It is purely link state. Nothing about
   registration or `m_Configured`.
@@ -120,7 +120,7 @@ can tell them apart:
    the ATT layer it returns false and the attempt fails.
 2. One step returns false quickly, `_connect()` returns false, `Camera::connect`
    tears the link down (`lib/furble/Camera.cpp:53-54`), `connectAll` counts a
-   failure and returns `STATE_CONNECT` (`src/FurbleControl.cpp:600-603`), and
+   failure and returns `STATE_CONNECT` (`src/FurbleControl.cpp:603-606`), and
    the control task retries. With reconnect enabled
    (`Settings::RECONNECT`, `src/FurbleUI.cpp:1457`) it retries forever, so the
    UI shows `connecting` indefinitely; each retry hits the same stale-session
@@ -142,7 +142,7 @@ the stale-session sensitivity lives.
 During the stall the control task holds both `Control::m_Mutex`
 (`src/FurbleControl.cpp:105`) and `Camera::m_Mutex` (`lib/furble/Camera.h:808`).
 `Control::getTargetStatus` takes `Control::m_Mutex`
-(`src/FurbleControl.cpp:928-932`) and per-camera `isConnected` takes `Camera::m_Mutex`
+(`src/FurbleControl.cpp:932-936`) and per-camera `isConnected` takes `Camera::m_Mutex`
 (`lib/furble/Camera.cpp:93`), so the console `status` command should block while
 `state` (which only takes `m_StateMutex`, `src/FurbleControl.cpp:346-347`) still
 returns `connecting`. If the operator confirms `status` hangs but `state`
