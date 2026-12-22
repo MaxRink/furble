@@ -195,7 +195,7 @@ at `src/FurbleUI.cpp:53-77`. Only one of the two PRs creates the page.
 - Reuse the existing 1000 ms LVGL timer at `src/FurbleUI.cpp:113-118`. Adding a
   second timer for this is not worth the RAM.
 - Idle is `lv_disp_get_inactive_time(m_Display)`, the same source already used at
-  `src/FurbleUI.cpp:2111`. Auto off compares it against `AUTO_OFF * 60000`.
+  `src/FurbleUI.cpp:2106`. Auto off compares it against `AUTO_OFF * 60000`.
 - Disconnected is `Control::getInstance().getState() == Control::STATE_IDLE`
   (`include/FurbleControl.h:41-54`, `:156`).
 - Important interaction. With Infinite-ReConnect enabled, the control task keeps
@@ -220,7 +220,7 @@ at `src/FurbleUI.cpp:53-77`. Only one of the two PRs creates the page.
   (`src/FurbleUI.cpp:524-539`), disconnect cleanly, then call
   `Platform::getInstance().powerOff()`.
 - Power off behaviour differs per board and must be documented in the PR body:
-  - StickS3: `M5PM1::shutdown()` (`src/FurblePlatform.cpp:758`). True off.
+  - StickS3: `M5PM1::shutdown()` (`src/FurblePlatform.cpp:678`). True off.
   - StickC Plus2: `M5.Power.powerOff()` drops the power hold pin, which is
     GPIO4 in the M5Unified pin table. Full off, no self wake.
   - StickC and StickC Plus, Core2, Tough: AXP192 `powerOff()`.
@@ -229,7 +229,7 @@ at `src/FurbleUI.cpp:53-77`. Only one of the two PRs creates the page.
     looks off but the boost converter may keep running. Note this limitation
     rather than trying to work around it.
 - The Core specific `esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER)`
-  call at `src/FurbleUI.cpp:886-888` must also run on the new path. Factor the
+  call at `src/FurbleUI.cpp:887-889` must also run on the new path. Factor the
   whole shutdown sequence into a single `UI::doPowerOff()` used by the Off menu
   button and by both new triggers.
 

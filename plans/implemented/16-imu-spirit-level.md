@@ -82,7 +82,7 @@ the final grid must be settled by whichever of those lands last.
 ## Implementation notes
 
 Init order is the critical part. `Platform::getInstance()` runs `M5.config()` and
-`M5.begin()` at `src/FurblePlatform.cpp:18-28`, and `main.cpp:27` calls it before
+`M5.begin()` at `src/FurblePlatform.cpp:18-32`, and `main.cpp:27` calls it before
 `Settings::init()` at `main.cpp:28`. Reading the `IMU` setting inside
 `Platform::getInstance()` therefore requires the swap.
 
@@ -114,7 +114,7 @@ pitch = atan2(-x, sqrt(y*y + z*z))
 Draw a bubble as an `lv_obj` circle offset from the page centre, clamped to a
 fixed radius, plus numeric roll and pitch labels. Refresh from an `lv_timer` at
 about 20 Hz, and pause the timer when the page is not shown. Use the same
-timer start/stop pattern as the GPS Data page (`src/FurbleUI.cpp:1717-1736`).
+timer start/stop pattern as the GPS Data page (`src/FurbleUI.cpp:1720-1731`).
 
 Apply a light low pass filter (EWMA, alpha around 0.2) to the accelerometer
 vector. Raw BMI270 output is noisy enough to make the bubble jitter.
@@ -125,7 +125,7 @@ style at `src/FurbleUI.cpp:100-114`. Get the S3 orientation right first, then
 correct the AXP192 sticks.
 
 Toggling `IMU` needs a restart because `cfg.internal_imu` is only consumed by
-`M5.begin()`. Copy the Theme page pattern at `src/FurbleUI.cpp:2126-2135`: a
+`M5.begin()`. Copy the Theme page pattern at `src/FurbleUI.cpp:2121-2132`: a
 Restart button that saves the setting and calls `esp_restart()`.
 
 Cameras stay untouched. No BLE code changes.

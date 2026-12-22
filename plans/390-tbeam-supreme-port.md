@@ -417,3 +417,20 @@ cited vendor source before it was fixed:
   stays deselected while the card is clocked.
 
 Open from this pass: the SD card on a bench, and everything in the open items above that this change did not touch.
+
+## Follow-up: the T-Beam in the LilyGO facts table (plan 394)
+
+State: implemented on `feat/394-lilygo-hal`, not run on a device. The "Row
+selection" item above is closed: the row, the OLED bus, the PMIC bus and the
+rail plan are `LilyGo::Facts` columns picked by `FURBLE_LILYGO_ROW`, and
+`FURBLE_HAS_AXP2101_HAL` names no pin. The AXP2101 now gets the vendor's 500 mA
+charge current, its battery monitor enable, and a drain of the power-key latch
+after the interrupt enable, which R6 found missing. The BOOT and power key
+inputs are the LilyGO `Buttons` roles with plan 390's mapping. The TS pin is
+detached from the charger: the vendor's `PMU->init()` (LoRaBoards.cpp:69) runs
+the pinned XPowersLib `initImpl()`, which calls `disableTSPinMeasure()`
+(lib/XPowersLib/src/XPowersAXP2101.tpp:3023), and Meshtastic `src/Power.cpp`
+lines 1325 to 1327 record abnormal charging on this board otherwise. The
+charge target is written at the vendor's 4.2 V (LoRaBoards.cpp:265), the key
+latch is drained again before power off, and the OLED is started only when its
+ALDO1 step read back. See [394](394-lilygo-hal.md).

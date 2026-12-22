@@ -166,7 +166,7 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   (`components/esp_driver_rmt/src/rmt_common.c:230`), and `ESP_PM_APB_FREQ_MAX`
   appears nowhere in `esp_driver_rmt`. `createChannel()` never sets `with_dma`.
   furble raises the PM CPU maximum itself, 160 MHz by default
-  (`include/FurblePlatform.h:26-29`, `src/FurblePlatform.cpp:309`), and APB is
+  (`include/FurblePlatform.h:26-29`, `src/FurblePlatform.cpp:219`), and APB is
   80 MHz at that maximum, so the 38 kHz carrier holds. The divisor is
   fixed at channel creation, before the lock is taken, so this only holds while
   APB is already 80. Setting `with_dma` on the S3 would swap the lock for
@@ -330,8 +330,8 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   (`FURBLE_PANEL_PAIRED_WINDOW`). The UI rounds every LVGL area to pairs with
   `Display::Detail::roundToPairs()` and the boot screen draws through a PSRAM
   canvas on that panel; M5GFX drops any other draw without an error. The
-  T-Beam Supreme's SH1106 is `Sh1106Panel` on I2C port 0 at SDA 17 and SCL 18,
-  column offset 2, the address probed at 0x3C then 0x3D through
+  T-Beam Supreme's SH1106 is `Sh1106Panel` on its row's I2C bus (port 0 at SDA
+  17 and SCL 18) at the row's column offset 2, the address probed at 0x3C then 0x3D through
   `Display::Detail::probePanel()`, and no drawing at all until one answers. Its
   init stream is `Display::Detail::SH1106_128X64_INIT`, so `display-probe` pins
   the bytes the panel is sent. On the simulator every LilyGO panel is a
@@ -352,16 +352,29 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   with `PLATFORMIO_BUILD_FLAGS=-DFURBLE_COMPILE_PANEL_DRIVERS` on `lilygo-tdeck`
   (plans/402).
 - `FurbleLilyGo.cpp` holds the family facts and the pure decoders;
-  `FurbleLilyGoDevice.cpp` the board I/O. The T-Deck trackball lines are Hall
-  switches, so `LilyGo::TrackballSteps` counts their edges into one-shot LEFT
-  and RIGHT steps and never reads a level as a press; `Buttons` counts the
-  steps, up to `MAX_QUEUED_STEPS` per direction, so a fast roll is not merged
-  into one. The keyboard is polled by elapsed time, at most 20 ms apart with the
-  panel on or off, because its firmware drives no interrupt line and keeps one
-  byte. The boot screen takes a compact layout on a panel of 64 rows or fewer
-  (the T-Beam's SH1106): wordmark, version, board, label and a 4-row bar, with
-  the reset reason as the first label. `LilyGo::powerOn()` brings the supply up
-  (GPIO10 or the Ultra's AXP2101 rails, probed three times), then drives the
+  `FurbleLilyGoDevice.cpp` the board I/O: the input pins, the keyboard and the
+  XL9555 on `I2c::Device` (`FurbleI2c.cpp`, the one I2C adapter) and the
+  peripheral gates. The AXP2101 belongs to `FurblePlatform.cpp`, which runs the
+  row's plan through `FurbleAxpPower.cpp` before `Display::begin()`, records
+  the `AxpPower::panelRailUp()` answer with `Display::setPanelRailReady()`, and
+  polls the power key at 50 Hz into `LilyGo::Buttons::pmicKey()`, and answers
+  the battery, the GPS rail and the soft power off on the T-Watch Ultra and the
+  T-Beam alike. `Display::begin()` refuses before `powerOn()` when the rail is
+  not up, and the UI's fallback `Display::begin()` is simulator-only, so a
+  failed panel rail never enables the XL9555 output or sends controller init
+  into an unpowered panel; `powerOn(false)` also returns before any gate or
+  select. Power off disables the key interrupts and drains REG 49 before the
+  cut and re-enables them if the PMIC refuses.
+  The T-Deck trackball lines are Hall switches, so `LilyGo::TrackballSteps`
+  counts their edges into one-shot LEFT and RIGHT steps and never reads a level
+  as a press; `Buttons` counts the steps, up to `MAX_QUEUED_STEPS` per
+  direction, so a fast roll is not merged into one. The keyboard is polled by
+  elapsed time, at most 20 ms apart with the panel on or off, because its
+  firmware drives no interrupt line and keeps one byte. The boot screen takes a
+  compact layout on a panel of 64 rows or fewer (the T-Beam's SH1106): wordmark,
+  version, board, label and a 4-row bar, with the reset reason as the first
+  label. `LilyGo::powerOn()` raises the T-Deck's GPIO10 gate or the Ultra's
+  XL9555 panel enable (the AXP2101 rails ran already), then drives the
   shared-bus chip selects in `Facts::idleHigh` high, then waits the ST7789V's
   120 ms reset window on the T-Deck.
 - `FurbleEthernet.cpp` owns the W5500 RESETn pulse. The pinned ESP-IDF W5500
@@ -711,8 +724,8 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   wake press is swallowed until every input source reports released. The dwell
   rule is per panel: ILI9342C needs 120 ms from SLPIN to the next SLPOUT as
   well as from SLPOUT to the next SLPIN, so `wakeDisplay()` keeps its wait
-  (`src/FurbleUI.cpp:1893-1903`); ST7789V and ST7796S need only the SLPOUT to
-  next SLPIN interval, which `sleepDisplay()` gates at `:1849-1851`.
+  (`src/FurbleUI.cpp:1888-1898`); ST7789V and ST7796S need only the SLPOUT to
+  next SLPIN interval, which `sleepDisplay()` gates at `:1844-1846`.
   Only a pending low battery power-off countdown holds the panel awake
   through that state machine, the plain warning rides the normal dim/sleep
   path, and the LVGL idle clock is never touched. `wakeDisplay` does not count

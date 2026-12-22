@@ -117,8 +117,8 @@ Ten further files conflicted with citation-only changes: `docs/power/ble.md`,
 `plans/implemented/26-pm1-watchdog.md`. Each took the master text and was
 re-pointed after the conflict. Three symbols had moved far enough that the
 checker could not place them from its own hint, so they were fixed by hand:
-`CameraList::clear()` at `src/FurbleUI.cpp:9623`, the `STATE_FINISHED` arm and
-its `clearResume()` at `:7848-7851`, and the 5 ms `vTaskDelay` at `:13546`.
+`CameraList::clear()` at `src/FurbleUI.cpp:9609`, the `STATE_FINISHED` arm and
+its `clearResume()` at `:7834-7837`, and the 5 ms `vTaskDelay` at `:13532`.
 
 The merged rows say what #497 and #500 say, with the GPS decision added:
 

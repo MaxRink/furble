@@ -173,6 +173,13 @@ void testRoundToPairs(void) {
   }
 }
 
+void testPanelRailGate(void) {
+  using Furble::Display::Detail::panelStartAllowed;
+  check(!panelStartAllowed(false),
+        "a panel whose PMIC rail step failed may not be started or have its supply enabled");
+  check(panelStartAllowed(true), "a powered panel rail allows the panel to start");
+}
+
 void testResolveExtent(void) {
   using Furble::Display::Detail::Extent;
   using Furble::Display::Detail::resolveExtent;
@@ -211,6 +218,7 @@ int main() {
   testGeometry();
   testInitStream();
   testRoundToPairs();
+  testPanelRailGate();
   testResolveExtent();
   if (g_Failures != 0) {
     std::fprintf(stderr, "%d display probe check(s) failed\n", g_Failures);
