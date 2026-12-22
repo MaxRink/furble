@@ -84,6 +84,27 @@ contended reads and reports the "no reading" 0 instead of waiting. Reverting the
 `try_lock` in `getRssi()` makes every call wait the relink out, so the sampler
 never sees a contended read and fails the assertion.
 
+`panel-facts` pins `include/FurblePanelFacts.h`: every init list decodes to its
+terminator with the cited commands and parameters, the ST7796 MADCTL table and
+window offsets match the vendor's own rotation table, the 466x466 CO5300
+drives every rotation as 0, and the flush rounder yields controller-aligned
+windows inside the panel at every supported rotation. For the UC8253 it covers
+the CDI per driver state, the PTL window (at least two banks and two rows,
+inside the panel) and the logical-to-native window map at all eight rotations
+against a per-pixel reference of `Panel_HasBuffer::_rotate_pos()`. It needs no
+stubs (plans/402).
+
+`uc8253-panel` compiles the production `src/FurblePanels.cpp` with
+`FURBLE_COMPILE_PANEL_DRIVERS=1` against the minimal M5GFX doubles in
+`uc8253_stubs/`, because no board enables the UC8253 class yet and the firmware
+build compiles none of it. It drives BUSY_N through `lgfx::hostSimClock()` and
+pins the three review contracts: `sendFullFrame()` issues `CMD_DRF` after its
+OLD and NEW transfers, a timed-out `powerOn()` sends no ignored `CMD_PON` and
+leaves the panel unpowered so the next display retries, and a timed-out
+`execTransfer()`/`closeTransfer()` aborts before the ignored window or data
+command and keeps `m_RangeOld`/`_range_mod` for the next refresh. Keep the
+doubles minimal: they exist to compile that one source, not to model M5GFX.
+
 Provisioning tests cover Legend Off through the production apply path and NVS
 store. Keep `Furble::Settings` qualified outside its namespace; run both the
 ordinary and MQTT-enabled provisioning targets when changing this coverage.

@@ -36,6 +36,7 @@ set(furble_sources
     FurbleOTAReplayStore.cpp
     FurbleOTAReplayStoreNVS.cpp
     FurbleOTAStatus.cpp
+    FurblePanels.cpp
     FurblePinShare.cpp
     FurblePlatform.cpp
     FurblePower.cpp
