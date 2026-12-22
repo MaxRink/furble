@@ -76,7 +76,7 @@ WARNING: ThreadSanitizer: heap-use-after-free
 
   Previous write of size 8 by main thread:
     #0  operator delete(void*)
-    #6  Furble::Control::~Control() include/FurbleControl.h:17:7
+    #6  Furble::Control::~Control() include/FurbleControl.h:27:7
     #7  cxa_at_exit_callback_installed_at(void*)
     #8  Furble::Control::getInstance() src/FurbleControl.cpp:185:3
 

@@ -412,7 +412,7 @@ merges.
 Scope. Make the hard-to-reach UI states reachable from a script.
 
 - `sim/FurbleControlSim.cpp` gains commands to force each of the six
-  `Control::state_t` values at `include/FurbleControl.h:25-38`.
+  `Control::state_t` values at `include/FurbleControl.h:41-54`.
 - `sim/FurblePlatformSim.cpp` gains a settable battery level and current for the
   icon timer at `src/FurbleUI.cpp:160-182`.
 - `sim/FurbleGPSSim.cpp` gains fix, no fix and stale fix modes for

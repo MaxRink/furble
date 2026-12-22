@@ -146,7 +146,7 @@ Show a message box when one of these pages is opened during an active
 connection. Use the existing `lv_msgbox_create` pattern from
 `src/FurbleUI.cpp:196-203`. Query connection state with
 `Control::getInstance().getState()` against `STATE_ACTIVE`, declared at
-`include/FurbleControl.h:25-38` and `:140`. Warn only. Do not block, and do not
+`include/FurbleControl.h:41-54` and `:156`. Warn only. Do not block, and do not
 change what the controls do.
 
 ## Dependencies

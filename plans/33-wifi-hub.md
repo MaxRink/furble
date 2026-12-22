@@ -828,7 +828,7 @@ Out of scope:
 - New `src/FurbleMQTT.cpp` and `include/FurbleMQTT.h`.
 - `include/FurbleSettings.h:16-29` and `src/FurbleSettings.cpp:11-24`. Six new
   entries.
-- `include/FurbleControl.h:21-30`, `cmd_t`. `CMD_SHUTTER_PRESS`,
+- `include/FurbleControl.h:37-46`, `cmd_t`. `CMD_SHUTTER_PRESS`,
   `CMD_SHUTTER_RELEASE`, `CMD_FOCUS_PRESS`, `CMD_FOCUS_RELEASE`, `CMD_CONNECT`
   and `CMD_DISCONNECT` are what the command topics map onto.
 - `src/FurbleControl.cpp:738-763`, `Control::sendCommand`. One `xQueueSend` with
@@ -836,7 +836,7 @@ Out of scope:
 - `src/FurbleControl.cpp:710-728`. Commands are only forwarded in
   `STATE_ACTIVE`. The MQTT layer must publish an error rather than accept
   silently when no camera is connected.
-- `include/FurbleControl.h:263` `getTargets()` and `:380` `getState()`. These
+- `include/FurbleControl.h:279` `getTargets()` and `:396` `getState()`. These
   back the status topics.
 - The UI request queue PR27 adds at `src/FurbleUI.cpp:2283-2294`. Anything that
   touches LVGL, which includes connect and disconnect via

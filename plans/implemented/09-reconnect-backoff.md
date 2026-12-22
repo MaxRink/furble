@@ -33,7 +33,7 @@ backoff capped at 120 seconds. Default off, so current behavior is unchanged.
 
 Verified current state:
 
-- `include/FurbleControl.h:78-80`:
+- `include/FurbleControl.h:94-96`:
   `TIMEOUT_DEFAULT_MS = 30 * 1000`, `TIMEOUT_INFINITE_MS = 5 * 1000`,
   `SLEEP_INFINITE_MS = 5 * 1000`.
 - `src/FurbleControl.cpp:98` picks `TIMEOUT_INFINITE_MS` when infinite reconnect

@@ -122,20 +122,20 @@ Out of scope:
 
 ### Control and camera state
 
-- `include/FurbleControl.h:263`, `getTargets()` returns `const
+- `include/FurbleControl.h:279`, `getTargets()` returns `const
   std::vector<std::unique_ptr<Control::Target>> &`. This is the list of active
   cameras and it is what the Cameras page iterates.
-- `include/FurbleControl.h:32-45`, `state_t`. `STATE_CONNECT`,
+- `include/FurbleControl.h:48-61`, `state_t`. `STATE_CONNECT`,
   `STATE_CONNECTING`, `STATE_ACTIVE` are what distinguish "connected" from
   "reconnecting".
-- `include/FurbleControl.h:380`, `getState()`.
+- `include/FurbleControl.h:396`, `getState()`.
 - `src/FurbleControl.cpp:688-706`, the `STATE_ACTIVE` case in `Control::task`.
   If `allConnected()` goes false it sets `STATE_CONNECT` and loops. This is the
   silent drop path.
 - `src/FurbleControl.cpp:396-610`, `Control::connectAll(void)`. Lines 394-403 iterate
   targets and only reconnects the ones where `isConnected()` is false. Lines
   363-364 pick the 5 s infinite reconnect timeout over the 30 s default
-  (`include/FurbleControl.h:154-155`).
+  (`include/FurbleControl.h:170-171`).
 - `lib/furble/Camera.h:119`, `isConnected()`. `lib/furble/Camera.cpp:92-99`
   shows it takes `m_Mutex` and special cases FauxNY.
 - `lib/furble/Camera.h:138`, `getConnectProgress()`, returns 0 to 100 and is

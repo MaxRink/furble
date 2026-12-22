@@ -497,7 +497,7 @@ The coordinator assigns `P-xxx` identifiers when these rows are merged into
 - **Required test:** unit test the guard predicate against every state; on-device,
   start a camera connect and a `wifi connect` together and confirm the refusal
   log with no BLE drop.
-- **Citation:** `src/FurbleWiFi.cpp:328-332`; `include/FurbleControl.h:34-44`;
+- **Citation:** `src/FurbleWiFi.cpp:328-332`; `include/FurbleControl.h:50-60`;
   `lib/furble/FujifilmSecure.cpp:165-174`;
   `esp_wifi_types_generic.h:249`; D4.
 

@@ -45,7 +45,7 @@ The return value is "at least one target took it", so a single target that
 refuses the command reads as `pdFALSE` to the caller.
 
 The queue that matters is `Control::Target::m_Queue`, 8 entries
-(`include/FurbleControl.h:105`), and the drop is in `Control::Target::sendCommand`
+(`include/FurbleControl.h:121`), and the drop is in `Control::Target::sendCommand`
 (lines 102 to 137 of `src/FurbleControl.cpp` on the base commit):
 
 ```

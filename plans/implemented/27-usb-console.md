@@ -86,13 +86,13 @@ Out of scope:
   LVGL call from another task must be under it.
 - `include/FurbleUI.h:251` and around, the `UI` class. Add the queue handle and
   the request enum.
-- `include/FurbleControl.h:21-30`, `cmd_t`. `CMD_SHUTTER_PRESS`,
+- `include/FurbleControl.h:37-46`, `cmd_t`. `CMD_SHUTTER_PRESS`,
   `CMD_SHUTTER_RELEASE`, `CMD_FOCUS_PRESS`, `CMD_FOCUS_RELEASE`, `CMD_CONNECT`
   and `CMD_DISCONNECT` are the commands the console maps onto.
 - `src/FurbleControl.cpp:738-763`, `Control::sendCommand`. It is a single
   `xQueueSend` with a zero timeout, so it is safe to call from any task. This is
   the entry point for every camera action.
-- `include/FurbleControl.h:380`, `getState()`, and `include/FurbleControl.h:263`,
+- `include/FurbleControl.h:396`, `getState()`, and `include/FurbleControl.h:279`,
   `getTargets()`. These back the `status` and `cameras` commands.
 - `src/FurbleSettings.cpp:11-24`, `m_Setting`. The table already holds a display
   name, an NVS key and a namespace for every setting. `settings list` iterates

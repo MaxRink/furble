@@ -14,7 +14,23 @@
 
 #include "FurbleReconnectBackoff.h"
 
+#if defined(FURBLE_SIM) && !defined(FURBLE_SIM_NO_SCHED_MUTEX)
+// FURBLE_SIM only, and a type alias only: the simulator substitutes a
+// condition variable that reports its wait to the scheduler. Target::getCommand()
+// waits here for a producer on another task, and a host wait the scheduler
+// cannot see would keep that producer from getting the turn (issue 289).
+// Firmware, the host tests and FURBLE_SIM_NO_SCHED_MUTEX all compile
+// std::condition_variable, so the shipping path is unchanged.
+#include "clock.h"
+#endif
+
 namespace Furble {
+
+#if defined(FURBLE_SIM) && !defined(FURBLE_SIM_NO_SCHED_MUTEX)
+using target_queue_condition_t = Sim::SchedulerConditionVariable;
+#else
+using target_queue_condition_t = std::condition_variable;
+#endif
 
 class Control {
  public:
@@ -116,7 +132,7 @@ class Control {
     // Wakes the target task's getCommand() when a producer has queued an item.
     // Guarded by m_QueueMutex; one flag covers every item posted before the
     // task takes it, and the consumer receives under the lock.
-    std::condition_variable m_QueueWake;
+    target_queue_condition_t m_QueueWake;
     bool m_QueueQueued = false;
     std::atomic<uint32_t> m_InFlight {0};
     // Set when CMD_DISCONNECT is queued and read by every other producer. Once

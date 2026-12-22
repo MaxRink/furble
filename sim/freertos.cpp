@@ -902,6 +902,84 @@ void SchedulerConditionVariable::wait(std::unique_lock<std::mutex> &userLock) {
   userLock.lock();
 }
 
+bool SchedulerConditionVariable::waitTimed(std::unique_lock<std::mutex> &userLock,
+                                           uint32_t deadline,
+                                           uint32_t timeout_ms) {
+  std::unique_lock<std::mutex> lock(Furble::Sim::schedulerMutex());
+  SchedulerConditionWaiter waiter;
+  waiter.task = currentTask;
+  waiter.next = m_Waiters;
+  // Stack owned, linked only until a notify takes it or the wait unlinks it
+  // below before returning.
+  // cppcheck-suppress danglingLifetime
+  m_Waiters = &waiter;
+  const bool taskWait = currentTask != nullptr;
+  if (taskWait) {
+    setTaskBlockedLocked(true);
+    setTaskWaitLocked(SimWaitKind::condition, nullptr, true, deadline);
+    waiter.order = currentTask->wait_order;
+  } else {
+    waiter.order = nextReadyOrder++;
+    // A host thread holds no turn. Hand it on so the notifier can run.
+    dispatchNextLocked();
+    Furble::Sim::schedulerCondition().notify_all();
+  }
+  // Registered under the scheduler lock first, so a notify made under the
+  // caller's lock after this point cannot be lost.
+  userLock.unlock();
+
+  const auto ready = [&waiter, taskWait, deadline]() {
+    if (Furble::Sim::schedulerStopping()) {
+      return true;
+    }
+    if (taskWait) {
+      return waiter.notified || waiter.task->stopping.load()
+             || waiter.task->wait_result != SimWaitResult::none;
+    }
+    return waiter.notified
+           || Furble::Sim::clockDeadlineReached(Furble::Sim::clockMillis(), deadline);
+  };
+  if (taskWait) {
+    Furble::Sim::schedulerCondition().wait(lock, ready);
+  } else {
+    Furble::Sim::schedulerCondition().wait_for(lock, std::chrono::milliseconds(timeout_ms), ready);
+  }
+
+  const bool stopping =
+      Furble::Sim::schedulerStopping() || (waiter.task != nullptr && waiter.task->stopping.load());
+  if (!waiter.notified) {
+    SchedulerConditionWaiter **link = &m_Waiters;
+    while (*link != nullptr) {
+      if (*link == &waiter) {
+        *link = waiter.next;
+        break;
+      }
+      link = &(*link)->next;
+    }
+  }
+  if (stopping) {
+    if (waiter.task != nullptr) {
+      waiter.task->wait_result = SimWaitResult::none;
+      throw SimTaskExit {};
+    }
+    throw SchedulerStopped {};
+  }
+  if (taskWait) {
+    waitForTurnLocked(lock);
+    if (Furble::Sim::schedulerStopping() || currentTask->stopping.load()) {
+      currentTask->wait_result = SimWaitResult::none;
+      throw SimTaskExit {};
+    }
+  }
+  const bool notified = waiter.notified;
+  if (taskWait) {
+    currentTask->wait_result = SimWaitResult::none;
+  }
+  lock.unlock();
+  userLock.lock();
+  return notified;
+}
+
 void SchedulerConditionVariable::notify_one(void) {
   const std::lock_guard<std::mutex> lock(Furble::Sim::schedulerMutex());
   notifyLocked(false);
@@ -918,9 +996,10 @@ void SchedulerConditionVariable::notifyLocked(bool all) {
     SchedulerConditionWaiter **selectedLink = nullptr;
     for (SchedulerConditionWaiter **link = &m_Waiters; *link != nullptr; link = &(*link)->next) {
       SchedulerConditionWaiter *waiter = *link;
-      // A stopping waiter unwinds on its own and unlinks itself. Granting it
-      // would consume a notify_one meant for a waiter that can use it.
-      if (waiter->task != nullptr && waiter->task->stopping.load()) {
+      // A stopping or timed-out waiter unwinds on its own and unlinks itself.
+      // Granting it would consume a notify_one meant for a waiter that can use
+      // it.
+      if (waiter->task != nullptr && (waiter->task->stopping.load() || !waiter->task->blocked)) {
         continue;
       }
       const UBaseType_t priority = waiter->task == nullptr ? 0 : waiter->task->priority;

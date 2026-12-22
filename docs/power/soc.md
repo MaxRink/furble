@@ -556,7 +556,7 @@ This is a documentation and build consistency item, not a separate power lever.
   reconnect scenarios. Confirm the reclaim deadline still fires within its
   documented bound.
 - **Citation:** `src/FurbleControl.cpp:34`, `603`, `1638`, `1231`,
-  `include/FurbleControl.h:184`, `631`.
+  `include/FurbleControl.h:200`, `631`.
 
 ### OS-03 Lengthen the per-target queue timeout
 
@@ -1019,7 +1019,7 @@ These were examined and do not justify a power change on the current evidence.
 | Speaker, vibration, LED | All three are bracketed on demand and shut down between events. No idle cost found. | `src/FurbleFeedback.cpp:150-170`, `320-360` |
 | IR and SD tasks | Both block on a queue with `portMAX_DELAY`; no periodic polling. | `src/FurbleIR.cpp:219`, `src/FurbleSD.cpp:825` |
 | MQTT task | Waits on a task notification with a computed next-deadline timeout, not a fixed poll. | `src/FurbleMQTT.cpp:306-333` |
-| Disconnect waits | The waits use 20 ms `vTaskDelay` slices and feed the watchdog; no busy spin. | `src/FurbleControl.cpp:1218-1225`, `1264-1272`, `include/FurbleControl.h:175` |
+| Disconnect waits | The waits use 20 ms `vTaskDelay` slices and feed the watchdog; no busy spin. | `src/FurbleControl.cpp:1218-1225`, `1264-1272`, `include/FurbleControl.h:191` |
 | Manual light sleep | No `esp_light_sleep_start()` call exists. Only `esp_pm` automatic sleep is used. | `plans/06:70-80` |
 | Task watchdog and brownout | The 5 s task watchdog does not panic, and brownout detection is at level 7. These are safety settings, not power levers. Removing them would trade a reset or brownout risk for unmeasured microamps. | `sdkconfig.m5stick-s3:2281-2287`, `3819-3835` |
 | PM_SLP_IRAM_OPT and CPU power-down | Both are already enabled and are worth about 310 us per sleep and about 650 uA respectively. Turning them off would be a regression. | `sdkconfig.m5stick-s3:2114-2118`, IDF `esp_pm/Kconfig:62-70`, `122-135` |
