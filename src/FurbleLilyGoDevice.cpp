@@ -100,7 +100,7 @@ void configureInputPin(int8_t pin) {
   if (pin < 0) {
     return;
   }
-  const auto gpio = static_cast<gpio_num_t>(pin);
+  const auto gpio = static_cast<gpio_num_t>(static_cast<uint8_t>(pin));
   (void)gpio_set_direction(gpio, GPIO_MODE_INPUT);
   // The vendor configures every one of these INPUT_PULLUP. The click and the
   // side button are switches to ground, the click sharing the BOOT strapping
@@ -113,7 +113,7 @@ bool readPin(int8_t pin) {
   if (pin < 0) {
     return false;
   }
-  return gpio_get_level(static_cast<gpio_num_t>(pin)) == 0;
+  return gpio_get_level(static_cast<gpio_num_t>(static_cast<uint8_t>(pin))) == 0;
 }
 
 /**
@@ -138,7 +138,7 @@ void driveHigh(int8_t pin) {
   if (pin < 0) {
     return;
   }
-  const auto gpio = static_cast<gpio_num_t>(pin);
+  const auto gpio = static_cast<gpio_num_t>(static_cast<uint8_t>(pin));
   (void)gpio_set_level(gpio, 1);
   (void)gpio_set_direction(gpio, GPIO_MODE_OUTPUT);
 }
