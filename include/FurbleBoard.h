@@ -32,6 +32,29 @@ enum class GpsPinSource : uint8_t {
 };
 
 /**
+ * Where a board's microSD card is wired.
+ *
+ * `cs` is the card select, or -1 when the pin comes from M5Unified's own SD
+ * table, which describes every M5 slot. `sck` < 0 means the card shares the
+ * panel's SPI bus, as on every M5 board and the T-Deck, and FurbleSD borrows
+ * the host the panel was brought up on. `sck` >= 0 means the card has a bus of
+ * its own: FurbleSD brings SPI host `host` (an ESP-IDF `spi_host_device_t`
+ * value, SPI2_HOST is 1) up on `sck`, `miso` and `mosi` itself.
+ */
+struct SdWiring {
+  int8_t cs;
+  int8_t sck;
+  int8_t miso;
+  int8_t mosi;
+  uint8_t host;
+};
+
+/** True when the card has an SPI bus of its own, not the panel's. */
+constexpr bool sdOwnBus(const SdWiring &sd) {
+  return sd.sck >= 0;
+}
+
+/**
  * Runtime facts about one board model.
  *
  * Firmware images serve several boards (the StickC Plus image also boots on a
@@ -71,7 +94,7 @@ struct Profile {
   TimedWake timedWake;
   int8_t powerHoldPin;    // driven high to stay on, -1 when none
   bool pmicClickStreak;   // emulate a click streak from the PMIC key
-  bool sdSlot;            // an SD slot on the display SPI bus
+  bool sdSlot;            // a microSD slot furble mounts; `sd` says where
   bool canPowerOff;       // the UI offers the Auto off and Low battery policies
   bool powerOffPath;      // the platform can cut power; see Platform::powerOff()
   bool modemSleep;        // the controller is configured for modem sleep
@@ -98,11 +121,11 @@ struct Profile {
   GpsPinSource gpsPinSource;
   int8_t gpsRxPin;  // PROFILE source, -1 when none
   int8_t gpsTxPin;  // PROFILE source, -1 when none
-  // The microSD card select, -1 when the row has no slot or when the pin comes
-  // from M5Unified's own table. A board with a slot and no M5Unified row, which
-  // is every LilyGO board here, must name it, because SDSPI needs the pin the
-  // board wires and M5Unified cannot supply one it does not know.
-  int8_t sdCsPin;
+  // The microSD wiring. A board with a slot and no M5Unified row, which is
+  // every LilyGO board here, must name its card select, because M5Unified's SD
+  // table has no row for the display-less StampS3 name those images pin, and
+  // answers -1 for it.
+  SdWiring sd;
 };
 
 /** The row for a board model. Unknown boards get a no-hardware row. */
@@ -112,10 +135,11 @@ const Profile &profileFor(m5::board_t board);
  * The row this image is built for.
  *
  * A multi-board image serves several models, so the row is the detected board.
- * An image built for one LilyGO board answers with its compile-time row
- * instead: M5Unified detects none of them, and the image pins M5GFX at a
- * different M5 board's name only to stop the autodetect probes, so the detected
- * value must never choose the row. See plans/387-lilygo-family-port.md.
+ * An image built for one LilyGO board (the T-Deck, the T-Watch Ultra or the
+ * T-Beam Supreme) answers with its compile-time row instead: M5Unified detects
+ * none of them, and each image pins M5GFX at the display-less StampS3 name only
+ * to stop the autodetect probes, so M5Unified reports board_M5StampS3 and the
+ * detected value must never choose the row. See plans/387 and plans/390.
  */
 const Profile &compiledProfile(void);
 
@@ -131,17 +155,6 @@ const Profile &compiledProfile(void);
 constexpr bool clearsStaleRtcAlarm(const Profile &row) {
   return row.rtcOnBus && (row.timedWake != TimedWake::RTC_ALARM);
 }
-
-/**
- * The row this image is built for.
- *
- * A multi-board image serves several models, so the row is the detected board.
- * An image built for one board that M5Unified cannot detect answers with its
- * compile-time row instead: the T-Beam Supreme image reports board_unknown on
- * the hardware, and it pins M5GFX at a different M5 board's name only to stop
- * the autodetect probes, so the detected value must never choose the row.
- */
-const Profile &compiledProfile(void);
 
 /** The row for the running board. Valid after Platform::init(). */
 const Profile &profile(void);
@@ -160,6 +173,14 @@ bool gpsPins(const Profile &row, int8_t &rx, int8_t &tx);
 
 /** Resolve the GPS UART pins of the running board. See gpsPins(row, ...). */
 bool gpsPins(int8_t &rx, int8_t &tx);
+
+/**
+ * The microSD card select of one row: the row's own pin, or M5Unified's SD
+ * table when the row names none. -1 when neither has one. Both the SD service's
+ * support gate and its mount read this, so a row that names a pin is never
+ * refused by a table that does not know the board.
+ */
+int8_t sdChipSelect(const Profile &row);
 
 }  // namespace Board
 }  // namespace Furble

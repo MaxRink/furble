@@ -186,8 +186,8 @@ used as corroboration and is labelled as such.
 | Address byte 0100 A2 A1 A0, so 7-bit 0x20 to 0x27 | section 9.1, Table 3 | `lib/hal/XL9555.h:27` | VERIFIED; PCA9555 Rev. 1 (25 April 2023) section 6.1 gives the same address form |
 | Command bytes 0x00/0x01 input, 0x02/0x03 output, 0x04/0x05 polarity, 0x06/0x07 configuration | section 9.2.1, Table 6 | `lib/hal/XL9555.cpp:8-10` | VERIFIED; PCA9555 section 6.1 and Figures 6 to 10 give the same four pairs |
 | A configuration bit of 1 is an input with the weak pull-up, 0 is an output | section 9.2.5 | `lib/hal/XL9555.cpp:24-34` | VERIFIED |
-| The pointer walks inside a 16-bit port pair and wraps back, so a two-byte access from 0x03 answers ports 1 and 0 | section 9.2.1 | `tests/host/hal_drivers_test.cpp:215-221` (the `PORT_PAIR` model) | VERIFIED; PCA9555 documents it in words: "if the first byte is sent to Output Port 1 (register 3), the next byte is stored in Output Port 0", and on the read side "if Input Port 1 is read, the next byte read is Input Port 0" |
-| Power-on state: configuration all inputs, output latch all ones, polarity zero | Table 6 | `tests/host/hal_drivers_test.cpp:493-498` | VERIFIED |
+| The pointer walks inside a 16-bit port pair and wraps back, so a two-byte access from 0x03 answers ports 1 and 0 | section 9.2.1 | `tests/host/hal_drivers_test.cpp:280-286` (the `PORT_PAIR` model) | VERIFIED; PCA9555 documents it in words: "if the first byte is sent to Output Port 1 (register 3), the next byte is stored in Output Port 0", and on the read side "if Input Port 1 is read, the next byte read is Input Port 0" |
+| Power-on state: configuration all inputs, output latch all ones, polarity zero | Table 6 | `tests/host/hal_drivers_test.cpp:558-563` | VERIFIED |
 
 The address strap is the one thing the driver cannot express: `ADDRESS_BASE` is a
 constant no code reads, because `RegisterBus` is already bound to one address.
@@ -269,8 +269,8 @@ recorded in `docs/components/m5pm1.md`; M5Unified 0.2.20 `M5PM1_Class.cpp`.
 
 | Fact | Document | Code | State |
 | :--- | :--- | :--- | :--- |
-| `DEVICE_ID` is 0x00 and `PWR_CFG` is 0x06, reset 0x17 with the 5 V boost off | register list page 6 to 11, section 2 register (7) page 13 | `sim/hardware_model.cpp:942-961` | VERIFIED, and `M5PM1_Class.cpp` line 15 and line 18 name the same two addresses. The simulator shim comment that named 0x00 is defect 3 above |
-| `PWR_CFG` bit 0 charge, bit 1 DCDC, bit 2 LDO, bit 3 boost, bit 4 LED | section 2 register (7), page 13 | `sim/hardware_model.cpp:946-950` | VERIFIED, and `M5PM1_Class.cpp` lines 40 to 44 name the same five bits |
+| `DEVICE_ID` is 0x00 and `PWR_CFG` is 0x06, reset 0x17 with the 5 V boost off | register list page 6 to 11, section 2 register (7) page 13 | `sim/hardware_model.cpp:909-928` | VERIFIED, and `M5PM1_Class.cpp` line 15 and line 18 name the same two addresses. The simulator shim comment that named 0x00 is defect 3 above |
+| `PWR_CFG` bit 0 charge, bit 1 DCDC, bit 2 LDO, bit 3 boost, bit 4 LED | section 2 register (7), page 13 | `sim/hardware_model.cpp:913-917` | VERIFIED, and `M5PM1_Class.cpp` lines 40 to 44 name the same five bits |
 | `I2C_CFG` 0x09, `SLP_TO` bits 3:0 with 0 disabling idle sleep | section 2 register (10), page 15 | `M5PM1_Class.cpp` line 64 | VERIFIED |
 | The first I2C transaction after idle sleep fails and must be retried once | section 2 register (10) note 2, page 15 | `src/FurblePlatform.cpp:698-710` and the `m5pm1Access` wrapper | VERIFIED |
 | `WDT_CNT` 0x0A seconds, `WDT_KEY` 0x0B fed 0xA5 | section 2 registers (11) and (12), page 15 | `src/FurblePlatform.cpp:333-370` | VERIFIED |

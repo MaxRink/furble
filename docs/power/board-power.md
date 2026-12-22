@@ -167,7 +167,7 @@ with its notice, p. 31). Furble uses none of them: the IR transmitter is
 GPIO46 and the motion wake lands on GPIO13 (`src/FurbleBoard.cpp` StickS3
 row), and the GPS UART takes the Port A pins through
 `Board::gpsPins()` (`M5.getPin(m5::port_a_pin1)` and `port_a_pin2`,
-`src/FurbleBoard.cpp:228-229`).
+`src/FurbleBoard.cpp:208-209`).
 Opportunities: PM-01, PM-02, PM-03, PM-05, PM-07, RL-01, RL-02, RL-03,
 RL-11, LK-01, PL-01, PL-02, PL-04, PL-05, PL-06, PL-07, PL-08, NB-03. This is
 the only board on the bench.
@@ -659,7 +659,7 @@ Estimates are not measurements unless the label says `measured-local`.
   The PM1 `PWR_CFG` LED bit stays at its default 1, so the green LED stays lit
   for the whole console session. The same gap exists between boot and the first
   UI display-off transition.
-- Evidence: `code` (`src/FurbleUI.cpp:10161-10178`,
+- Evidence: `code` (`src/FurbleUI.cpp:10178-10195`,
   `src/FurblePlatform.cpp:234-267`), `datasheet` (`PWR_CFG` bit 4).
 - Estimated saving: 1 to 3 mA while the LED is on (`inferred`). The LED
   current is not in the tree and is not measured. The LED is already cleared on
@@ -941,7 +941,7 @@ Estimates are not measurements unless the label says `measured-local`.
 - Current behavior: `SD::init()` supports only the Core and Core2. The card is
   mounted when GPX logging or the SD page needs it, and unmounted when not.
   Unmounting stops transactions but the card remains powered.
-- Evidence: `code` (`src/FurbleSD.cpp:49-57`, `:680-700`, `:922-940`),
+- Evidence: `code` (`src/FurbleSD.cpp:50-58`, `:685-705`, `:929-947`),
   `unverified` card standby current.
 - Estimated saving: 0 in firmware. The card's own standby current is a fixed
   overhead, typically 0.1 to 0.5 mA for a microSD card, and must be measured
@@ -960,7 +960,7 @@ Estimates are not measurements unless the label says `measured-local`.
 - Current behavior: furble's SD service rejects the board because it is not a
   Core board, so the slot is never mounted. The WS2812 is not driven by furble.
   The W5500 is started at boot and stays up.
-- Evidence: `code` (`src/FurbleSD.cpp:680`, `src/FurbleEthernet.cpp`),
+- Evidence: `code` (`src/FurbleSD.cpp:685`, `src/FurbleEthernet.cpp`),
   `vendor-doc` (Waveshare board page), `datasheet` (W5500 Ver 1.1.0, 5.4 p. 60
   for the link and un-link currents).
 - Estimated saving: 0 battery runtime, because there is no battery. The WS2812
@@ -1263,7 +1263,7 @@ Estimates are not measurements unless the label says `measured-local`.
   to about 2 ms per idle period, so the chip wakes roughly 200 times per
   second. The icon timer pauses at display off, but the battery timer (5 s),
   inactivity timer (1 s), and companion timer (250 ms when pairing) continue.
-- Evidence: `code` (`src/FurbleUI.cpp:576-583`, `:749-776`, `:10185-10216`),
+- Evidence: `code` (`src/FurbleUI.cpp:577-584`, `:754-781`, `:10202-10233`),
   `inferred` saving.
 - Estimated saving: 0.5 to 4 mA with the screen off (`inferred`). If a wake
   costs 0.2 to 0.5 ms at 40 mA, 200 wakes per second cost 1.6 to 4 mA before
@@ -1371,7 +1371,7 @@ Estimates are not measurements unless the label says `measured-local`.
 - Current behavior: while the sampled battery state says charging, the UI holds
   `NO_LIGHT_SLEEP`, so the panel can turn off but the CPU cannot light sleep.
   The origin of the lock is not explained in the plan or the code comment.
-- Evidence: `code` (`src/FurbleUI.cpp:9918-9924`), `plan` (13).
+- Evidence: `code` (`src/FurbleUI.cpp:9935-9941`), `plan` (13).
 - Estimated saving: 0 battery runtime. The device is on external power while
   charging. Removing the lock would reduce USB input current and heat, not
   battery drain.

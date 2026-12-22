@@ -91,7 +91,7 @@ Row `src/FurbleBoard.cpp:140`.
 
 ## M5StickC Plus
 
-Row `src/FurbleBoard.cpp:144`.
+Row `src/FurbleBoard.cpp:147`.
 
 | # | Fact | Value | Evidence | State |
 | :--- | :--- | :--- | :--- | :--- |
@@ -114,7 +114,7 @@ Row `src/FurbleBoard.cpp:144`.
 
 ## M5StickC Plus2
 
-Row `src/FurbleBoard.cpp:148`.
+Row `src/FurbleBoard.cpp:150`.
 
 | # | Fact | Value | Evidence | State |
 | :--- | :--- | :--- | :--- | :--- |
@@ -137,7 +137,7 @@ Row `src/FurbleBoard.cpp:148`.
 
 ## M5StickS3
 
-Row `src/FurbleBoard.cpp:152`. This is the only image with an M5PM1.
+Row `src/FurbleBoard.cpp:154`. This is the only image with an M5PM1.
 
 | # | Fact | Value | Evidence | State |
 | :--- | :--- | :--- | :--- | :--- |
@@ -160,7 +160,7 @@ Row `src/FurbleBoard.cpp:152`. This is the only image with an M5PM1.
 
 ## M5Stack Basic (Core)
 
-Row `src/FurbleBoard.cpp:156`.
+Row `src/FurbleBoard.cpp:158`.
 
 | # | Fact | Value | Evidence | State |
 | :--- | :--- | :--- | :--- | :--- |
@@ -183,7 +183,7 @@ Row `src/FurbleBoard.cpp:156`.
 
 ## M5Stack Core2
 
-Row `src/FurbleBoard.cpp:160`.
+Row `src/FurbleBoard.cpp:162`.
 
 | # | Fact | Value | Evidence | State |
 | :--- | :--- | :--- | :--- | :--- |
@@ -206,7 +206,7 @@ Row `src/FurbleBoard.cpp:160`.
 
 ## M5Tough
 
-Row `src/FurbleBoard.cpp:164`.
+Row `src/FurbleBoard.cpp:166`.
 
 | # | Fact | Value | Evidence | State |
 | :--- | :--- | :--- | :--- | :--- |
@@ -229,7 +229,7 @@ Row `src/FurbleBoard.cpp:164`.
 
 ## Waveshare ESP32-S3-ETH
 
-Row `src/FurbleBoard.cpp:200`. The image pins `board_M5StampS3`, and this row is
+Row `src/FurbleBoard.cpp:180`. The image pins `board_M5StampS3`, and this row is
 what that identity maps to.
 
 | # | Fact | Value | Evidence | State |
@@ -289,7 +289,7 @@ section is a requirement for a port and not a verified behaviour.
 | :--- | :--- | :--- | :--- |
 | T-Beam Supreme PMU and rail switch | AXP2101, so the `lib/hal` AXP2101 driver is the one that would own it | [../hardware-catalog.md](../hardware-catalog.md); [axp2101.md](axp2101.md) | CITED |
 | T-Beam Supreme battery | 18650 holder, cell not included, so capacity is not a board figure | [../hardware-catalog.md](../hardware-catalog.md) | CITED |
-| T-Beam Supreme SD | microSD on the AXP2101 rails, wiring not in the tree | [../hardware-catalog.md](../hardware-catalog.md) | UNVERIFIED, needs the vendor pin map |
+| T-Beam Supreme SD | microSD on BLDO1 with its own SPI bus: SCK 36, MISO 37, MOSI 35, CS 47, carried by the row's `sd` column | LilyGo-LoRa-Series `examples/Factory/utilities.h` T_BEAM_S3_SUPREME `SPI_*` and `SDCARD_*` (read 2026-11-28); [plans/390](../../plans/390-tbeam-supreme-port.md) follow-up | CITED, bench-unconfirmed |
 | LilyGO GNSS receivers | MAX-M10S (UBX) on the M10S trim, L76K (`$PCAS`) otherwise | [../hardware-catalog.md](../hardware-catalog.md), [ublox-max-m10s.md](ublox-max-m10s.md) | CITED |
 | Any LilyGO row | no profile, so `Board::profile()` returns the unknown row and every column above is unset | `src/FurbleBoard.cpp` `profileFor()` has no LilyGO case | VERIFIED |
 

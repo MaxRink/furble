@@ -194,10 +194,10 @@ remediation batches. The batch is named in each GATED-ON tag.
   stays in batch 7, unchanged.
 - Single cancel-callback registration. Low. Register the cancel event callback
   once at UI build time instead of per connect. Source: plan 96 B10,
-  `src/FurbleUI.cpp:1953-1954`. READY-NOW.
+  `src/FurbleUI.cpp:1958-1959`. READY-NOW.
   State: already fixed before this tranche, b90d5666 (#114). The handler is
   registered once when the connect message box is built
-  (`src/FurbleUI.cpp:9569`), and the cancel-single-disconnect simulator
+  (`src/FurbleUI.cpp:9586`), and the cancel-single-disconnect simulator
   scenario pins one disconnect per click.
 - Small library correctness. Low. gattRead returns true on failed reads;
   FujifilmSecure scan-end race loses a success; Scan::onResult unlocked
@@ -242,7 +242,7 @@ remediation batches. The batch is named in each GATED-ON tag.
 - PR #38 multi-connect row identity plus the fork/master diagnostics-page fix.
   Medium. Rows should store camera identity and re-resolve each tick; pause the
   diagnostics timer with the reconnect box. Source: plan 96 B8,
-  `src/FurbleUI.cpp:3766-3768`. GATED-ON: feat/25-multiconnect-ui (#38).
+  `src/FurbleUI.cpp:3778-3780`. GATED-ON: feat/25-multiconnect-ui (#38).
   State: already fixed before this tranche by #62 and #63. The Cameras rows are
   built from `Control::getTargetCameras()`, which hands out strong camera
   references, and the tick re-resolves them (`UI::camerasUpdate`), so a retired
@@ -546,10 +546,10 @@ a defect. Severity is enhancement unless noted.
 Scan of src, include, lib on fork/master.
 
 - FurbleUI.cpp:1550 hardcoded-values cleanup. Low, cosmetic. `@todo Clean up
-  the plethora of hardcoded values here`. Source: `src/FurbleUI.cpp:1551`.
+  the plethora of hardcoded values here`. Source: `src/FurbleUI.cpp:1556`.
   READY-NOW.
 - FurbleUI.cpp:1686 cancel-button clipping. Low. `@todo cancel button bottom is
-  clipped, weird`. Source: `src/FurbleUI.cpp:1687`. READY-NOW.
+  clipped, weird`. Source: `src/FurbleUI.cpp:1692`. READY-NOW.
 - FujifilmBasic.cpp:116 disabled registration wait. Informational. The old
   `#if 0` registration-wait block is the historical false-connected root that
   plan 75 and plan 96 A1 address. Source: `lib/furble/FujifilmBasic.cpp:116`.

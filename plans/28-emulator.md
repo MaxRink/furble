@@ -416,7 +416,7 @@ Scope. Make the hard-to-reach UI states reachable from a script.
 - `sim/FurblePlatformSim.cpp` gains a settable battery level and current for the
   icon timer at `src/FurbleUI.cpp:160-182`.
 - `sim/FurbleGPSSim.cpp` gains fix, no fix and stale fix modes for
-  `src/FurbleUI.cpp:1556-1590`.
+  `src/FurbleUI.cpp:1561-1595`.
 
 Effort: one day.
 

@@ -48,7 +48,7 @@ The review of published head `93ec9d91` left two findings:
 | # | Source | Finding | Resolution | Evidence |
 | ---: | :--- | :--- | :--- | :--- |
 | 8 | Copilot review, thread 4908614767 | The non-pure default `assignedAddress()` returned an empty string, so an injected transport that only emits `GOT_IP` kept compiling but reported no address forever. | Fixed. `assignedAddress()` returns `std::optional<std::string>` defaulting to `nullopt`; `getIP()` uses the event cache only for that legacy result and trusts an engaged live answer, including an empty one. | `include/FurbleEthernet.h:35-48`, `src/FurbleEthernet.cpp:359-373`, `:544-557`, `tests/host/ethernet_test.cpp:21-41`, `:234-248` |
-| 9 | Copilot review, thread 4908614841 | The stack-budget explanation called `assignedAddress()` a pure virtual call although it has a body. | Fixed. `tools/stack_budget.json:288` says virtual. | `tools/stack_budget.json:288` |
+| 9 | Copilot review, thread 4908614841 | The stack-budget explanation called `assignedAddress()` a pure virtual call although it has a body. | Fixed. `tools/stack_budget.json:306` says virtual. | `tools/stack_budget.json:306` |
 
 ## Rebase onto 955d8fad
 
@@ -57,7 +57,7 @@ plan 393). The four commits applied with no conflict and content-identical:
 `git range-diff c0080868..origin/pr-556 origin/master..HEAD` reports four
 unchanged rows. That base inserted seven lines in `tools/stack_budget.json`
 above the new indirect rule, so row 9 now cites
-`tools/stack_budget.json:288`, the line that says virtual; every other
+`tools/stack_budget.json:306`, the line that says virtual; every other
 citation in plans 342 and the docs is unchanged, and the documentation
 citation gate passes.
 

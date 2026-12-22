@@ -9,7 +9,7 @@
 
 #include "FurbleBoard.h"
 #include "FurbleBoardCaps.h"
-#if FURBLE_LILYGO_BOARD
+#if FURBLE_HAS_OWN_PANEL
 #include "FurbleDisplay.h"
 #endif
 #include "FurbleBootScreen.h"
@@ -40,6 +40,11 @@ namespace {
 // wordmark past. Real boots spend longer than this in BLE init, so the pad in
 // finish() is usually zero. Skipped entirely in the simulator.
 [[maybe_unused]] constexpr uint32_t MIN_VISIBLE_MS = 700;
+
+// Panels this short take the compact layout in begin(). The 64-row SH1106 is
+// the one today; the proportional layout needs about 80 rows.
+constexpr int32_t COMPACT_HEIGHT = 64;
+bool s_Compact = false;
 
 // A dark slate background with a bright accent bar reads on every panel class.
 constexpr uint8_t BG_R = 8, BG_G = 10, BG_B = 16;
@@ -72,6 +77,53 @@ const char *resetReason(void) {
   }
 }
 
+#if FURBLE_PANEL_PAIRED_WINDOW
+// A paired-window panel (the CO5300) drops every draw whose column or width is
+// odd, which is most of a text run, so the splash is drawn into a full-frame
+// canvas in PSRAM and pushed whole: a window at 0,0 spanning the even panel
+// size is always a valid pair. 410x502 at 16 bits is 411,640 bytes, held only
+// from begin() to finish().
+lgfx::LGFX_Sprite g_Canvas;
+
+lgfx::LGFX_Sprite &surface(void) {
+  return g_Canvas;
+}
+
+bool openSurface(void) {
+  g_Canvas.setPsram(true);
+  g_Canvas.setColorDepth(16);
+  return g_Canvas.createSprite(Display::screen().width(), Display::screen().height()) != nullptr;
+}
+
+void present(void) {
+  if (g_Canvas.getBuffer() != nullptr) {
+    g_Canvas.pushSprite(&Display::screen(), 0, 0);
+  }
+}
+
+void closeSurface(void) {
+  g_Canvas.deleteSprite();
+}
+#else
+#if FURBLE_HAS_OWN_PANEL
+lgfx::LGFX_Device &surface(void) {
+  return Display::screen();
+}
+#else
+M5GFX &surface(void) {
+  return M5.Display;
+}
+#endif
+
+bool openSurface(void) {
+  return true;
+}
+
+void present(void) {}
+
+void closeSurface(void) {}
+#endif
+
 }  // namespace
 
 void BootScreen::begin(uint8_t totalStages) {
@@ -85,13 +137,15 @@ void BootScreen::begin(uint8_t totalStages) {
     return;
   }
 
-#if FURBLE_LILYGO_BOARD
-  auto &display = Display::screen();
-#else
-  auto &display = M5.Display;
-#endif
+  if (!openSurface()) {
+    // The panel did not come up, so there is nothing to size a canvas from.
+    s_Enabled = false;
+    return;
+  }
+  auto &display = surface();
   s_Width = display.width();
   s_Height = display.height();
+  s_Compact = s_Height <= COMPACT_HEIGHT;
   if ((s_Width <= 0) || (s_Height <= 0)) {
     // No usable panel (headless build), stay a silent no-op.
     s_Enabled = false;
@@ -101,17 +155,29 @@ void BootScreen::begin(uint8_t totalStages) {
   // Scale the wordmark to the panel: size 2 on the 80 px StickC, size 3 on the
   // 135 px sticks, larger on the 320 px cores. drawString clips to the panel,
   // and the info lines below always use the compact base font.
-  const uint8_t wordSize = (s_Width >= 320) ? 4 : (s_Width >= 130) ? 3 : 2;
+  const uint8_t wordSize = s_Compact ? 2 : (s_Width >= 320) ? 4 : (s_Width >= 130) ? 3 : 2;
 
   // Layout is proportional so it fits 80x160, 135x240 and 320x240.
-  const int32_t wordY = s_Height / 4;
-  const int32_t infoY = s_Height / 2;
-  const int32_t lineH = 12;
+  int32_t wordY = s_Height / 4;
+  int32_t infoY = s_Height / 2;
+  const int32_t lineH = s_Compact ? 10 : 12;
   s_BarHeight = (s_Height >= 200) ? 12 : 8;
   s_BarWidth = (s_Width * 3) / 4;
   s_BarX = (s_Width - s_BarWidth) / 2;
   s_BarY = (s_Height * 82) / 100;
   s_LabelY = s_BarY - lineH - 2;
+  if (s_Compact) {
+    // A 64-row panel (the T-Beam's SH1106) has no room for the proportional
+    // layout: its version, board and reset lines land on the label band and
+    // the bar. Rows, top to bottom: the wordmark on 2..17, the version on
+    // 22..29, the board name on 32..39, the stage label's cleared band on
+    // 41..54 and a 4-row bar on 58..61. The reset reason is the first label.
+    wordY = 10;
+    infoY = 26;
+    s_BarHeight = 4;
+    s_BarY = s_Height - s_BarHeight - 2;
+    s_LabelY = 47;
+  }
 
   const auto bg = display.color565(BG_R, BG_G, BG_B);
   const auto frame = display.color565(FRAME_R, FRAME_G, FRAME_B);
@@ -129,7 +195,9 @@ void BootScreen::begin(uint8_t totalStages) {
   display.setTextColor(display.color565(150, 158, 172), bg);
   display.drawString(FURBLE_VERSION, s_Width / 2, infoY);
   display.drawString(Board::profile().name, s_Width / 2, infoY + lineH);
-  display.drawString(resetReason(), s_Width / 2, infoY + (2 * lineH));
+  if (!s_Compact) {
+    display.drawString(resetReason(), s_Width / 2, infoY + (2 * lineH));
+  }
 
   // Empty progress bar frame.
   display.drawRect(s_BarX, s_BarY, s_BarWidth, s_BarHeight, frame);
@@ -138,15 +206,11 @@ void BootScreen::begin(uint8_t totalStages) {
   // Only a splash that actually reached the panel counts as shown. A disabled
   // setting or a headless/invalid panel returned above without drawing.
   BootTimeline::mark(BootTimeline::BOOT_SPLASH_SHOWN);
-  drawProgress("Starting");
+  drawProgress(s_Compact ? resetReason() : "Starting");
 }
 
 void BootScreen::drawProgress(const char *label) {
-#if FURBLE_LILYGO_BOARD
-  auto &display = Display::screen();
-#else
-  auto &display = M5.Display;
-#endif
+  auto &display = surface();
   const auto bg = display.color565(BG_R, BG_G, BG_B);
   const auto bar = display.color565(BAR_R, BAR_G, BAR_B);
 
@@ -169,6 +233,7 @@ void BootScreen::drawProgress(const char *label) {
   display.setTextSize(1);
   display.setTextColor(display.color565(220, 226, 236), bg);
   display.drawString(label, s_Width / 2, s_LabelY);
+  present();
 }
 
 void BootScreen::step(const char *label) {
@@ -205,6 +270,7 @@ void BootScreen::finish(void) {
   }
 #endif
 
+  closeSurface();
   BootTimeline::mark(BootTimeline::BOOT_SPLASH_DONE);
 }
 

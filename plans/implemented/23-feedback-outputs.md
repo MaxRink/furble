@@ -130,7 +130,7 @@ the other side: the Plus2 buzzer driver is `Speaker_Class` from M5Unified.
 `Settings::init()` must run before `Platform::init()`. That reorder is already
 specified and justified in PR16, so this PR depends on it rather than repeating
 it. Changing `FB_OUTPUT` between Off and a sound mode needs a restart, same as
-the IMU toggle and the Theme page precedent at `src/FurbleUI.cpp:2114-2123`.
+the IMU toggle and the Theme page precedent at `src/FurbleUI.cpp:2126-2135`.
 
 ### Amplifier power and the IR receiver conflict
 
@@ -197,15 +197,15 @@ Anything above about 100 ms is unpleasant. Use 60 ms for a shutter tick and two
 
 Call sites:
 
-- Shutter: the remote page handlers at `src/FurbleUI.cpp:511-630` and the
-  intervalometer `STATE_SHUTTER_OPEN` case at `src/FurbleUI.cpp:1211-1218`.
+- Shutter: the remote page handlers at `src/FurbleUI.cpp:511-631` and the
+  intervalometer `STATE_SHUTTER_OPEN` case at `src/FurbleUI.cpp:1216-1223`.
 - Countdown: `m_IntervalPageRefresh` already runs every 333 ms and computes
-  `remaining` from `m_IntervalNext` at `src/FurbleUI.cpp:1955-1965`. Fire the
+  `remaining` from `m_IntervalNext` at `src/FurbleUI.cpp:1960-1970`. Fire the
   countdown beep when `remaining` crosses each of 3000, 2000 and 1000 ms. Track
   the last announced second so a 333 ms timer does not beep three times per
   second.
 - Connect and disconnect: `connectTimerHandler` around
-  `src/FurbleUI.cpp:1123-1181`, on the transition into `STATE_ACTIVE` and into
+  `src/FurbleUI.cpp:1128-1186`, on the transition into `STATE_ACTIVE` and into
   `STATE_IDLE`.
 - Low battery: PR13 owns the threshold and the hysteresis. Add one `signal()`
   call there.

@@ -9,6 +9,7 @@
 
 #include <M5Unified.h>
 #include <driver/sdspi_host.h>
+#include <driver/spi_master.h>
 #include <esp_log.h>
 #include <esp_system.h>
 #include <esp_vfs_fat.h>
@@ -20,10 +21,10 @@
 #include <unistd.h>
 
 #include "FurbleBoard.h"
-// Before the capability test below: FURBLE_LILYGO_BOARD is defined in this
+// Before the capability test below: FURBLE_HAS_OWN_PANEL is defined in this
 // header, and asking for it first silently read it as 0.
 #include "FurbleBoardCaps.h"
-#if FURBLE_LILYGO_BOARD
+#if FURBLE_HAS_OWN_PANEL
 #include "FurbleDisplay.h"
 #endif
 #include "FurbleGPSHold.h"
@@ -44,11 +45,11 @@ namespace {
  *
  * On an M5 board it is M5Unified's own device. A LilyGO image has no M5 panel
  * (M5Unified detects nothing it can drive), so it asks the display seam, whose
- * device the image built from the LilyGO facts row. Keeping the M5 case on
- * M5.Display leaves the adapter coupling where the ratchet expects it.
+ * device the image built itself. Keeping the M5 case on M5.Display leaves the
+ * adapter coupling where the ratchet expects it.
  */
 int32_t screenWidth(void) {
-#if FURBLE_LILYGO_BOARD
+#if FURBLE_HAS_OWN_PANEL
   return Display::width();
 #else
   return M5.Display.width();
@@ -56,7 +57,7 @@ int32_t screenWidth(void) {
 }
 
 int32_t screenHeight(void) {
-#if FURBLE_LILYGO_BOARD
+#if FURBLE_HAS_OWN_PANEL
   return Display::height();
 #else
   return M5.Display.height();
@@ -64,7 +65,7 @@ int32_t screenHeight(void) {
 }
 
 auto *screenPanel(void) {
-#if FURBLE_LILYGO_BOARD
+#if FURBLE_HAS_OWN_PANEL
   return Display::screen().getPanel();
 #else
   return M5.Display.getPanel();
@@ -85,6 +86,10 @@ constexpr const char *SETTINGS_FILE = FURBLE_SD_MOUNT_POINT "/furble/settings.tx
 // a full card left no usable backup and the previous export was already gone.
 constexpr const char *SETTINGS_TEMP_FILE = FURBLE_SD_MOUNT_POINT "/furble/settings.tmp";
 constexpr uint32_t SD_SPI_FREQUENCY_KHZ = 10000;
+// One SDSPI transfer on a bus this service brings up itself: a 512-byte sector
+// plus the command framing fits, and it is the value the ESP-IDF sd_card SDSPI
+// example passes. Unused on a card that shares the panel's bus.
+constexpr int SD_MAX_TRANSFER_BYTES = 4000;
 constexpr UBaseType_t WRITER_QUEUE_LENGTH = 8;
 constexpr uint32_t WRITER_STACK_BYTES = 6144;
 // the refusal log names the task the scheduler actually runs
@@ -789,7 +794,9 @@ bool SD::isSupported(void) const {
 
 void SD::init(void) {
   auto &sd = getInstance();
-  const int8_t cs = M5.getPin(m5::pin_name_t::sd_spi_cs);
+  // The same select the mount uses: a LilyGO row names its own, and asking
+  // M5Unified's table alone refused every LilyGO slot.
+  const int8_t cs = Board::sdChipSelect(Board::profile());
   sd.m_Supported = Board::profile().sdSlot && (cs >= 0);
 
   if (!sd.m_Supported) {
@@ -1020,28 +1027,44 @@ bool SD::mount(void) {
 
   m_MountFailed = true;
 
-  // A board M5Unified does not know carries its own card-select pin; every M5
-  // board asks M5Unified's table, which describes its slot.
   const Board::Profile &row = Board::profile();
-  const int8_t cs =
-      (row.sdCsPin >= 0) ? row.sdCsPin : static_cast<int8_t>(M5.getPin(m5::pin_name_t::sd_spi_cs));
-  auto *panel = screenPanel();
-  if ((cs < 0) || (panel == nullptr)) {
-    ESP_LOGE(LOG_TAG, "SD card pins or display panel are unavailable.");
+  const int8_t cs = Board::sdChipSelect(row);
+  if (cs < 0) {
+    ESP_LOGE(LOG_TAG, "SD card select is unavailable.");
     return false;
   }
 
-  auto *ibus = panel->getBus();
-  if ((ibus == nullptr) || (ibus->busType() != lgfx::bus_spi)) {
-    ESP_LOGE(LOG_TAG, "Display does not expose an SPI bus for SD sharing.");
-    return false;
-  }
-  auto *bus = static_cast<lgfx::Bus_SPI *>(ibus);
-
-  const auto bus_config = bus->config();
   sdmmc_host_t host = SDSPI_HOST_DEFAULT();
-  host.slot = bus_config.spi_host;
   host.max_freq_khz = SD_SPI_FREQUENCY_KHZ;
+  if (Board::sdOwnBus(row.sd)) {
+    // The card has a bus of its own, so this writer brings the host up. The
+    // bus outlives an unmount (esp_vfs_fat_sdcard_unmount() removes the device,
+    // not the bus), so a second mount finds it initialized and reuses it.
+    spi_bus_config_t bus_config = {};
+    bus_config.mosi_io_num = static_cast<unsigned char>(row.sd.mosi);
+    bus_config.miso_io_num = static_cast<unsigned char>(row.sd.miso);
+    bus_config.sclk_io_num = static_cast<unsigned char>(row.sd.sck);
+    bus_config.quadwp_io_num = -1;
+    bus_config.quadhd_io_num = -1;
+    bus_config.max_transfer_sz = SD_MAX_TRANSFER_BYTES;
+    const auto spi_host = static_cast<spi_host_device_t>(row.sd.host);
+    const esp_err_t bus_err = spi_bus_initialize(spi_host, &bus_config, SPI_DMA_CH_AUTO);
+    if ((bus_err != ESP_OK) && (bus_err != ESP_ERR_INVALID_STATE)) {
+      ESP_LOGE(LOG_TAG, "SD SPI bus did not start: %s (0x%x).", esp_err_to_name(bus_err),
+               static_cast<unsigned>(bus_err));
+      return false;
+    }
+    host.slot = spi_host;
+  } else {
+    // The card shares the panel's bus, which the display brought up.
+    auto *panel = screenPanel();
+    auto *ibus = (panel == nullptr) ? nullptr : panel->getBus();
+    if ((ibus == nullptr) || (ibus->busType() != lgfx::bus_spi)) {
+      ESP_LOGE(LOG_TAG, "Display does not expose an SPI bus for SD sharing.");
+      return false;
+    }
+    host.slot = static_cast<lgfx::Bus_SPI *>(ibus)->config().spi_host;
+  }
 
   sdspi_device_config_t slot_config = SDSPI_DEVICE_CONFIG_DEFAULT();
   slot_config.gpio_cs = static_cast<gpio_num_t>(static_cast<uint8_t>(cs));  // cs >= 0 above

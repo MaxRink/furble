@@ -79,7 +79,7 @@ Out of scope:
 | `DISPLAY_OFF` | `display_off` (11 chars) | `FURBLE_STR` | `uint8_t` | 0 dim only, 1 off, 2 off with remote active | 0 |
 
 `INACTIVITY` is unchanged. It stays `uint8_t` and still means multiples of 30
-seconds (`src/FurbleUI.cpp:2238-2240`). Stored values 0, 1 and 2 keep their
+seconds (`src/FurbleUI.cpp:2250-2252`). Stored values 0, 1 and 2 keep their
 current meaning. New roller entries map to larger multiples, so old NVS content
 stays valid.
 
@@ -95,14 +95,14 @@ Roller index to stored value table:
 | 5 | 10 mins | 20 | 600 s |
 
 The current code writes the roller index straight into NVS
-(`src/FurbleUI.cpp:2050-2052`). That must become an index to value lookup, plus
+(`src/FurbleUI.cpp:2056-2058`). That must become an index to value lookup, plus
 the reverse lookup when the page is built. Unknown stored values select the
 closest entry.
 
 ## Menu placement
 
 Settings -> Display, under the existing Inactivity timeout roller
-(`src/FurbleUI.cpp:2031-2054`). New roller labelled "Screen off" with options
+(`src/FurbleUI.cpp:2037-2060`). New roller labelled "Screen off" with options
 `Dim\nOff\nOff, remote on`. No new menu page and no change to the Core grid map
 at `src/FurbleUI.cpp:58-81`.
 
@@ -128,22 +128,22 @@ at `src/FurbleUI.cpp:58-81`.
   `M5.Display.wakeup()`, clear the flag, call `lv_display_trigger_activity()`,
   and report `LV_INDEV_STATE_RELEASED` until the button reports released again.
   This prevents the waking press from clicking whatever widget has focus.
-- `buttonPEKRead` (`src/FurbleUI.cpp:1696-1715`) reads a click count from
+- `buttonPEKRead` (`src/FurbleUI.cpp:1701-1720`) reads a click count from
   `Platform::getPWRClickCount()`. Swallowing there means consuming the count so
   it is not replayed.
 - Blind remote. With `DISPLAY_OFF == 2` and `m_ControlMode == ControlMode::SHUTTER`
-  (`include/FurbleUI.h:24`, set in `src/FurbleUI.cpp:1041-1046`), the shutter and
+  (`include/FurbleUI.h:24`, set in `src/FurbleUI.cpp:1046-1051`), the shutter and
   focus buttons are not swallowed and the display stays asleep. They go straight
-  to the existing handlers (`src/FurbleUI.cpp:554-630`). Every other input wakes
+  to the existing handlers (`src/FurbleUI.cpp:554-631`). Every other input wakes
   the screen and is swallowed. Shutter lock keeps working because it runs off the
-  same event path (`src/FurbleUI.cpp:511-552`, `:591-617`).
+  same event path (`src/FurbleUI.cpp:511-552`, `:592-617`).
 - Blind remote does not change the touch boards. On Core2 and Tough there is no
   physical shutter button, so mode 2 behaves like mode 1 there. Hide or grey the
   third roller entry when `M5.Touch.isEnabled()`.
 - The header icon timer at `src/FurbleUI.cpp:161-195` keeps running while the
   panel sleeps. Pause it when the display is off to avoid pointless LVGL redraws,
   and resume it on wake.
-- Screen lock handling (`src/FurbleUI.cpp:2262-2269`) is untouched.
+- Screen lock handling (`src/FurbleUI.cpp:2274-2281`) is untouched.
 
 ## Dependencies
 
@@ -162,7 +162,7 @@ under Display.
 - Swallowing input can drop a legitimate press if the state flag is wrong.
   Keep the flag write in one place.
 - LVGL inactivity is measured per display with `lv_disp_get_inactive_time`
-  (`src/FurbleUI.cpp:2246`). Waking without calling `lv_display_trigger_activity`
+  (`src/FurbleUI.cpp:2258`). Waking without calling `lv_display_trigger_activity`
   would put the screen straight back to sleep.
 
 ## Verification

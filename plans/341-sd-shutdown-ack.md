@@ -5,7 +5,7 @@
 The power-off path asked the SD writer task to close the track and unmount, and
 then threw the answer away. `SD::powerOff()` posted `POWER_OFF` and called
 `xSemaphoreTake(m_PowerOffDone, pdMS_TO_TICKS(POWER_OFF_WAIT_MS))` with the
-result discarded (wait bound `src/FurbleSD.cpp:57`, 3 s). The writer task is the
+result discarded (wait bound `src/FurbleSD.cpp:58`, 3 s). The writer task is the
 only code that closes the GPX track file and unmounts the card, so a slow mount
 or a slow FAT write that outlasted the wait left both open.
 
@@ -22,7 +22,7 @@ this fix changes a public header rather than only the wait.
 
 ## Design
 
-- `SD::powerOff()` returns `bool` (`src/FurbleSD.cpp:797`). `true` means
+- `SD::powerOff()` returns `bool` (`src/FurbleSD.cpp:804`). `true` means
   settled: either there is no writer to wait for, or the writer acknowledged.
   `false` means the card may still be writing.
 - Two shapes refuse, because both leave the track open:
@@ -34,7 +34,7 @@ this fix changes a public header rather than only the wait.
     at 3 s (`POWER_OFF_WAIT_MS`), then extends once by 5 s
     (`POWER_OFF_EXTENDED_WAIT_MS`).
 - The refusal logs name the writer task, and the logs and `xTaskCreate()` share
-  one `WRITER_TASK_NAME` (`src/FurbleSD.cpp:90`) so the name cannot drift:
+  one `WRITER_TASK_NAME` (`src/FurbleSD.cpp:95`) so the name cannot drift:
   - error: `SD writer task 'sd' did not take the power off request in 100 ms, refusing to power off.`
   - warning: `SD writer task 'sd' did not acknowledge power off in 3000 ms, extending the wait.`
   - error: `SD writer task 'sd' did not acknowledge power off after 8000 ms, refusing to power off.`
@@ -102,7 +102,7 @@ Done on `fix/sd-writer-ack`, including the review pass recorded in
 - Defect and fix: `src/FurbleSD.cpp` (`POWER_OFF_WAIT_MS`,
   `POWER_OFF_EXTENDED_WAIT_MS`, `WRITER_TASK_NAME`, `SD::powerOff()`),
   `src/FurblePlatform.cpp` (`Platform::powerOff()`),
-  `src/FurbleUI.cpp:13359` (`UI::doPowerOff()`) and
+  `src/FurbleUI.cpp:13376` (`UI::doPowerOff()`) and
   `include/FurbleAutoOff.h` (the retry backoff predicate).
 - Boundary double: `tests/host/boundaries/sd_driver_test.cpp` holds
   `esp_vfs_fat_sdcard_unmount()` behind a condition variable, so a hung writer

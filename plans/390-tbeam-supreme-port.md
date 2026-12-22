@@ -348,3 +348,72 @@ Recorded on this branch, macOS host, no device attached:
   `python3 tools/check_doc_citations.py` are clean.
 
 Nothing here is a hardware result. The image has never run on a T-Beam.
+
+## Follow-up: review corrections (R1 code review, R2 datasheet check)
+
+State: implemented on `fix/lilygo-port-review` with the plan 387 follow-up, not
+run on a device. The T-Beam findings, each re-read against the code and the
+cited vendor source before it was fixed:
+
+- **microSD on its own bus (the open item above, R1 gaps).** The board row
+  carries `Board::SdWiring` `{47, 36, 37, 35, SPI2_HOST}` and `sdSlot` true, from
+  LilyGo-LoRa-Series `examples/Factory/utilities.h` T_BEAM_S3_SUPREME
+  (`SPI_MOSI 35`, `SPI_SCK 36`, `SPI_MISO 37`, `SPI_CS 47`, read 2026-11-28).
+  `FurbleSD` brings that host up with `spi_bus_initialize()` instead of
+  borrowing the panel's, and `FURBLE_HAS_SD` is now 1 for the image, so GPX
+  logging and the settings backup are offered. The card is on BLDO1, which the
+  backend already brings up. The QMI8658 shares those pins with CS 34 and has no
+  backend; the vendor's factory code does not drive its select either, so this
+  image leaves it alone, and a bench mount is the check.
+- **Boot splash lost in the 549 merge (R1 S6).** Every display call site keys on
+  one capability, `FURBLE_HAS_OWN_PANEL`, so the boot screen and the SD service
+  draw through `Display::screen()` on the T-Beam as the UI does.
+- **SH1106 column offset (R2 M7).** `TBEAM_OFFSET_X` is 2: U8g2's
+  `u8x8_sh1106_128x64_noname_display_info` sets `default_x_offset = 2`, and
+  ThingPulse `SH1106Wire.h` sends lower column address 0x02, and those are the
+  two drivers the vendor's factory code names for this board. A bench look
+  still confirms it.
+- **The probe test re-implemented the probe (R1 S10).** The probe and the
+  address decision are `Display::Detail::probeAddress()` and `probePanel()`,
+  and the init stream is `Display::Detail::SH1106_128X64_INIT`; the firmware
+  runs and sends exactly those, and `display-probe` drives them with a bus
+  whose NACK arrives on the stop.
+- **The BOOT comment (R1 N1b).** M5Unified's StampS3 arm also reads GPIO0 into
+  `BtnA`; the comment now says both writers agree instead of claiming M5Unified
+  drives no button.
+- **Row selection.** `Board::compiledProfile()` still picks this row by its
+  panel tier, `FURBLE_PANEL_128X64`; folding the board into `LilyGo::Facts` with
+  a build-time id is the open HAL item in plan 387's follow-up.
+
+- **The simulator's build facts.** `sim/hardware_model.cpp` had no
+  `board_extra_t` row for `tbeam-supreme`, so the heap model fell to the unknown
+  row and modelled no PSRAM, and the certified `tbeam-supreme-m10s` failed its
+  `hw.psram quad` assert on a T-Beam binary. It failed here before the fix,
+  and nothing else in this change reaches that lookup, so it was latent on
+  master; no CI job builds a T-Beam simulator, so nothing saw it. The row now carries the image's quad PSRAM, and both
+  T-Beam scenarios pass on a binary built from this branch.
+
+- **Budgets.** With the SD stack linked the image is 1,896,304 bytes, DRAM
+  46,652 of 48,128 and IRAM 112,640, so the IRAM budget rose to 113,664 (and
+  133,120 for `-debug`, which measures 132,096) with `check_size_budget.py
+  --write`. `stack_budget.py` now checks the SD writer, MQTT and WebUI tasks on
+  both envs, all PASS. `derive_sim_heap.py` records 46,656 static DRAM, 283,072
+  bytes at app start and 196,128 derived free in `sim/coverage/board_heap.json`.
+
+- **Compact boot splash (pre-push review).** Once the splash drew on the T-Beam
+  it garbled itself: the proportional layout put the version at y 32, the board
+  at 44 and the reset reason at 56, while the label band cleared 32 to 45 and
+  the bar sat at 52. A panel of 64 rows or fewer now takes its own layout: the
+  wordmark at size 2 on rows 2 to 17, the version on 22 to 29, the board name on
+  32 to 39, the stage label's band on 41 to 54 and a 4-row bar on 58 to 61, with
+  the reset reason shown as the first label instead of its own line. The timing,
+  `MIN_VISIBLE_MS` included, is unchanged. A splash captured from the T-Beam
+  simulator with `FURBLE_SIM_CAPTURE_SPLASH` shows the five rows apart. The
+  simulator panel is not 1-bit, so how the bar frame's grey thresholds on the
+  SH1106 is a bench look.
+- **IMU select on the SD bus.** The QMI8658's CS 34 is not driven, and it does
+  not need to be: the part has an internal 200 kOhm pull-up on CS, enabled by
+  default (QMI8658A datasheet Rev D, 1.5 Application Diagrams note), so the IMU
+  stays deselected while the card is clocked.
+
+Open from this pass: the SD card on a bench, and everything in the open items above that this change did not touch.

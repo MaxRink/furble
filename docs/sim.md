@@ -18,7 +18,7 @@ together:
 | M5StickS3, 135x240 | `FURBLE_M5STICKS3` | `board_M5StickS3` |
 | M5Stack Core, 320x240 | `FURBLE_M5COREX` | `board_M5Stack` |
 | LilyGO T-Deck, 320x240 | `FURBLE_LILYGO_TDECK` | `board_M5StampS3` |
-| LilyGO T-Watch Ultra, 502x410 | `FURBLE_LILYGO_TWATCH_ULTRA` | `board_M5StampS3` |
+| LilyGO T-Watch Ultra, 410x502 | `FURBLE_LILYGO_TWATCH_ULTRA` | `board_M5StampS3` |
 
 The two LilyGO panels are not M5GFX boards: the simulator builds the same
 `lgfx::Panel_sdl` device the firmware's display seam builds, at the geometry the
