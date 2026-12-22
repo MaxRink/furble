@@ -206,7 +206,7 @@ Five more citations the gate could not see were wrong, and one pointed inside th
 right function at the wrong line. All six are fixed here. Each sits in a file
 this PR already touched, next to a citation it did correct:
 
-- `docs/power/soc.md` OS-02 cited `src/FurbleControl.cpp:413-420` for the 50 ms
+- `docs/power/soc.md` OS-02 cited `src/FurbleControl.cpp:416-423` for the 50 ms
   control queue receive and the bare continuation `1149` for
   `m_LastRssiSample`. At the note's snapshot commit both were right; the code
   moved to 484 and 1515 and the tick became 250 ms in 797f01fa, so the prose

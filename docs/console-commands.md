@@ -449,9 +449,8 @@ as settings 57 to 60 and reloads the live client cache through the same
 `MQTT::reloadSetting()` the `settings set` path uses, so a running client picks
 the new URI and credentials up without a reboot (`src/FurbleConsole.cpp:1121`).
 In an image without MQTT the fields print
-`provision: mqtt_uri parsed (not applied; backend
-pending #53)` in an image without MQTT, where they count as deferred
-(`src/FurbleConsole.cpp:1110-1119`). On failure it prints
+`provision: mqtt_uri parsed (not applied; backend pending #53)` and count as
+deferred (`src/FurbleConsole.cpp:1110-1119`). On failure it prints
 `error: provision: <code> at offset <n>` for a text or record decode error, or
 `error: provision: <reason>` with the failing wire id for an apply error, and
 returns 1 (`src/FurbleConsole.cpp:1202-1236`). A batch that stops on a refused

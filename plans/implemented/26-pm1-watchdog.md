@@ -222,7 +222,7 @@ observed failure and it covers a hung LVGL callback, a deadlock on `UI::m_Mutex`
 (`src/FurbleUI.cpp:42`), a hung I2C transaction, and a hard CPU hang.
 
 What it does not catch: the control task (`src/main.cpp:529`) or a per camera
-target task (`src/FurbleControl.cpp:305-375`) dying while the UI keeps drawing.
+target task (`src/FurbleControl.cpp:308-378`) dying while the UI keeps drawing.
 Those are already visible to the user, because the UI stops responding to
 shutter presses. Do not try to cover them here. A dedicated low priority feed
 task would catch a UI wedge too but would miss a UI-only starvation, so it

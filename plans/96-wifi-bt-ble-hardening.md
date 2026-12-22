@@ -53,7 +53,7 @@ Verified sound, do not touch without cause:
   703-717).
 - Adaptive TX power (plan 11): no death spiral across drops. State resets on
   disconnect and reconnect applies the full user cap
-  (src/FurbleControl.cpp:293-299, 597-608).
+  (src/FurbleControl.cpp:296-302, 597-608).
 - Camera::onDisconnect touches only flags, no callback-vs-list race
   (lib/furble/Camera.cpp:180-192).
 - Nikon Remote is correctly gated: the 4-stage challenge handshake validates
@@ -179,7 +179,7 @@ medium, low.
   rescan (lib/furble/Camera.cpp:195-244, FujifilmSecure.cpp:97-121).
   Control::getConnectedTargetCount takes Control m_Mutex then
   camera->isConnected() which takes Camera::m_Mutex
-  (src/FurbleControl.cpp:444-453, Camera.cpp:760-767). CompanionGatt::onRead
+  (src/FurbleControl.cpp:447-456, Camera.cpp:760-767). CompanionGatt::onRead
   reaches it on the NimBLE host task (src/FurbleCompanion.cpp:494-496,
   src/FurbleCompanionService.cpp:109-112). Host task blocks on the mutex,
   the connect needs the host task to finish, whole BLE stack deadlocks, UI
@@ -202,7 +202,7 @@ medium, low.
 - B3. PR #62 leaves STATE_DISCONNECTING stuck on timeout. MEDIUM, CONFIRMED
   on the branch. The timeout return skips m_Targets.clear() and
   setState(STATE_IDLE); Control::task then discards every later command
-  including CMD_CONNECT (src/FurbleControl.cpp:324-325), so the device
+  including CMD_CONNECT (src/FurbleControl.cpp:327-328), so the device
   cannot reconnect until reboot. Fine inside prepareRestart (esp_restart
   follows), wrong for the interactive cancel path that shares the function.
   doDisconnect ignores the return value. Fix: on timeout force-complete:
@@ -216,7 +216,7 @@ medium, low.
   disconnects out from under the mutex (swap the vector out under the lock,
   destroy outside).
 - B5. m_Targets is iterated without the mutex from three tasks. MEDIUM,
-  CONFIRMED. updateGPS from the GPS task (src/FurbleControl.cpp:334-341 via
+  CONFIRMED. updateGPS from the GPS task (src/FurbleControl.cpp:337-344 via
   src/FurbleGPS.cpp:802), allConnected and the STATE_ACTIVE fan-out on the
   control task (:272-287, 309-317), the disconnect wait loop on the UI task
   (:360-364), while mutations happen under the mutex on the UI task.
@@ -254,7 +254,7 @@ medium, low.
   blocking exists. HIGH leverage, CONFIRMED structure. watchdogFeed runs
   from UI::task only (src/FurblePlatform.cpp:354-361, 10 s timeout).
   setConnSaver does up to 2 s of HCI per camera on the LVGL task
-  (src/FurbleControl.cpp:678-683), up to ~18 s worst case at 9 targets.
+  (src/FurbleControl.cpp:681-686), up to ~18 s worst case at 9 targets.
   Every UI-blocking defect above becomes a hard reset. Fix: move
   setConnSaver fan-out onto the control task via a command; consider a tiny
   dedicated feeder task that feeds only while a UI heartbeat advances.
@@ -269,7 +269,7 @@ medium, low.
 - B12. Adaptive TX control signal is wrong-direction RSSI. LOW to MEDIUM,
   SUSPECTED design caveat. getRssi measures the camera's TX, which does not
   change when furble steps down; the loop is open and bounded only by the
-  +3 dBm floor and drop recovery (src/FurbleControl.cpp:586-621). Document
+  +3 dBm floor and drop recovery (src/FurbleControl.cpp:589-624). Document
   in plan 11; optionally step up on supervision-timeout disconnects.
 
 ### C. WiFi, MQTT, WebUI (feat/33 chain)

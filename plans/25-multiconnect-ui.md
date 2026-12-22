@@ -129,10 +129,10 @@ Out of scope:
   `STATE_CONNECTING`, `STATE_ACTIVE` are what distinguish "connected" from
   "reconnecting".
 - `include/FurbleControl.h:396`, `getState()`.
-- `src/FurbleControl.cpp:688-706`, the `STATE_ACTIVE` case in `Control::task`.
+- `src/FurbleControl.cpp:691-709`, the `STATE_ACTIVE` case in `Control::task`.
   If `allConnected()` goes false it sets `STATE_CONNECT` and loops. This is the
   silent drop path.
-- `src/FurbleControl.cpp:396-610`, `Control::connectAll(void)`. Lines 394-403 iterate
+- `src/FurbleControl.cpp:399-613`, `Control::connectAll(void)`. Lines 394-403 iterate
   targets and only reconnects the ones where `isConnected()` is false. Lines
   363-364 pick the 5 s infinite reconnect timeout over the 30 s default
   (`include/FurbleControl.h:170-171`).
@@ -284,7 +284,7 @@ GPS Data pattern and it is why this costs nothing when the page is closed.
 Guard the rebuild with `UI::m_Mutex` (`src/FurbleUI.cpp:411`) the same way
 `updateItems` is guarded from the scan callback at `src/FurbleUI.cpp:949-951`.
 `getTargets()` returns a reference to `m_Targets`, which `Control::disconnect`
-clears at `src/FurbleControl.cpp:1279` under `m_Mutex`. Do not hold that
+clears at `src/FurbleControl.cpp:1282` under `m_Mutex`. Do not hold that
 reference across a timer tick. Re-fetch it each tick and re-check the size
 against the number of labels; if they differ, the connection changed underneath
 and the page should be rebuilt.
@@ -372,7 +372,7 @@ snapshot from that PR instead.
 ## Risks
 
 - `getTargets()` hands out a reference to a vector that `Control::disconnect`
-  clears (`src/FurbleControl.cpp:1279`). A timer tick that runs during a
+  clears (`src/FurbleControl.cpp:1282`). A timer tick that runs during a
   disconnect can walk a stale vector. Re-fetch every tick, and pause the timer
   in `doDisconnect` (`src/FurbleUI.cpp:8875-8921`) as well as in the page leave
   handler.

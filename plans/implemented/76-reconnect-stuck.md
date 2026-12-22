@@ -48,11 +48,11 @@ link being up.
   (`src/FurbleControl.cpp:163-166`). `connectAll()` runs synchronously in the
   control task.
 - `Control::connectAll(void)` iterates targets and calls
-  `camera->connect(m_Power, timeout)` inline (`src/FurbleControl.cpp:491`). If
+  `camera->connect(m_Power, timeout)` inline (`src/FurbleControl.cpp:494`). If
   every camera reports connected, it returns `STATE_ACTIVE`
-  (`src/FurbleControl.cpp:542-546`), keyed on `allConnected()`.
+  (`src/FurbleControl.cpp:545-549`), keyed on `allConnected()`.
 - `allConnected()` is `isConnected()` for every target
-  (`src/FurbleControl.cpp:873-908`).
+  (`src/FurbleControl.cpp:876-911`).
 - `Camera::isConnected()` is `m_Connected && m_Client && m_Client->isConnected()`
   (`lib/furble/Camera.cpp:1666`). It is purely link state. Nothing about
   registration or `m_Configured`.
@@ -120,7 +120,7 @@ can tell them apart:
    the ATT layer it returns false and the attempt fails.
 2. One step returns false quickly, `_connect()` returns false, `Camera::connect`
    tears the link down (`lib/furble/Camera.cpp:53-54`), `connectAll` counts a
-   failure and returns `STATE_CONNECT` (`src/FurbleControl.cpp:603-606`), and
+   failure and returns `STATE_CONNECT` (`src/FurbleControl.cpp:606-609`), and
    the control task retries. With reconnect enabled
    (`Settings::RECONNECT`, `src/FurbleUI.cpp:1457`) it retries forever, so the
    UI shows `connecting` indefinitely; each retry hits the same stale-session
@@ -142,9 +142,9 @@ the stale-session sensitivity lives.
 During the stall the control task holds both `Control::m_Mutex`
 (`src/FurbleControl.cpp:105`) and `Camera::m_Mutex` (`lib/furble/Camera.h:808`).
 `Control::getTargetStatus` takes `Control::m_Mutex`
-(`src/FurbleControl.cpp:932-936`) and per-camera `isConnected` takes `Camera::m_Mutex`
+(`src/FurbleControl.cpp:935-939`) and per-camera `isConnected` takes `Camera::m_Mutex`
 (`lib/furble/Camera.cpp:93`), so the console `status` command should block while
-`state` (which only takes `m_StateMutex`, `src/FurbleControl.cpp:346-347`) still
+`state` (which only takes `m_StateMutex`, `src/FurbleControl.cpp:349-350`) still
 returns `connecting`. If the operator confirms `status` hangs but `state`
 answers during the stall, that pins the block inside `_connect()` under both
 mutexes. This is also why this fix must not reintroduce any mutex-across-delay

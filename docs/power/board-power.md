@@ -1159,7 +1159,7 @@ Estimates are not measurements unless the label says `measured-local`.
   the StickS3. With it off, the Control task holds
   `NO_LIGHT_SLEEP` for the whole connection. With the screen off, the model is
   43.6 mA against 3.61 mA with it on.
-- Evidence: `code` (`src/FurbleControl.cpp:1632-1660`,
+- Evidence: `code` (`src/FurbleControl.cpp:1635-1663`,
   `src/FurbleSettings.cpp`), `model`, `plan`.
 - Estimated saving: about 40 mA connected with the screen off (`model`). On
   the 250 mAh cell that is about 6 hours against 69 hours. This is the single

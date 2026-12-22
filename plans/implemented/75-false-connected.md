@@ -25,10 +25,10 @@ The chain, from the UI back to the link layer:
 1. `src/FurbleUI.cpp:1263` The UI switches to the Connected menu purely on
    `Control::STATE_ACTIVE`. There is no separate confirmation gate.
 
-2. `src/FurbleControl.cpp:542-546` `connectAll()` returns `STATE_ACTIVE` as soon
+2. `src/FurbleControl.cpp:545-549` `connectAll()` returns `STATE_ACTIVE` as soon
    as `allConnected()` is true.
 
-3. `src/FurbleControl.cpp:873-908` `allConnected()` is true when every target's
+3. `src/FurbleControl.cpp:876-911` `allConnected()` is true when every target's
    `isConnected()` is true.
 
 4. `lib/furble/Camera.cpp:92-99` `isConnected()` is

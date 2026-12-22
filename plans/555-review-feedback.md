@@ -201,15 +201,15 @@ reconstruction itself.
 
 Re-checked against the merged tree, master `8feaf591`, which contains the #555
 merge `8da99ca5`. Every blocker and every "fix in the same pass" item is fixed
-in code or text; none is a false positive. The line numbers are at `59247a76`,
-the master this record was rebased onto.
+in code or text; none is a false positive. The line numbers are at this rebased
+branch: master `59247a76` plus the documentation edits below.
 
 | Finding | Status | Evidence |
 | --- | --- | --- |
 | `hw.led_active_low` handled twice | Fixed | One read at `sim/hardware_model.cpp:3258`, from the row. The `cap` copy and its `board_caps_t` columns are gone. `sim/driver.cpp:2399` is the separate `board.led_active_low` twin key, not a second `hw.` handler. |
 | `hw.ir_mark_level` is a constant | Fixed | `sim/hardware_model.cpp:3247-3253` returns `low` or `high` from the row's `irMarkLow`. Plan 351 records the flip probe that makes it fail (`plans/351-stickc-sim-align.md`, Review round 1). |
 | Rail boot level not modeled | Fixed | `railBootOnFor()` (`sim/hardware_model.cpp:1173`) seeds `hw.rail.on` at start and at reset (`:1807`, `:2485`), and `platform.rail` reads `hwRailOn()` (`sim/driver.cpp:2648`), not the fake receiver's flag. |
-| Plan 351 describes another tree | Fixed | The Plus2 row is stated as `rtcBatteryBacked = true` (`plans/351-stickc-sim-align.md:55`), the flash mode row names the QIO auto-detect sdkconfigs (`sim/hardware_model.cpp:199-203`, `plans/351-stickc-sim-align.md:51`), and the "not battery backed" and "still no self-wake path" comments are gone (`sim/scenarios/e2e/hw-stickc-plus2-capabilities.txt:47-52`, `sim/scenarios/e2e/hw-stickc-plus-capabilities.txt:32-34`). |
+| Plan 351 describes another tree | Fixed | The Plus2 row is stated as `rtcBatteryBacked = true` (`plans/351-stickc-sim-align.md:57`), the flash mode row names the QIO auto-detect sdkconfigs (`sim/hardware_model.cpp:199-203`, `plans/351-stickc-sim-align.md:51`), and the "not battery backed" and "still no self-wake path" comments are gone (`sim/scenarios/e2e/hw-stickc-plus2-capabilities.txt:47-52`, `sim/scenarios/e2e/hw-stickc-plus-capabilities.txt:32-34`). |
 | The Tough's audio premise is false | Fixed | `sim/scenarios/e2e/hw-profile-tough.txt:11-16` cites the M5Unified `board_M5Tough` speaker setup and the host test, and keeps `hw.audio yes`. |
 | Firmware coverage claim in the PR body | Fixed | The merged PR body says `sim/build.sh` does not compile `src/FurblePlatform.cpp`, names the three host targets that do, and names the BM8563 branch follow-up (a host double for `setAlarmIRQ`, or a bench timed wake on the Plus2). |
 | Blank line inside the plan table | Fixed | No blank line remains inside the `plans/README.md` table. |

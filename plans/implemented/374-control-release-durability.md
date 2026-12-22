@@ -123,7 +123,7 @@ Producer and consumer rates bound the window.
 
 - The UI loop runs on `app_main`'s task, which ESP-IDF starts at priority 1 and
   no sdkconfig in this tree overrides. A target task runs at priority 3
-  (`src/FurbleControl.cpp:1491`) and the control task at 4
+  (`src/FurbleControl.cpp:1494`) and the control task at 4
   (`src/main.cpp:529`).
 - Because a runnable target task preempts the UI, the queue holds at most one
   command in normal operation. It can only build a backlog while the target task
@@ -136,7 +136,7 @@ Producer and consumer rates bound the window.
   `m_IdleTimeout = 700` in 10 ms units).
 - In those seconds the producers keep posting. At the fastest intervalometer
   settings one command leaves per 100 ms tick, so 8 slots is 800 ms. A 1 Hz GPS
-  fan-out adds one per second (`src/FurbleControl.cpp:344-346`), and a
+  fan-out adds one per second (`src/FurbleControl.cpp:347-349`), and a
   multi-connect session shares one radio across up to three queues, which
   multiplies each command's latency by the number of cameras.
 
@@ -158,7 +158,7 @@ release that gets through. That makes case 1 the damaging one, and it is why the
 intervalometer and the shutter lock matter even though they are not the busiest
 producers.
 
-`allConnectedLocked` (`src/FurbleControl.cpp:878-908`) is not part of this. It
+`allConnectedLocked` (`src/FurbleControl.cpp:881-911`) is not part of this. It
 decides whether the machine stays `STATE_ACTIVE`; it does not gate the send and
 does not drop anything. The other refusal in `sendCameraCommand` is a target
 whose link is down, which is intended: the press went with the connection.
@@ -459,7 +459,7 @@ atomic with respect to the dequeue. Lock order is `Control::m_Mutex` then
 `m_QueueMutex`; the target task takes only the second. The target task waits on
 an `m_QueueWake` condition variable under the mutex, never in a blocking queue
 receive, so a producer is never stalled by the consumer and the 250 ms idle
-tick is unchanged. The 250 ms idle tick is unchanged.
+tick is unchanged.
 
 Evidence: `control-release-durability` step 7d parks the target after a
 delivered press, fills the queue with a focus press, a shutter press, five more
