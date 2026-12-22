@@ -76,7 +76,7 @@ board-row-tough        rc=1  ASSERT FAILED: board.rtc_on_bus expected 'no' got '
 
 Failing lines: `board-row-stickc.txt:69`, `board-row-stickc-plus.txt:50`, `board-row-core2.txt:57`, `board-row-tough.txt:53` (`board.rtc_on_bus no`, now yes), and `board-row-core.txt:71`, `board-row-core2.txt:59`, `board-row-sticks3.txt:57`, `board-row-tough.txt:55` (`board.led_active_low yes`, now no). That is eight assertions in six scenarios, all marked `"certified": true` in `sim/scenarios/manifest.json`, and all in the list `check_sim_scenarios.py --list-certified --suite e2e --board m5stick-s3` (275 entries), which is what `sim/scripts/run-e2e.sh` runs and `.github/workflows/sim-e2e.yml:249` invokes. The sim e2e job goes red on this PR.
 
-The scenario header at `board-row-stickc.txt:5-8` says both sides are pinned to the same literal exactly so a row that drifts fails. The PR moved one side only. The model side is now stale too: `sim/hardware_model.cpp:140`, `:142` (STICKC), `:174` (STICKC_PLUS), `:245` (STICKS3), `:277` (CORE), `:312` (CORE_16MB), `:342`, `:344` (CORE2), `:374`, `:376` (TOUGH). The comment at `:98-100` says those fields mirror `src/FurbleBoard.cpp`. Fix the model rows, then the scenario literals.
+The scenario header at `board-row-stickc.txt:5-8` says both sides are pinned to the same literal exactly so a row that drifts fails. The PR moved one side only. The model side is now stale too: `sim/hardware_model.cpp:141`, `:143` (STICKC), `:175` (STICKC_PLUS), `:246` (STICKS3), `:278` (CORE), `:313` (CORE_16MB), `:343`, `:345` (CORE2), `:375`, `:377` (TOUGH). The comment at `:99-101` says those fields mirror `src/FurbleBoard.cpp`. Fix the model rows, then the scenario literals.
 
 `check_sim_scenarios.py` passes because it only validates the manifest. The PR body and plans/386 read as if the sim gate is green; on the certified suite it is not.
 
@@ -95,13 +95,13 @@ The M5StickS3 spec table states, in the text of the page cited throughout this s
 Verified in the sources:
 - `src/FurblePlatform.cpp:154` sets `cfg.output_power = false` under `FURBLE_HAS_M5PM1`, and the comment says why: the rail manager owns the port.
 - `sim/FurblePlatformSim.cpp:65-71` builds its own M5 config and never passes that line, so the modelled boot keeps M5Unified's default.
-- `sim/hardware_model.cpp:966-969` applies `BOOST_EN` unconditionally in `applyBootOutputPowerLocked`, and `:1811-1818` takes the stale snapshot after it.
+- `sim/hardware_model.cpp:967-970` applies `BOOST_EN` unconditionally in `applyBootOutputPowerLocked`, and `:1822-1829` takes the stale snapshot after it.
 
 So the claim in the PR body is true: the model boots 0x1F while the firmware asks for 0x17. The scenario is manifest-certified and passes (rc 0, 13 assertions), asserting `pmic.pwr_cfg 31` and `rail.state on` with `seed gps false`. Its own header at `:22-23` says "a model that starts at 0x17 fails the first two asserts", so it is written to fail when the defect is fixed.
 
 I judge that acceptable as a record and not acceptable as a certification. It converts a known model defect into a green requirement, will force the correcting PR to edit this file, and makes a real regression (firmware or model cutting Port A at boot) invisible because the test expects the wrong state. `hw-pmic-pwr-cfg-lost-update.txt:27` already asserted 31, so this is not the first pin, but it is the first one labelled as a verification of boot behaviour.
 
-Recommendation, in order: fix the model in this PR (start the byte at 0x17 for the M5PM1 board, set the snapshot after the firmware's own enable, update both scenarios), or leave the new scenario `"certified": false` in the manifest and describe defect 8 as recorded rather than fixed. Then the title and body should say seven defects fixed, one recorded. A second, smaller issue in the same file: `seed gps false` at `:25` while the model starts `gpsWants = true` (`sim/hardware_model.cpp:557`), so `rail.holders gps+ir` at `:40` is a model default, not a firmware holder.
+Recommendation, in order: fix the model in this PR (start the byte at 0x17 for the M5PM1 board, set the snapshot after the firmware's own enable, update both scenarios), or leave the new scenario `"certified": false` in the manifest and describe defect 8 as recorded rather than fixed. Then the title and body should say seven defects fixed, one recorded. A second, smaller issue in the same file: `seed gps false` at `:25` while the model starts `gpsWants = true` (`sim/hardware_model.cpp:558`), so `rail.holders gps+ir` at `:41` is a model default, not a firmware holder.
 
 ## Other things to fix
 

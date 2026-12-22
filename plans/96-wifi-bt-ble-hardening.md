@@ -247,7 +247,7 @@ medium, low.
   block the LVGL task on Camera::m_Mutex for a full reconnect attempt,
   which the PM1 converts to a reset. The identical unmitigated pattern
   already exists on fork/master in the diagnostics page
-  (src/FurbleUI.cpp:3777-3779). Fix: rows store camera identity, re-resolve
+  (src/FurbleUI.cpp:3778-3780). Fix: rows store camera identity, re-resolve
   each tick; B1's lock-free isConnected removes the block; pause the
   diagnostics timer with the reconnect box.
 - B9. PM1 watchdog is fed only from the UI task, and legitimate long UI
@@ -259,11 +259,11 @@ medium, low.
   setConnSaver fan-out onto the control task via a command; consider a tiny
   dedicated feeder task that feeds only while a UI heartbeat advances.
 - B10. Duplicate cancel callbacks. LOW, CONFIRMED. doConnect registers a new
-  cancel event callback per connect (src/FurbleUI.cpp:1957-1958), so cancel
+  cancel event callback per connect (src/FurbleUI.cpp:1958-1959), so cancel
   work multiplies over the session. Register once at UI build time.
 - B11. Scan-callback lock order inversion. LOW, SUSPECTED. NimBLE scan
   callbacks take UI::m_Mutex while LVGL handlers under the same mutex can
-  enter blocking NimBLE calls (src/FurbleUI.cpp:1893-1895, 2277-2286).
+  enter blocking NimBLE calls (src/FurbleUI.cpp:1894-1896, 2277-2286).
   Narrow window. Fix falls out of B9 (no blocking NimBLE work on the LVGL
   task).
 - B12. Adaptive TX control signal is wrong-direction RSSI. LOW to MEDIUM,

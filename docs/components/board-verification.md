@@ -91,7 +91,7 @@ Row `src/FurbleBoard.cpp:140`.
 
 ## M5StickC Plus
 
-Row `src/FurbleBoard.cpp:144`.
+Row `src/FurbleBoard.cpp:147`.
 
 | # | Fact | Value | Evidence | State |
 | :--- | :--- | :--- | :--- | :--- |
