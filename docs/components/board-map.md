@@ -259,7 +259,7 @@ HTTPS server needs (`src/FurbleUI.cpp:572-578`).
 The minimum brightness per board is a multiple of the slider step, so the slider
 cannot select a level the panel renders as off (`include/FurbleBoard.h:53`).
 The values are 48 on StickC and StickC Plus and 32 everywhere else
-(`src/FurbleBoard.cpp:132-168`, and the `minBrightness` row above).
+(`src/FurbleBoard.cpp:128-169`, and the `minBrightness` row above).
 
 ## Console transport
 
@@ -300,7 +300,7 @@ simulator (`sim/coverage/hardware_quirks.json`, category `peripheral`, feature
 
 | Item | Value | Citation |
 | :--- | :--- | :--- | :--- |
-| Pin | 9 on StickC and StickC Plus, 19 on Plus2, 46 on StickS3, none elsewhere | `src/FurbleBoard.cpp:132-160` |
+| Pin | 9 on StickC and StickC Plus, 19 on Plus2, 46 on StickS3, none elsewhere | `src/FurbleBoard.cpp:128-161` |
 | Peripheral | one RMT TX channel at 1 MHz resolution | `src/FurbleIR.cpp:21,229-236` |
 | Transmit timeout | 1000 ms, then the channel is disabled regardless | `src/FurbleIR.cpp:24,289-305` |
 | Task | 4096-byte stack, priority 3, stack allowed in PSRAM because the task never writes NVS | `src/FurbleIR.cpp:27,174-186` |
@@ -322,7 +322,7 @@ The protocol timings are in [the IR remote page](../protocols/ir-remote.md).
 
 Which outputs a board has is the `feedbackSound`, `feedbackLight` and
 `feedbackVibration` fields of the board profile
-(`include/FurbleBoard.h:79-81`, `src/FurbleBoard.cpp:139-177`). A request for an
+(`include/FurbleBoard.h:79-81`, `src/FurbleBoard.cpp:140-200`). A request for an
 output the board lacks is skipped rather than logged as a failure
 (`src/FurbleFeedback.cpp:85-87`).
 
@@ -333,7 +333,7 @@ output the board lacks is skipped rather than logged as a failure
 | S3 native USB | USB-Serial/JTAG, and the console reads it through its own driver | `src/FurbleConsole.cpp:3680-3686` |
 | ESP32 boards | UART0 behind a USB-UART bridge, read through the same driver the IDF REPL installs | `src/FurbleConsole.cpp:3687-3700` |
 | Console capability | `FURBLE_HAS_USB_SERIAL_JTAG_CONSOLE` | `include/FurbleBoardCaps.h:40,42` |
-| VBUS sense | the Waveshare board has none, so it never infers external power | `include/FurbleBoardCaps.h:54,56` |
+| VBUS sense | the Waveshare board has none, so it never infers external power | `include/FurbleBoardCaps.h:56,56` |
 | Reset on port open | the S3 resets on each host port open, which the flash helper uses as the safe state transition | `CLAUDE.md`, hardware traps |
 
 ## Status LED on the Waveshare board

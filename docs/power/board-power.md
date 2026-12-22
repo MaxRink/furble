@@ -167,7 +167,7 @@ with its notice, p. 31). Furble uses none of them: the IR transmitter is
 GPIO46 and the motion wake lands on GPIO13 (`src/FurbleBoard.cpp` StickS3
 row), and the GPS UART takes the Port A pins through
 `Board::gpsPins()` (`M5.getPin(m5::port_a_pin1)` and `port_a_pin2`,
-`src/FurbleBoard.cpp:205-206`).
+`src/FurbleBoard.cpp:228-229`).
 Opportunities: PM-01, PM-02, PM-03, PM-05, PM-07, RL-01, RL-02, RL-03,
 RL-11, LK-01, PL-01, PL-02, PL-04, PL-05, PL-06, PL-07, PL-08, NB-03. This is
 the only board on the bench.
@@ -659,7 +659,7 @@ Estimates are not measurements unless the label says `measured-local`.
   The PM1 `PWR_CFG` LED bit stays at its default 1, so the green LED stays lit
   for the whole console session. The same gap exists between boot and the first
   UI display-off transition.
-- Evidence: `code` (`src/FurbleUI.cpp:10151-10168`,
+- Evidence: `code` (`src/FurbleUI.cpp:10158-10175`,
   `src/FurblePlatform.cpp:232-265`), `datasheet` (`PWR_CFG` bit 4).
 - Estimated saving: 1 to 3 mA while the LED is on (`inferred`). The LED
   current is not in the tree and is not measured. The LED is already cleared on
@@ -1263,7 +1263,7 @@ Estimates are not measurements unless the label says `measured-local`.
   to about 2 ms per idle period, so the chip wakes roughly 200 times per
   second. The icon timer pauses at display off, but the battery timer (5 s),
   inactivity timer (1 s), and companion timer (250 ms when pairing) continue.
-- Evidence: `code` (`src/FurbleUI.cpp:576-583`, `:749-776`, `:10175-10206`),
+- Evidence: `code` (`src/FurbleUI.cpp:576-583`, `:749-776`, `:10182-10213`),
   `inferred` saving.
 - Estimated saving: 0.5 to 4 mA with the screen off (`inferred`). If a wake
   costs 0.2 to 0.5 ms at 40 mA, 200 wakes per second cost 1.6 to 4 mA before
@@ -1371,7 +1371,7 @@ Estimates are not measurements unless the label says `measured-local`.
 - Current behavior: while the sampled battery state says charging, the UI holds
   `NO_LIGHT_SLEEP`, so the panel can turn off but the CPU cannot light sleep.
   The origin of the lock is not explained in the plan or the code comment.
-- Evidence: `code` (`src/FurbleUI.cpp:9908-9914`), `plan` (13).
+- Evidence: `code` (`src/FurbleUI.cpp:9915-9921`), `plan` (13).
 - Estimated saving: 0 battery runtime. The device is on external power while
   charging. Removing the lock would reduce USB input current and heat, not
   battery drain.

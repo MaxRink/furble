@@ -50,7 +50,7 @@ add only the brightness write (`src/lgfx/v1/LGFXBase.hpp:1436-1437`), so both
 waits are furble's. The 5 ms needs no delay of its own: after SLPIN the next
 panel command is the SLPOUT the wake gate holds back 120 ms, and after SLPOUT
 the wake path issues only `M5.Display.setBrightness()` (`src/FurbleUI.cpp:2021`,
-`:1905`), which drives the backlight, not the panel.
+`:1906`), which drives the backlight, not the panel.
 
 Section numbers: the ST7789V table of contents numbers 9.1.11 SLPIN (10h) and
 9.1.12 SLPOUT (11h); the ST7796S table of contents numbers 9.2.12 SLPIN (10h)

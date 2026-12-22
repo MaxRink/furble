@@ -607,7 +607,7 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   rule is per panel: ILI9342C needs 120 ms from SLPIN to the next SLPOUT as
   well as from SLPOUT to the next SLPIN, so `wakeDisplay()` keeps its wait
   (`src/FurbleUI.cpp:1888-1898`); ST7789V and ST7796S need only the SLPOUT to
-  next SLPIN interval, which `sleepDisplay()` gates at `:1843-1845`.
+  next SLPIN interval, which `sleepDisplay()` gates at `:1844-1846`.
   Only a pending low battery power-off countdown holds the panel awake
   through that state machine, the plain warning rides the normal dim/sleep
   path, and the LVGL idle clock is never touched. `wakeDisplay` does not count

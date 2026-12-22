@@ -68,7 +68,7 @@ Component pages supply the chip-level facts and their own documents:
 
 ## M5StickC
 
-Row `src/FurbleBoard.cpp:139`.
+Row `src/FurbleBoard.cpp:140`.
 
 | # | Fact | Value | Evidence | State |
 | :--- | :--- | :--- | :--- | :--- |
@@ -91,7 +91,7 @@ Row `src/FurbleBoard.cpp:139`.
 
 ## M5StickC Plus
 
-Row `src/FurbleBoard.cpp:143`.
+Row `src/FurbleBoard.cpp:144`.
 
 | # | Fact | Value | Evidence | State |
 | :--- | :--- | :--- | :--- | :--- |
@@ -114,7 +114,7 @@ Row `src/FurbleBoard.cpp:143`.
 
 ## M5StickC Plus2
 
-Row `src/FurbleBoard.cpp:147`.
+Row `src/FurbleBoard.cpp:148`.
 
 | # | Fact | Value | Evidence | State |
 | :--- | :--- | :--- | :--- | :--- |
@@ -137,7 +137,7 @@ Row `src/FurbleBoard.cpp:147`.
 
 ## M5StickS3
 
-Row `src/FurbleBoard.cpp:151`. This is the only image with an M5PM1.
+Row `src/FurbleBoard.cpp:152`. This is the only image with an M5PM1.
 
 | # | Fact | Value | Evidence | State |
 | :--- | :--- | :--- | :--- | :--- |
@@ -160,7 +160,7 @@ Row `src/FurbleBoard.cpp:151`. This is the only image with an M5PM1.
 
 ## M5Stack Basic (Core)
 
-Row `src/FurbleBoard.cpp:155`.
+Row `src/FurbleBoard.cpp:156`.
 
 | # | Fact | Value | Evidence | State |
 | :--- | :--- | :--- | :--- | :--- |
@@ -183,7 +183,7 @@ Row `src/FurbleBoard.cpp:155`.
 
 ## M5Stack Core2
 
-Row `src/FurbleBoard.cpp:159`.
+Row `src/FurbleBoard.cpp:160`.
 
 | # | Fact | Value | Evidence | State |
 | :--- | :--- | :--- | :--- | :--- |
@@ -206,7 +206,7 @@ Row `src/FurbleBoard.cpp:159`.
 
 ## M5Tough
 
-Row `src/FurbleBoard.cpp:163`.
+Row `src/FurbleBoard.cpp:164`.
 
 | # | Fact | Value | Evidence | State |
 | :--- | :--- | :--- | :--- | :--- |
@@ -229,7 +229,7 @@ Row `src/FurbleBoard.cpp:163`.
 
 ## Waveshare ESP32-S3-ETH
 
-Row `src/FurbleBoard.cpp:177`. The image pins `board_M5StampS3`, and this row is
+Row `src/FurbleBoard.cpp:200`. The image pins `board_M5StampS3`, and this row is
 what that identity maps to.
 
 | # | Fact | Value | Evidence | State |

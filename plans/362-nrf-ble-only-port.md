@@ -360,7 +360,7 @@ handful of calls in one file `[tree]`:
 
 - 32 `M5.Display` call sites in `src/FurbleUI.cpp`, of which the load-bearing
   ones are `pushImageDMA` at `src/FurbleUI.cpp:2097`, `waitDMA` at `:1863`,
-  `setBrightness` at `:527`, `sleep` at `:1863` and `wakeup` at `:1901`.
+  `setBrightness` at `:528`, `sleep` at `:1864` and `wakeup` at `:1902`.
 - 6 `M5.getBoard()` switches in the same file, four of them geometry and two
   input wiring, as plan 322 records.
 - Across `src/`, `M5.<method>` appears 189 times, dominated by `M5.Display` (41),

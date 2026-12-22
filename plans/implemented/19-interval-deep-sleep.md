@@ -144,9 +144,9 @@ Take NVS as the portable path, and use RTC RAM on StickS3 as an optimisation onl
 if the flash write proves to cost measurable time or power. Keep one interface so
 the state machine does not care which is used.
 
-Clear the resume state on Stop (`src/FurbleUI.cpp:1815-1830`), on
-`STATE_FINISHED` (`src/FurbleUI.cpp:7896`), and whenever the user starts a
-new run from the Start button (`src/FurbleUI.cpp:1791-1803`). Stale resume state
+Clear the resume state on Stop (`src/FurbleUI.cpp:1816-1831`), on
+`STATE_FINISHED` (`src/FurbleUI.cpp:7897`), and whenever the user starts a
+new run from the Start button (`src/FurbleUI.cpp:1792-1804`). Stale resume state
 that survives into an unrelated boot must not silently start shooting.
 
 Sleep, StickS3:

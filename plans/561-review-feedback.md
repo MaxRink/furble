@@ -40,7 +40,7 @@ and each one carries a unit test in `tests/test_remap_doc_citations.py`.
 
 | Finding | State | Fix |
 | :--- | :--- | :--- |
-| A citation past the end of its file at FROM was mapped anyway, for example `src/main.cpp:291-292` against a 64-line file. | fixed | Reported instead, in `4d8bba7d`. |
+| A citation past the end of its file at FROM was mapped anyway, for example `src/main.cpp:292-293` against a 64-line file. | fixed | Reported instead, in `4d8bba7d`. |
 
 The master resync the tool enables is not in this pull request. It touches 158
 files and would conflict with every branch in flight, so it is held on

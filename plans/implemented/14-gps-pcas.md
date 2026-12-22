@@ -62,8 +62,8 @@ Settings
 ```
 
 `addGPSMenu` at `src/FurbleUI.cpp:1528-1724` currently builds one flat page with
-the Enable switch (`:1517`), the 115200 baud switch (`:1521-1546`) and the
-GPS Data subpage (`:1548-1603`). Keep Enable and Baud in place, add three roller
+the Enable switch (`:1518`), the 115200 baud switch (`:1522-1547`) and the
+GPS Data subpage (`:1549-1604`). Keep Enable and Baud in place, add three roller
 subpages, and keep GPS Data where it is. Register the new page names in
 `UI::m_Menu` at `src/FurbleUI.cpp:58-81` with `{col,row}` positions so the Core
 grid layout still works.

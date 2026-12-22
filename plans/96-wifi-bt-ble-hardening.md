@@ -247,7 +247,7 @@ medium, low.
   block the LVGL task on Camera::m_Mutex for a full reconnect attempt,
   which the PM1 converts to a reset. The identical unmitigated pattern
   already exists on fork/master in the diagnostics page
-  (src/FurbleUI.cpp:3759-3761). Fix: rows store camera identity, re-resolve
+  (src/FurbleUI.cpp:3766-3768). Fix: rows store camera identity, re-resolve
   each tick; B1's lock-free isConnected removes the block; pause the
   diagnostics timer with the reconnect box.
 - B9. PM1 watchdog is fed only from the UI task, and legitimate long UI
