@@ -136,8 +136,19 @@ void emit(esp_event_base_t base, int32_t id, void *data) {
   }
 }
 
+// The netif's own state, which the production transport reads live. The netif
+// glue brings the netif up and down with the link, esp-netif writes the DHCP
+// address before it posts GOT_IP, and a lease loss zeroes the address at once
+// while IP_LOST waits for the 120 s ip-lost timer.
+bool g_NetifUp = false;
+uint32_t g_NetifAddress = 0;
+
 void emitLink(bool up) {
   g_State = up ? "link-up" : "link-down";
+  g_NetifUp = up;
+  if (!up) {
+    g_NetifAddress = 0;
+  }
   emit(ETH_EVENT, up ? ETHERNET_EVENT_CONNECTED : ETHERNET_EVENT_DISCONNECTED, nullptr);
 }
 
@@ -149,11 +160,13 @@ void emitGotIP(const char *text) {
   unsigned d = 0;
   std::sscanf(text, "%u.%u.%u.%u", &a, &b, &c, &d);
   event.ip_info.ip.addr = (a & 0xff) | ((b & 0xff) << 8) | ((c & 0xff) << 16) | ((d & 0xff) << 24);
+  g_NetifAddress = event.ip_info.ip.addr;
   g_State = "got-ip";
   emit(IP_EVENT, IP_EVENT_ETH_GOT_IP, &event);
 }
 
 void emitLostIP(void) {
+  g_NetifAddress = 0;
   g_State = "ip-lost";
   emit(IP_EVENT, IP_EVENT_ETH_LOST_IP, nullptr);
 }
@@ -323,6 +336,18 @@ esp_err_t esp_netif_attach(esp_netif_t *netif, esp_eth_netif_glue_handle_t glue)
   return ESP_OK;
 }
 
+bool esp_netif_is_netif_up(esp_netif_t *netif) {
+  check(netif != nullptr && netif->attached, "the transport queried a netif it never attached");
+  return g_NetifUp;
+}
+
+esp_err_t esp_netif_get_ip_info(esp_netif_t *netif, esp_netif_ip_info_t *info) {
+  check(netif != nullptr && info != nullptr, "the IP query received a null object");
+  *info = {};
+  info->ip.addr = g_NetifAddress;
+  return ESP_OK;
+}
+
 const char *esp_ip4addr_ntoa(const esp_ip4_addr_t *address, char *buffer, int length) {
   check(address != nullptr && buffer != nullptr, "the IP formatter received a null object");
   const uint32_t value = address->addr;
@@ -401,6 +426,21 @@ void run(void) {
   check(Furble::Ethernet::isConnected(), "the same IP was not reacquired");
   check(g_CallbackCount == 3, "same-IP reacquisition did not fire the callback");
   std::cout << "eth.dhcp_lost readdr=198.51.100.7 callback=3\n";
+
+  // Plan 342 follow-up: a lease loss zeroes the netif address up to 120 s
+  // before IP_LOST arrives. The wire must read disconnected at once, with
+  // connected and the address answered by the same read, and a renewed lease
+  // must read connected again without any event.
+  g_NetifAddress = 0;
+  check(!Furble::Ethernet::isConnected(), "a lost lease kept Ethernet connected until IP_LOST");
+  check(Furble::Ethernet::getIP().empty(), "a lost lease kept the stale address");
+  emitGotIP("198.51.100.7");
+  check(Furble::Ethernet::isConnected(), "the renewed lease did not reconnect");
+  g_NetifUp = false;
+  check(!Furble::Ethernet::isConnected(), "a down netif with an address read connected");
+  g_NetifUp = true;
+  check(Furble::Ethernet::getIP() == "198.51.100.7", "the live address is wrong");
+  std::cout << "eth.lease_lost_live connected=0 ip=empty before_event=1\n";
 
   Furble::Ethernet::stop();
   check(!Furble::Ethernet::isConnected(), "stop left Ethernet connected");

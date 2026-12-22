@@ -77,13 +77,17 @@ class WiFi {
   static status_t getStatus(void);
 
   /**
-   * True while the station netif is up with an assigned IPv4 address.
+   * The station's IPv4 address while its netif is up and holds one, else empty.
    *
    * This asks esp-netif instead of reading the cached address, so a lost DHCP
-   * lease is visible before any event reaches the app layer. The WebUI
-   * readiness gate uses it; MQTT asks the same question of every netif.
+   * lease is visible before any event reaches the app layer, and a new lease
+   * before GOT_IP fills the cache. The WebUI readiness gate and `/api/status`
+   * use it; MQTT asks the same question of every netif.
    */
-  static bool hasAssignedAddress(void);
+  static std::string assignedAddress(void);
+
+  /** True while assignedAddress() holds an address. */
+  static bool hasAssignedAddress(void) { return !assignedAddress().empty(); }
 
   /** Return the current NTP time when a sync has completed. */
   static bool getNtpTimesync(Camera::timesync_t &timesync);

@@ -30,3 +30,52 @@ and UndefinedBehaviorSanitizer (the two ThreadSanitizer probes excluded), and
 `dc5be70f` that kept master's plan 328 index row.
 `python3 tools/check_review_threads.py --repo MaxRink/furble --pr 485` reports
 no unresolved review thread and every check green on the new head.
+
+## Follow-up
+
+Rows 3, 4, 5 and 6 are fixed on `fix/342-status-ip-race`. Row 3: the wired
+answer is live (`Ethernet::getIP()` reads the transport's `assignedAddress()`).
+Row 4: `/api/status` takes `connected` and `ip` from one live read. Row 5: the
+WiFi double has a mutable `station_up` and a down-with-address case. Row 6: the
+warning is gated on the previous `g_GotIp`. Evidence, including the reverted
+behaviour each new case catches, is in
+[342-wifi-lost-ip.md](342-wifi-lost-ip.md#follow-up-one-live-answer-for-connected-and-ip).
+
+## Published-head follow-up
+
+The review of published head `93ec9d91` left two findings:
+
+| # | Source | Finding | Resolution | Evidence |
+| ---: | :--- | :--- | :--- | :--- |
+| 8 | Copilot review, thread 4908614767 | The non-pure default `assignedAddress()` returned an empty string, so an injected transport that only emits `GOT_IP` kept compiling but reported no address forever. | Fixed. `assignedAddress()` returns `std::optional<std::string>` defaulting to `nullopt`; `getIP()` uses the event cache only for that legacy result and trusts an engaged live answer, including an empty one. | `include/FurbleEthernet.h:35-48`, `src/FurbleEthernet.cpp:359-373`, `:544-557`, `tests/host/ethernet_test.cpp:21-41`, `:234-248` |
+| 9 | Copilot review, thread 4908614841 | The stack-budget explanation called `assignedAddress()` a pure virtual call although it has a body. | Fixed. `tools/stack_budget.json:288` says virtual. | `tools/stack_budget.json:288` |
+
+## Rebase onto 955d8fad
+
+`fix/342-status-ip-race` was rebased onto master `955d8fad` (the CoreS3 port,
+plan 393). The four commits applied with no conflict and content-identical:
+`git range-diff c0080868..origin/pr-556 origin/master..HEAD` reports four
+unchanged rows. That base inserted seven lines in `tools/stack_budget.json`
+above the new indirect rule, so row 9 now cites
+`tools/stack_budget.json:288`, the line that says virtual; every other
+citation in plans 342 and the docs is unchanged, and the documentation
+citation gate passes.
+
+Verification on the rebased head:
+
+- `cmake -S tests/host -B <build>` and `cmake --build <build>` are clean, and
+  `ctest --test-dir <build> --output-on-failure` passes 240 of 240, one more
+  than the 239 recorded above because master's `board-profile-cores3` joins
+  the suite.
+- The plan 342 host set (`ethernet-transport`, `boundary-ethernet-w5500`,
+  `real-wifi-lifecycle`, `webui-handler`, `webui-handler-eth`,
+  `wifi-policy-fuzz`) passes 6 of 6.
+- `sh sim/scripts/run-boundary-conformance.sh` passes 31 of 31 and finds the
+  `eth.lease_lost_live connected=0 ip=empty before_event=1` token.
+- `FURBLE_VERSION=dev FURBLE_TEST=0 pio run -e m5stick-c` and
+  `-e waveshare-s3-eth` both succeed. `tools/check_size_budget.py` passes both:
+  m5stick-c flash 1,530,752 of 1,740,800 and DRAM 55,212 of 55,296;
+  waveshare-s3-eth flash 1,561,728 of 6,291,456 and DRAM 46,240 of 48,128.
+  `tools/stack_budget.py --env waveshare-s3-eth` passes every task with no
+  unresolved `getIP()` site.
+- `python3 tools/pre_review.py --base origin/master` passes 14 of 14 gates.

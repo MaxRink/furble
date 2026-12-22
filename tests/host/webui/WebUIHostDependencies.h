@@ -326,11 +326,19 @@ class WiFi {
     std::string ip = "192.0.2.10";
     int rssi = -42;
   };
-  static status_t getStatus() { return {}; }
+  // The cached address GOT_IP writes. It lags the live netif in both
+  // directions: it keeps a lost lease and is still empty for a new one.
+  inline static std::string cachedIp = "192.0.2.10";
+  static status_t getStatus() {
+    status_t status;
+    status.ip = cachedIp;
+    return status;
+  }
   // The live station address. A lost DHCP lease clears this while the cached
   // snapshot above keeps the last address.
   inline static bool stationAddress = true;
-  static bool hasAssignedAddress() { return stationAddress; }
+  static std::string assignedAddress() { return stationAddress ? "192.0.2.10" : ""; }
+  static bool hasAssignedAddress() { return !assignedAddress().empty(); }
   static bool setEnabled(bool) { return true; }
   static void clearRememberedAccessPoint() {}
   static bool setNtpEnabled(bool) { return true; }
