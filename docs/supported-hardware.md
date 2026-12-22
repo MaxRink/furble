@@ -7,11 +7,13 @@ it matches the shipped behaviour. For a friendly overview see the top level
 
 ## Controllers and build environments
 
-furble defines nine firmware environments, one per board family. Six are the
-release matrix: M5Unified detects the exact M5 board at runtime, so one M5
-image covers a board family, and an image that runs on exactly one board pins
-it at build time instead, which skips detection and drops the other boards'
-probes and display drivers. The other three are LilyGO boards, which M5Unified
+furble defines ten firmware environments, one per board family. Seven are M5
+images: six in the release matrix and the bench-only `m5stack-cores3`, which CI
+builds but release, Pages and the web installer omit until a unit has run.
+M5Unified detects the exact M5 board at runtime, so one M5 image covers a board
+family, and an image that runs on exactly one board pins it at build time
+instead, which skips detection and drops the other boards' probes and display
+drivers. The other three are LilyGO boards, which M5Unified
 cannot detect at all, so each image answers with its compile-time row and wires
 its panel, input devices and rails itself: the T-Deck and the T-Watch Ultra from
 `include/FurbleLilyGo.h`, the T-Beam Supreme from `src/FurbleDisplay.cpp` and the

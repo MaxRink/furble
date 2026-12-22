@@ -6,9 +6,11 @@ list.
 
 ## Controllers and build environments
 
-furble defines nine firmware environments. Six are the release images, and
-M5Unified detects the exact M5 board at runtime, so one image covers a board
-family. The other three are LilyGO boards, which M5Unified cannot detect: each
+furble defines ten firmware environments. Seven are M5 images: six are the
+release images, and the bench-only `m5stack-cores3` is built by CI outside the
+release and web installer. M5Unified detects the exact M5 board at runtime, so
+one image covers a board family. The other three are LilyGO boards, which
+M5Unified cannot detect: each
 image carries its board row at compile time and drives its own panel, input and
 rails. None of the three is in the release matrix or the web installer, and
 none has run on a device. CI builds the T-Deck and T-Watch Ultra images, and the

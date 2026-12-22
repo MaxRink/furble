@@ -296,7 +296,7 @@ behind it is documented on its own page.
 
 | Item | Value | Citation |
 | :--- | :--- | :--- | :--- |
-| Boards with a slot | Core, Core2 and Tough, and the three LilyGO boards. The StickC family has none, and the stack is compiled out there | `include/FurbleBoardCaps.h`, `src/FurbleBoard.cpp` |
+| Boards with a slot | Core, Core2, Tough and CoreS3, and the three LilyGO boards. The StickC family has none, and the stack is compiled out there | `include/FurbleBoardCaps.h`, `src/FurbleBoard.cpp` |
 | Bus | SDSPI at 10 MHz, on the display SPI bus (M5 boards, T-Deck) or on the row's own host and pins (T-Watch Ultra 35/33/34 CS 21, T-Beam Supreme 36/37/35 CS 47, both SPI2_HOST) | `src/FurbleSD.cpp:1020-1080` |
 | Card select | `Board::sdChipSelect()`: the row's pin, else M5Unified's SD table; the support gate and the mount both use it | `src/FurbleBoard.cpp`, `src/FurbleSD.cpp` |
 | Mount point | `/sd` by default | `src/FurbleSD.cpp:77-79` |
