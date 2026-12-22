@@ -13,6 +13,8 @@
 # alignment fault in any other libstdc++ function still fails the job. The
 # residual: a furble std::min<long> or std::max<long> on a misaligned long.
 alignment:lgfx/v1/panel/Panel_FrameBufferBase.cpp
+# M5GFX 0.2.36 moved the same packed range_t/std::min binding into the .inl header.
+alignment:lgfx/v1/panel/Panel_FrameBufferBase.inl
 alignment:std::min<long>
 alignment:std::max<long>
 # M5GFX's pgmspace.h writes a uint16_t through an unaligned pointer.

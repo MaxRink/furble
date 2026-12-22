@@ -4,13 +4,13 @@
     "m5stick-c": {
       "partitions": "partitions_two_ota_large.csv",
       "flash_slot": 1740800,
-      "dram_bytes": 55296,
+      "dram_bytes": 56320,
       "iram_bytes": 114688
     },
     "m5stick-c-plus": {
       "partitions": "partitions_two_ota_large.csv",
       "flash_slot": 1740800,
-      "dram_bytes": 55296,
+      "dram_bytes": 56320,
       "iram_bytes": 114688
     },
     "m5stack-core": {
