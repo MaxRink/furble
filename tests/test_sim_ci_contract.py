@@ -170,8 +170,34 @@ class SimCIContractTest(unittest.TestCase):
     self.assertIn("--list-certified --suite bughunt --board \"$board\"", text)
     self.assertIn("FURBLE_SIM_BOARD_ID=m5stick-c", text)
     self.assertIn("FURBLE_SIM_BOARD_ID=m5stack-core", text)
+    self.assertIn("FURBLE_SIM_BOARD_ID=lilygo-tdeck", text)
+    self.assertIn("FURBLE_SIM_BOARD_ID=lilygo-twatch-ultra", text)
+    self.assertIn("FURBLE_SIM_BOARD_ID=lilygo-tbeam-supreme", text)
     self.assertGreaterEqual(text.count("if ! scenarios=$(python3 tools/check_sim_scenarios.py"), 2)
     self.assertGreaterEqual(text.count('if [ -z "$scenarios" ]'), 2)
+
+  def test_lilygo_simulator_lanes_use_distinct_builds_and_boards(self):
+    text = (ROOT / ".github/workflows/sim-e2e.yml").read_text(encoding="utf-8")
+    for board, build, sdk in (
+        ("lilygo-tdeck", "build-tdeck", "FURBLE_LILYGO_TDECK"),
+        ("lilygo-twatch-ultra", "build-twatch-ultra", "FURBLE_LILYGO_TWATCH_ULTRA"),
+        ("lilygo-tbeam-supreme", "build-tbeam-supreme", "FURBLE_LILYGO_TBEAM_SUPREME"),
+    ):
+      self.assertIn(f"FURBLE_SIM_BUILD_DIR: ${{{{ github.workspace }}}}/sim/{build}", text)
+      self.assertIn(f"FURBLE_SIM_FURBLE_BOARD: {sdk}", text)
+      self.assertIn(f"FURBLE_SIM_BOARD_ID={board} \\\n            FURBLE_SIM_BIN=sim/{build}/furble-sim \\\n            sh sim/scripts/run-e2e.sh", text)
+    self.assertGreaterEqual(text.count("FURBLE_SIM_M5GFX_BOARD: board_M5StampS3"), 3)
+    manifest = json.loads((ROOT / "sim/scenarios/manifest.json").read_text(encoding="utf-8"))
+    certified = {entry["path"] for entry in manifest["scenarios"] if entry.get("certified")}
+    for scenario in (
+        "sim/scenarios/e2e/board-row-tdeck.txt",
+        "sim/scenarios/e2e/board-row-twatch-ultra.txt",
+        "sim/scenarios/e2e/tdeck-keyboard-nav.txt",
+        "sim/scenarios/e2e/tdeck-gps-sd.txt",
+        "sim/scenarios/e2e/tbeam-supreme-l76k.txt",
+        "sim/scenarios/e2e/tbeam-supreme-m10s.txt",
+    ):
+      self.assertIn(scenario, certified)
 
     power = (ROOT / ".github/workflows/power-gate.yml").read_text(encoding="utf-8")
     self.assertIn("--list-certified --suite power-gate --board m5stick-s3", power)

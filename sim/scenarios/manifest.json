@@ -1139,7 +1139,7 @@
         "m5stick-s3"
       ],
       "capabilities": [
-      "fauxny"
+        "fauxny"
       ],
       "expected_exit": 0,
       "certified": false,
@@ -1153,7 +1153,7 @@
         "m5stick-s3"
       ],
       "capabilities": [
-      "fauxny"
+        "fauxny"
       ],
       "expected_exit": 0,
       "certified": false,
@@ -6344,8 +6344,7 @@
       ],
       "capabilities": [],
       "expected_exit": 0,
-      "certified": false,
-      "reason": "Passes on a local T-Deck simulator build. Not certified because no CI job builds a LilyGO simulator binary; the first job that does can certify all four."
+      "certified": true
     },
     {
       "path": "sim/scenarios/e2e/board-row-twatch-ultra.txt",
@@ -6356,8 +6355,7 @@
       ],
       "capabilities": [],
       "expected_exit": 0,
-      "certified": false,
-      "reason": "Committed with the T-Watch Ultra row. Not certified because no CI job builds a LilyGO simulator binary."
+      "certified": true
     },
     {
       "path": "sim/scenarios/e2e/tdeck-keyboard-nav.txt",
@@ -6370,8 +6368,7 @@
         "fauxny"
       ],
       "expected_exit": 0,
-      "certified": false,
-      "reason": "Passes on a local T-Deck simulator build. Not certified because no CI job builds a LilyGO simulator binary."
+      "certified": true
     },
     {
       "path": "sim/scenarios/e2e/tdeck-gps-sd.txt",
@@ -6386,8 +6383,7 @@
         "sd"
       ],
       "expected_exit": 0,
-      "certified": false,
-      "reason": "Passes on a local T-Deck simulator build. Not certified because no CI job builds a LilyGO simulator binary."
+      "certified": true
     },
     {
       "path": "sim/scenarios/e2e/tbeam-supreme-l76k.txt",

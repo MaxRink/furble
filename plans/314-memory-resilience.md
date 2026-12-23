@@ -1841,7 +1841,7 @@ consumers are `src/FurbleUI.cpp:12509-12510`, which renders
 `"Heap:\n%lu B, min %lu B"` into the About and Device info rows
 (`src/FurbleUI.cpp:12514`, `:12517`), and `src/FurbleConsole.cpp:2678-2679`,
 the `heap` and `heap_min` console lines. The StickS3 profile seeds 8 MiB of
-PSRAM (`sim/hardware_model.cpp:2001-2003`, `:2499-2502`), so the rendered number
+PSRAM (`sim/hardware_model.cpp:2003-2005`, `:2501-2504`), so the rendered number
 would grow from five digits to seven on the `about` page, and
 `sim/scenarios/bughunt/page-matrix.txt:275`, `:280` and `:284` assert
 `ui.cut_labels 0` there, which is "no label lost any of its own text". That

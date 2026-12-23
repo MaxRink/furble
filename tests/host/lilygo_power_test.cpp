@@ -206,6 +206,18 @@ int main() {
   check(droveHigh(4) && droveHigh(36) && droveHigh(21),
         "the shared-bus selects NFC 4, LoRa 36 and SD 21 are driven high");
 
+  // The production begin() path keeps state across retry probes: only the
+  // first call configures pins and resets latches; later calls probe.
+  auto &buttons = Furble::LilyGo::Buttons::getInstance();
+  buttons.reset();
+  check(buttons.begin(), "the production begin() configures the Ultra inputs");
+  buttons.injectNav(Furble::LilyGo::Nav::SELECT);
+  check(buttons.begin(), "a retried production begin() returns ready");
+  check(buttons.pressed(Furble::LilyGo::Nav::SELECT),
+        "a retried production begin() keeps a queued event");
+  check(!buttons.pressed(Furble::LilyGo::Nav::SELECT), "and the event drains once");
+  buttons.reset();
+
   if (g_Failures == 0) {
     std::printf("lilygo-power: PASS\n");
     return EXIT_SUCCESS;

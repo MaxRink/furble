@@ -337,6 +337,7 @@ void checkPmicKey(void) {
 
   // Through Buttons, on the role this image's row names.
   auto &buttons = Furble::LilyGo::Buttons::getInstance();
+  buttons.reset();
   buttons.begin();
   const Nav role = Furble::LilyGo::facts().input.pmicKeyRole;
   buttons.pmicKey(true, true, true, false);
@@ -461,6 +462,7 @@ void checkTrackball(void) {
 
 void checkButtonLatch(void) {
   auto &buttons = Furble::LilyGo::Buttons::getInstance();
+  buttons.reset();
   buttons.begin();
   buttons.sample();
   check(!buttons.anyPressed(), "an idle sample has no press");
@@ -536,12 +538,41 @@ void checkButtonLatch(void) {
   check(!buttons.pressed(Nav::RIGHT), "once, then releases");
   check(!buttons.anyPressed(), "nothing is left queued");
 
-  // SELECT is never a step, and begin() forgets queued steps.
+  // SELECT is never a step.
   buttons.injectStep(Nav::SELECT);
   check(!buttons.anyPressed(), "select is not a trackball step");
+
+  // The first begin() after reset configures and clears queued state.
+  buttons.injectStep(Nav::RIGHT);
+  buttons.injectHold(Nav::LEFT, true);
+  buttons.injectNav(Nav::SELECT);
+  buttons.reset();
+  buttons.begin();
+  check(!buttons.anyPressed(), "the first begin() after reset clears queued and held state");
+
+  // A retried begin() is a keyboard probe, not a state reset: events sampled
+  // while the UI retries must survive for LVGL to read.
   buttons.injectStep(Nav::RIGHT);
   buttons.begin();
-  check(!buttons.anyPressed(), "begin() clears queued steps");
+  check(buttons.pressed(Nav::RIGHT), "a retried begin() keeps a queued trackball step");
+  check(!buttons.pressed(Nav::RIGHT), "and the step releases once");
+
+  buttons.injectKey(0x0D);
+  buttons.begin();
+  check(buttons.pressed(Nav::SELECT), "a retried begin() keeps a queued key");
+  check(!buttons.pressed(Nav::SELECT), "and the key releases once");
+
+  buttons.injectHold(Nav::LEFT, true);
+  buttons.begin();
+  check(buttons.pressed(Nav::LEFT), "a retried begin() keeps a held role");
+  buttons.injectHold(Nav::LEFT, false);
+  check(!buttons.pressed(Nav::LEFT), "and releasing the hold reads released");
+
+  buttons.pmicKey(true, true, true, false);
+  buttons.begin();
+  check(Furble::LilyGo::facts().input.pmicKeyRole == Nav::NONE
+            || buttons.pressed(Furble::LilyGo::facts().input.pmicKeyRole),
+        "a retried begin() keeps a queued power-key tap");
 }
 
 }  // namespace

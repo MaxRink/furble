@@ -57,9 +57,9 @@ Out of scope:
   See Menu placement.
 - `include/FurblePlatform.h:17-42`, add read only accessors for uptime and the
   current `esp_pm` configuration so the UI does not include `esp_pm.h` directly.
-  `Platform::tick()` at `src/FurblePlatform.cpp:55-61` already returns
+  `Platform::tick()` at `src/FurblePlatform.cpp:171-177` already returns
   milliseconds since boot.
-- `src/FurblePlatform.cpp:63-67`, `setSleep`. Add a getter that returns the last
+- `src/FurblePlatform.cpp:179-183`, `setSleep`. Add a getter that returns the last
   applied configuration, or call `esp_pm_get_configuration()` on demand.
 
 No settings changes. No new NVS keys.

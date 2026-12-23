@@ -571,7 +571,10 @@ Platform::battery_t Platform::readBattery(void) {
     return {0, 0, 0, false};
   }
   const auto reading = Sim::batteryReading();
-  return {reading.level, reading.voltage, reading.current, reading.charging};
+  const battery_caps_t caps = getBatteryCaps();
+  return {static_cast<uint8_t>(caps.level ? reading.level : 0),
+          static_cast<uint16_t>(caps.voltage ? reading.voltage : 0),
+          caps.current ? reading.current : 0, caps.charging && reading.charging};
 }
 
 Platform::battery_sample_t Platform::sampleBattery(void) {
@@ -587,13 +590,20 @@ Platform::battery_sample_t Platform::sampleBattery(void) {
 }
 
 Platform::battery_status_t Platform::getBatteryStatus(void) {
-  // Same body as firmware: the M5Unified readings behind the board's
-  // battery capabilities, which the hardware model supplies here.
+  // Same body as firmware: the hardware model's reading behind the board's
+  // battery capabilities, including the T-Deck's voltage-only ADC model.
   battery_status_t raw = {};
   raw.level = M5.Power.getBatteryLevel();
   raw.voltage = M5.Power.getBatteryVoltage();
   raw.current = M5.Power.getBatteryCurrent();
   raw.charging = static_cast<int>(M5.Power.isCharging()) == 1;
+  if (Sim::hwBatteryPresent()) {
+    const auto reading = Sim::batteryReading();
+    raw.level = reading.level;
+    raw.voltage = reading.voltage;
+    raw.current = reading.current;
+    raw.charging = reading.charging;
+  }
   battery_status_t status = BatteryStatus::gate(getBatteryCaps(), raw);
 #if FURBLE_HAS_VBUS_SENSE
   status.vbus = BatteryStatus::vbus(true, M5.Power.getVBUSVoltage());

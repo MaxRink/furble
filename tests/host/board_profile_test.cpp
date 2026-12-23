@@ -410,8 +410,8 @@ int main() {
     const std::string n = "T-Deck";
     check(std::strcmp(row.name, "T-Deck") == 0, n + " name");
     check(
-        !row.battery.level && !row.battery.voltage && !row.battery.current && !row.battery.charging,
-        n + " claims no battery telemetry: the divider is not driven yet");
+        !row.battery.level && row.battery.voltage && !row.battery.current && !row.battery.charging,
+        n + " reports voltage only from the GPIO4 divider, with no level, current or charging");
     check(row.batteryCapacityMah == 2000, n + " 2000 mAh vendor nominal cell");
     check(!row.rtcBatteryBacked && !row.rtcOnBus, n + " has no RTC part");
     check(row.irPin == -1, n + " has no IR emitter");

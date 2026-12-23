@@ -53,6 +53,23 @@ include initial platform power configuration. Companion rig selection and
 persisted Companion state are separate concerns and must not be combined with
 this startup ordering contract.
 
+### Orderly exit
+
+LilyGO simulator builds set `FURBLE_SIM_SKIP_STATIC_DTORS=1` in `sim/build.sh`
+(and `sim/main.cpp` derives it from the LilyGO board macro too). After the
+orderly shutdown stops and joins every task, closes the panel, removes the
+generated preferences and stops the watchdog, `main()` calls
+`exitAfterOrderlyShutdown()`. That helper flushes stdio, calls
+`__llvm_profile_write_file()` when `sim/build.sh` also defined
+`FURBLE_SIM_COVERAGE=1` for a coverage build, and ends with `std::_Exit(exitCode)`.
+This avoids the Linux `lgfx::Panel_sdl::~Panel_sdl()` crash in
+`std::list::remove`, where M5GFX's function-static monitor list is destroyed
+before the global LGFX device. Do not move firmware or cleanup work after that
+call. Non-LilyGO builds keep the ordinary `return`, so ASan/LSan and the
+`sim` coverage stacks retain their normal exit teardown; do not reuse the
+LilyGO `_Exit` path for them without preserving that teardown explicitly.
+`tests/test_sim_startup_order.py` pins the build macro, helper and ordering.
+
 `Sim::setBoardProfile()` selects the `Board::profile()` row a scenario exercises
 and is applied with the scenario settings, before platform construction,
 because the platform and the GPS task read the row. `sim/FurblePlatformSim.cpp`
@@ -70,7 +87,15 @@ certify physical M5 configuration.
   firmware body, gated per field by `Sim::hwGauge*()`. Those fold in the runtime
   `batteryPresent` state, unlike the board-static firmware capabilities, so a
   scenario that removes the battery reads every companion battery field as
-  unknown. No scenario asserts those fields yet.
+  unknown. `seed battery_gauge voltage_only` models the T-Deck's GPIO4 2:1
+  divider: with a battery present `hwGaugeVoltage()` is true while
+  `hwGaugeLevel()`, `hwGaugeCurrent()` and `hwGaugeCharge()` are false, so
+  `Platform::getBatteryCaps()` and `readBattery()` report voltage only and the
+  Low battery and Auto off policies stay off. The T-Deck hardware row
+  defaults to `voltage_only`; `sim/driver.cpp` accepts it beside `none`,
+  `voltage`, `voltage_current`, `voltage_charge` and `four_level`, and
+  `board-row-tdeck` asserts it. No scenario asserts those companion battery
+  fields yet.
 - `sim/main.cpp` initializes BLE with `Device::init(Control::savedTxPower())`,
   the same call as firmware `app_main()`.
 

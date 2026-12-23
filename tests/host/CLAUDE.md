@@ -132,6 +132,21 @@ models the CST9217 port: it NACKs inside the 100 ms TRON window after a reset
 and serves the attribute block only in command mode, so a driver that skips the
 wait or the mode write fails. Plan 401 records the cases.
 
+`i2c-adapter` (`i2c_adapter_test.cpp`) pins `I2c::Device` against the host
+`driver/i2c_master.h` double: register framing, the one-transfer bound, error
+mapping, bus ownership, and the raw `transmit()` and `writeRead()` packets
+with no register byte, including argument refusal and NACK/timeout reporting.
+`cst9217-port` (`cst9217_port_test.cpp`) drives `src/FurbleCst9217Port.cpp`
+over that double: raw packets keep no framing, the reset line is active low,
+and `delayUs()` splits millisecond waits into `vTaskDelay()` ticks and a
+bounded ROM busy-wait. `battery-adc` (`battery_adc_test.cpp`) pins
+`BatteryAdc::decodeMillivolts()` and `readMillivolts()` port failure handling;
+the T-Deck 2:1 GPIO4 ratio is the vendor example and remains bench-UNVERIFIED.
+`hal-drivers` also covers the pure GT911 driver (`GT911.h`): checksum,
+five-point frame decode, address toggle, reset/wake timing, read-and-clear,
+sleep and touch-count refresh against a fake Port, with the whole protocol
+marked vendor-code-derived and no Goodix datasheet opened.
+
 ## Simulator shims
 
 `pmic_recovery_test` and `sim_clock_test` include `sim/shim/M5PM1.h`, so they

@@ -146,6 +146,32 @@ bool Device::write(uint8_t reg, const uint8_t *data, size_t length) {
                                     length + 1, TIMEOUT_MS));
 }
 
+bool Device::transmit(const uint8_t *data, size_t length) {
+  if ((data == nullptr) || (length == 0)) {
+    m_Last.store(Result::BUS_ERROR, std::memory_order_relaxed);
+    return false;
+  }
+  if (m_Device == nullptr) {
+    m_Last.store(Result::NOT_OPEN, std::memory_order_relaxed);
+    return false;
+  }
+  return finish(i2c_master_transmit(static_cast<i2c_master_dev_handle_t>(m_Device), data, length,
+                                    TIMEOUT_MS));
+}
+
+bool Device::writeRead(const uint8_t *tx, size_t txLength, uint8_t *rx, size_t rxLength) {
+  if ((tx == nullptr) || (txLength == 0) || (rx == nullptr) || (rxLength == 0)) {
+    m_Last.store(Result::BUS_ERROR, std::memory_order_relaxed);
+    return false;
+  }
+  if (m_Device == nullptr) {
+    m_Last.store(Result::NOT_OPEN, std::memory_order_relaxed);
+    return false;
+  }
+  return finish(i2c_master_transmit_receive(static_cast<i2c_master_dev_handle_t>(m_Device), tx,
+                                            txLength, rx, rxLength, TIMEOUT_MS));
+}
+
 bool Device::receive(uint8_t *data, size_t length) {
   if ((data == nullptr) || (length == 0)) {
     m_Last.store(Result::BUS_ERROR, std::memory_order_relaxed);

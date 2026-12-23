@@ -171,7 +171,7 @@ this branch after it.
 | `.github/workflows/power-gate.yml` | `power-gate` ("Simulator power regression") | `power-gate.yml:49` | `.github/workflows/power-gate.yml:53` | `clang libsdl2-dev` |
 | `.github/workflows/ui-screenshots.yml` | `ui-screenshots` | `ui-screenshots.yml:49` | `.github/workflows/ui-screenshots.yml:53` | `clang libsdl2-dev xvfb` |
 | `.github/workflows/sim-e2e.yml` | `sim-e2e` | `sim-e2e.yml:77` | `.github/workflows/sim-e2e.yml:82` | `clang libsdl2-dev libmosquitto-dev libcjson-dev` |
-| `.github/workflows/sim-e2e.yml` | `sim-sanitizers` (sanitizer job) | `sim-e2e.yml:634` | `.github/workflows/sim-e2e.yml:641` | `clang libclang-rt-dev llvm libsdl2-dev` |
+| `.github/workflows/sim-e2e.yml` | `sim-sanitizers` (sanitizer job) | `sim-e2e.yml:634` | `.github/workflows/sim-e2e.yml:681` | `clang libclang-rt-dev llvm libsdl2-dev` |
 | `.github/workflows/coverage.yml` | `coverage` | `coverage.yml:98` | `.github/workflows/coverage.yml:105` | `clang-18 llvm-18 libclang-rt-18-dev libsdl2-dev libmosquitto-dev libcjson-dev` |
 | `.github/workflows/static-analysis.yml` | `static-analysis` | `static-analysis.yml:38` | `.github/workflows/static-analysis.yml:43` | `clang-tidy cppcheck cmake ninja-build clang libsdl2-dev` |
 

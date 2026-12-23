@@ -427,7 +427,7 @@ boot:
 2. **Platform initialised.** `Platform::init()` (`src/main.cpp:447`) returned and
    `Platform::getInstance().m_Init` is true, meaning `M5.begin()` completed at
    `src/FurblePlatform.cpp:27`. On the StickS3 this also covers the M5PM1 PMIC
-   bring-up at `src/FurblePlatform.cpp:40-45`.
+   bring-up at `src/FurblePlatform.cpp:47-52`.
 3. **BLE host up.** `Device::init()` (`src/main.cpp:489`) returned and the NimBLE
    stack reports initialised. This is the one that catches a broken NimBLE
    component update.

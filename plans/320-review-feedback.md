@@ -47,7 +47,7 @@ window, `platform.timed_wake yes`, `platform.wake_marker no`, and that the saved
 resume deadline runs instead of a boot-relative wait (one shutter press,
 `ui.interval_state finished`). Both are registered in
 `sim/scenarios/manifest.json` and executed by `sim/scripts/run-deep-sleep.sh`,
-which `.github/workflows/sim-e2e.yml:328` runs. Removing the adoption would fail
+which `.github/workflows/sim-e2e.yml:359` runs. Removing the adoption would fail
 `time.source` and the epoch window; removing the buffer clear would fail
 `platform.wake_marker`.
 

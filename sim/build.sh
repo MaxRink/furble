@@ -25,6 +25,18 @@ CC=${CC:-clang}
 FURBLE_BOARD=${FURBLE_SIM_FURBLE_BOARD:-FURBLE_M5STICKS3}
 M5GFX_BOARD=${FURBLE_SIM_M5GFX_BOARD:-board_M5StickS3}
 
+# LilyGO images link src/FurbleDisplay.cpp's own LGFX device. On Linux the
+# global M5GFX destructor runs after M5GFX's function-static Panel_sdl monitor
+# list is destroyed, so returning through static destructors segfaults in
+# teardown. main() flushes output and exits with std::_Exit after the orderly
+# simulator shutdown instead. Keep non-LilyGO builds on the normal return path
+# so sanitizer/LSan and coverage teardown are unchanged.
+STATIC_DTOR_DEFINE=
+case "$FURBLE_BOARD" in
+  FURBLE_LILYGO_TDECK|FURBLE_LILYGO_TWATCH_ULTRA|FURBLE_LILYGO_TBEAM_SUPREME)
+    STATIC_DTOR_DEFINE="-DFURBLE_SIM_SKIP_STATIC_DTORS=1" ;;
+esac
+
 # The memory-relevant sdkconfig subset of the modelled board. The panel class
 # picks the default; FURBLE_SIM_SDKCONFIG overrides it for another board of
 # the same class.
@@ -169,6 +181,7 @@ fi
 
 DEFINES="\
 -D$FURBLE_BOARD \
+$STATIC_DTOR_DEFINE \
 $RIG_DEFINE \
 -DFURBLE_SIM \
 -DFURBLE_VERSION=\"sim\" \
@@ -203,10 +216,15 @@ fi
 # enough to turn a scenario run into minutes. The link still needs the profile
 # runtime, so the generate flag stays on the link line.
 COVERAGE_LINK_FLAGS=
+COVERAGE_DEFINE=
 COVERAGE=${FURBLE_SIM_COVERAGE:-0}
 if [ "$COVERAGE" = "1" ]; then
   COVERAGE_LINK_FLAGS="-fprofile-instr-generate"
+  # main.cpp writes the raw profile explicitly before a LilyGO _Exit, which
+  # bypasses the profile runtime's atexit writer.
+  COVERAGE_DEFINE="-DFURBLE_SIM_COVERAGE=1"
 fi
+DEFINES="$DEFINES $COVERAGE_DEFINE"
 
 # Echo the per-source coverage flags for a firmware translation unit, and
 # nothing for a dependency.

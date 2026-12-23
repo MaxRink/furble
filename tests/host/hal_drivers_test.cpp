@@ -39,6 +39,7 @@
 #include "BQ25896.h"
 #include "BQ27220.h"
 #include "CST9217.h"
+#include "GT911.h"
 #include "SX1262.h"
 #include "TCA8418.h"
 #include "TCA9554.h"
@@ -48,6 +49,7 @@ using Furble::HAL::AXP2101;
 using Furble::HAL::BQ25896;
 using Furble::HAL::BQ27220;
 using Furble::HAL::CST9217;
+using Furble::HAL::GT911;
 using Furble::HAL::RegisterBus;
 using Furble::HAL::SX1262;
 using Furble::HAL::TCA8418;
@@ -1728,6 +1730,272 @@ void testCst9217(void) {
   check(panel.identify(id) && !touch.asleep, "cst9217 identify wakes a sleeping part by reset");
 }
 
+/**
+ * GT911 port model. Every register byte and frame layout is the vendor code
+ * cited in lib/hal/GT911.h; this fake answers the two-byte commands the driver
+ * sends and records the bus, reset and interrupt events in order.
+ */
+class FakeGT911 final: public GT911::Port {
+ public:
+  struct Write {
+    uint8_t address;
+    std::vector<uint8_t> bytes;
+  };
+  struct Transfer {
+    uint8_t address;
+    std::vector<uint8_t> tx;
+    size_t rxLength;
+  };
+
+  std::vector<Write> writes;
+  std::vector<Transfer> reads;
+  std::vector<uint32_t> delays;
+  std::vector<bool> reset;
+  std::vector<bool> interrupt;
+  uint8_t onlyAddress = 0;  // 0 accepts both; otherwise only this address
+  bool resetWired = false;
+  bool interruptWired = false;
+  bool failWrite = false;
+  bool failWriteRead = false;
+  uint8_t status = 0;
+  uint8_t points[40] = {};
+  uint8_t refresh = 0;
+  uint8_t touchCount = 0;
+
+  bool accepts(uint8_t address) const { return (onlyAddress == 0) || (onlyAddress == address); }
+
+  bool write(uint8_t address, const uint8_t *tx, size_t length) override {
+    writes.push_back({address, std::vector<uint8_t>(tx, tx + length)});
+    return !failWrite && accepts(address);
+  }
+
+  bool writeRead(uint8_t address,
+                 const uint8_t *tx,
+                 size_t txLength,
+                 uint8_t *rx,
+                 size_t rxLength) override {
+    reads.push_back({address, std::vector<uint8_t>(tx, tx + txLength), rxLength});
+    if (failWriteRead || !accepts(address) || (txLength != 2)) {
+      return false;
+    }
+    std::fill(rx, rx + rxLength, 0);
+    const uint8_t hi = tx[0];
+    const uint8_t lo = tx[1];
+    if ((hi == 0x81) && (lo == 0x4E)) {
+      if (rxLength != 41) {
+        return false;
+      }
+      rx[0] = status;
+      std::copy(std::begin(points), std::end(points), &rx[1]);
+      return true;
+    }
+    if ((hi == 0x80) && (lo == 0x56)) {
+      if (rxLength != 1) {
+        return false;
+      }
+      rx[0] = refresh;
+      return true;
+    }
+    if ((hi == 0x80) && (lo == 0x4C)) {
+      if (rxLength != 1) {
+        return false;
+      }
+      rx[0] = touchCount;
+      return true;
+    }
+    if ((hi == 0x80) && (lo == 0x47)) {
+      if (rxLength != 184) {
+        return false;
+      }
+      for (size_t i = 0; i < rxLength; ++i) {
+        rx[i] = static_cast<uint8_t>(i);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  void delayMs(uint32_t ms) override { delays.push_back(ms); }
+  bool hasResetPin(void) const override { return resetWired; }
+  bool hasInterruptPin(void) const override { return interruptWired; }
+  void setReset(bool asserted) override { reset.push_back(asserted); }
+  void setInterrupt(bool asserted) override { interrupt.push_back(asserted); }
+};
+
+void testGt911(void) {
+  check(GT911::checksum(std::vector<uint8_t> {0x01, 0x02, 0x03}.data(), 3) == 0xFA,
+        "gt911 checksum is the two's complement of the byte sum");
+  {
+    std::vector<uint8_t> payload(184);
+    for (size_t i = 0; i < payload.size(); ++i) {
+      payload[i] = static_cast<uint8_t>(i);
+    }
+    check(GT911::checksum(payload.data(), payload.size()) == 0x3C,
+          "gt911 0..183 configuration checksum is 0x3C");
+  }
+
+  // Frame decode: status 0x80 ready plus the count low nibble, and each
+  // 8-byte point is id, x, y, size little endian, reserved.
+  {
+    uint8_t frame[40] = {};
+    frame[0] = 5;
+    frame[1] = 0x34;
+    frame[2] = 0x12;
+    frame[3] = 0x78;
+    frame[4] = 0x56;
+    frame[5] = 0x10;
+    frame[6] = 0x00;
+    GT911::Touch touch = GT911::decodeFrame(0x81, frame, sizeof(frame));
+    check(touch.valid && touch.count == 1 && touch.points[0].id == 5 && touch.points[0].x == 0x1234
+              && touch.points[0].y == 0x5678 && touch.points[0].size == 0x0010,
+          "gt911 one point is decoded from the vendor 8-byte record");
+    check(!GT911::decodeFrame(0x01, frame, sizeof(frame)).valid,
+          "gt911 without the ready bit is not a valid frame");
+    check(GT911::decodeFrame(0x80, frame, sizeof(frame)).valid,
+          "gt911 ready with zero points is a valid empty frame");
+    frame[0] = 5;
+    check(!GT911::decodeFrame(0x86, frame, 20).valid,
+          "gt911 a short frame with too few point bytes is refused");
+    const GT911::Touch clamped = GT911::decodeFrame(0x8F, frame, sizeof(frame));
+    check(clamped.valid && clamped.count == GT911::MAX_POINTS,
+          "gt911 a count above five is clamped to five points");
+  }
+
+  // Initialisation: reset pulse, fail at the first address, toggle and accept
+  // the second, wake pulse, then the refresh-rate nibble.
+  {
+    FakeGT911 fake;
+    fake.onlyAddress = GT911::ADDRESS_2;
+    fake.resetWired = true;
+    fake.interruptWired = true;
+    fake.refresh = 3;
+    GT911 driver(fake);
+    check(driver.init() && driver.ready(), "gt911 init accepts the alternate address");
+    check(driver.address() == GT911::ADDRESS_2 && driver.refreshRate() == 8,
+          "gt911 keeps the answering address and decodes 5 + low nibble");
+    check(fake.reset == std::vector<bool>({true, false}), "gt911 init pulses the reset pin");
+    check(fake.interrupt == std::vector<bool>({true, false}),
+          "gt911 init wakes through the interrupt pin");
+    check(fake.delays == std::vector<uint32_t>({5, 1, 58, 2}),
+          "gt911 reset, retry and wake timings match the vendor code");
+    check(fake.writes.size() == 2 && fake.writes[0].address == GT911::ADDRESS_1
+              && fake.writes[1].address == GT911::ADDRESS_2
+              && fake.writes[0].bytes == std::vector<uint8_t> {0x81, 0x4E, 0x00}
+              && fake.writes[1].bytes == std::vector<uint8_t> {0x81, 0x4E, 0x00},
+          "gt911 init writes the status clear to both addresses in order");
+    check(fake.reads.size() == 1 && fake.reads[0].address == GT911::ADDRESS_2
+              && fake.reads[0].tx == std::vector<uint8_t> {0x80, 0x56}
+              && fake.reads[0].rxLength == 1,
+          "gt911 init reads the refresh rate after waking");
+  }
+
+  // A part that never answers is tried six times and fails closed.
+  {
+    FakeGT911 fake;
+    fake.onlyAddress = 0x7F;
+    GT911 driver(fake);
+    check(!driver.init() && !driver.ready(), "gt911 init fails after six tries");
+    check(fake.writes.size() == GT911::INIT_RETRIES, "gt911 six init writes");
+    check(fake.writes[0].address == GT911::ADDRESS_1 && fake.writes[1].address == GT911::ADDRESS_2
+              && fake.writes[2].address == GT911::ADDRESS_1,
+          "gt911 toggles the two addresses after each NACK");
+    check(fake.delays == std::vector<uint32_t>(6, 1), "gt911 waits 1 ms between tries");
+  }
+
+  // Read: a ready frame is decoded and the status cleared; no-ready leaves the
+  // previous sample alone; a bus error is reported.
+  {
+    FakeGT911 fake;
+    fake.refresh = 0;
+    GT911 driver(fake);
+    check(driver.init(), "gt911 test driver initialises");
+    fake.points[0] = 2;
+    fake.points[1] = 0x34;
+    fake.points[2] = 0x12;
+    fake.points[3] = 0xCD;
+    fake.points[4] = 0xAB;
+    fake.points[5] = 0x01;
+    fake.points[6] = 0x00;
+    fake.status = 0x81;
+    const size_t writesBefore = fake.writes.size();
+    GT911::Touch touch = {};
+    check(driver.read(touch) && touch.valid && touch.count == 1 && touch.points[0].id == 2
+              && touch.points[0].x == 0x1234 && touch.points[0].y == 0xABCD
+              && touch.points[0].size == 0x0001,
+          "gt911 read decodes a ready frame");
+    check(fake.reads.back().tx == std::vector<uint8_t> {0x81, 0x4E}
+              && fake.reads.back().rxLength == 41,
+          "gt911 read sends the status command and one 41-byte burst");
+    check(fake.writes.size() == writesBefore + 1
+              && fake.writes.back().bytes == std::vector<uint8_t> {0x81, 0x4E, 0x00},
+          "gt911 read clears the status after a ready frame");
+
+    fake.status = 0x00;
+    touch = {true, 7, {}};
+    const size_t writesBeforeQuiet = fake.writes.size();
+    check(driver.read(touch) && !touch.valid && touch.count == 0,
+          "gt911 read without the ready bit is no data");
+    check(fake.writes.size() == writesBeforeQuiet,
+          "gt911 read does not clear a status that was not ready");
+
+    fake.status = 0x81;
+    fake.failWriteRead = true;
+    touch = {true, 3, {}};
+    check(!driver.read(touch) && touch.valid && touch.count == 3,
+          "gt911 read reports a bus error and leaves the output untouched");
+  }
+
+  // Sleep holds INT low when wired and writes the vendor command.
+  {
+    FakeGT911 fake;
+    fake.interruptWired = true;
+    GT911 driver(fake);
+    check(driver.init(), "gt911 sleep test driver initialises");
+    fake.writes.clear();
+    fake.interrupt.clear();
+    check(driver.sleep() && fake.writes.size() == 1
+              && fake.writes.back().bytes == std::vector<uint8_t> {0x80, 0x40, 0x05},
+          "gt911 sleep writes 0x8040 0x05");
+    check(fake.interrupt == std::vector<bool>({true}), "gt911 sleep drives the interrupt line low");
+  }
+
+  // Touch count clamp and configuration checksum refresh.
+  {
+    FakeGT911 fake;
+    fake.touchCount = 2;
+    GT911 driver(fake);
+    check(driver.init(), "gt911 config test driver initialises");
+    fake.writes.clear();
+    fake.reads.clear();
+    check(driver.setTouchCount(0), "gt911 touch count zero clamps up to one");
+    check(fake.reads.size() == 2 && fake.reads[0].tx == std::vector<uint8_t> {0x80, 0x4C}
+              && fake.reads[0].rxLength == 1
+              && fake.reads[1].tx == std::vector<uint8_t> {0x80, 0x47}
+              && fake.reads[1].rxLength == 184,
+          "gt911 touch count reads the count then the 184-byte configuration");
+    check(
+        fake.writes.size() == 2 && fake.writes[0].bytes == std::vector<uint8_t> {0x80, 0x4C, 0x01},
+        "gt911 writes the clamped touch count");
+    check(fake.writes[1].bytes.size() == 188 && fake.writes[1].bytes[0] == 0x80
+              && fake.writes[1].bytes[1] == 0x47 && fake.writes[1].bytes[186] == 0x3C
+              && fake.writes[1].bytes[187] == 0x01,
+          "gt911 writes the configuration checksum and fresh flag");
+    for (size_t i = 0; i < 184; ++i) {
+      check(fake.writes[1].bytes[2 + i] == static_cast<uint8_t>(i),
+            "gt911 configuration payload is preserved in order");
+      if (fake.writes[1].bytes[2 + i] != static_cast<uint8_t>(i)) {
+        break;
+      }
+    }
+    fake.writes.clear();
+    fake.reads.clear();
+    fake.touchCount = 1;
+    check(driver.setTouchCount(99), "gt911 an out-of-range touch count is clamped to five");
+    check(fake.writes[0].bytes == std::vector<uint8_t> {0x80, 0x4C, 0x05},
+          "gt911 clamps nine to five before writing");
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -1742,6 +2010,7 @@ int main() {
   testTca8418();
   testCst9217Frames();
   testCst9217();
+  testGt911();
   if (g_Failures == 0) {
     std::cout << "hal-drivers: PASS (" << g_Checks << " checks)\n";
     return 0;

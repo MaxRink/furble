@@ -1,8 +1,10 @@
 # 394 - The LilyGO family as one HAL seam
 
-Status: implemented on `feat/394-lilygo-hal`, not run on a device. Host tests,
-firmware builds and simulator scenarios pass; every number below that a bench
-must confirm is listed under UNVERIFIED.
+Status: implemented on `feat/394-lilygo-hal` and merged to master, then
+extended by the software-safe LilyGO follow-ups on `feat/lilygo-followups` (the
+last section below), not run on a device. Host tests, firmware builds and
+simulator scenarios pass; every number below that a bench must confirm is listed
+under UNVERIFIED.
 
 Base. This branch is rebased onto `origin/master` at `215fb934` after the
 LilyGO review fixes (#563), the HAL drivers (#560), the #531-#555 retrospective
@@ -410,8 +412,9 @@ onto `215fb934`:
   `board-row-tdeck`, `tdeck-keyboard-nav`, `tdeck-gps-sd` (with
   `FURBLE_SIM_SD=1`, its declared capability), `board-row-twatch-ultra`,
   `tbeam-supreme-l76k` and `tbeam-supreme-m10s` passed on the earlier branch
-  run; they were not rebuilt in this final pass and stay uncertified in the
-  manifest, because no CI job builds a LilyGO simulator.
+  run. The follow-up added the CI lanes, rebuilt them and certified the four
+  T-Deck/Ultra scenarios (see "Follow-up" below); they are no longer uncertified
+  for lack of a LilyGO simulator job.
 - `tools/check_datasheet_citations.py` and `tools/check_doc_citations.py`: 0
   errors. `tools/pre_review.py --base origin/master`: 14 gates pass.
 - No device has run any of it.
@@ -430,29 +433,64 @@ onto `215fb934`:
    so the image does; a bench look confirms it.
 4. The AXP2101 power-key timings (on, off and the hardware power-off hold) on
    both boards: eFuse values, not programmed here. The vendor sets a 4 s
-   press-off time on both.
+   press-off time on both. The exact missing register fields are row C-19f in
+   [../docs/components/axp2101.md](../docs/components/axp2101.md); no guessed
+   setter is shipped.
 5. The Ultra's gauge accuracy. LilyGoLib can write a battery parameter block
    into the E-gauge (`writeGaugeData(BATTER_PARAMS)`, behind its
    `batteryCalibration` flag) `[vendor: LG1]`; furble does not, so the
    percentage is the gauge's uncalibrated estimate, and the Low battery policy
-   acts on it. The voltage and the charge direction do not depend on it.
+   acts on it. The voltage and the charge direction do not depend on it. The
+   missing parameter register map and byte layout are row C-19g in
+   [../docs/components/axp2101.md](../docs/components/axp2101.md); no guessed
+   calibration writer is shipped.
 6. Every timing and every rail on a device: nothing in this plan has run on
    hardware.
 7. The 0x4A identity value, still library-sourced (plan 390, C-19a).
+8. The T-Deck's 2:1 GPIO4 divider ratio: the vendor example's
+   `readAdcVoltage() * 2` only, not a schematic or measured value. The pin and
+   the ADC13 channel are vendor facts; the multiplier is UNVERIFIED until a
+   bench meter reading (section "Follow-up" below).
+9. The whole Goodix GT911 touch protocol: every register, address, timing and
+   frame byte comes from the pinned M5GFX 0.2.36 `Touch_GT911.inl`; no Goodix
+   datasheet was opened. The touch reset and interrupt pins for the T-Deck Plus
+   are not stated anywhere in this tree. No board wires the driver.
+10. The CST9217 register protocol stays vendor-code-derived from SensorLib at
+   93d109d3; its new production Port adapter is host-tested but no board wires
+   it, and the T-Watch Ultra touch path stays bench-gated.
 
-## Not in this PR
+## Not in this PR (follow-up status)
 
-- CST9217 touch on the Ultra and GT911 touch on the T-Deck.
-- The T-Deck battery ADC on GPIO4 and the AW9364 backlight levels.
-- Simulator CI lanes for the LilyGO binaries.
+The plan 394 branch left these out. Status after `feat/lilygo-followups`:
+
+- CST9217 touch on the Ultra and GT911 touch on the T-Deck: **pure driver
+  groundwork added, no board path.** `lib/hal/CST9217` and its new
+  `src/FurbleCst9217Port.cpp` adapter are host-tested, and `lib/hal/GT911.{h,cpp}`
+  is a pure, host-tested vendor-code-derived driver with a full citation-gap
+  table. No board wires either touch controller; reset/int pins and bus capture
+  are still bench-blocked.
+- The T-Deck battery ADC on GPIO4: **implemented voltage only** through the
+  ESP-IDF ADC oneshot driver and curve-fitting calibration; the 2:1 ratio stays
+  bench-UNVERIFIED, no level/current/charging is invented, and Low battery/Auto
+  off stay off. The AW9364 backlight levels remain open.
+- Simulator CI lanes for the LilyGO binaries: **implemented**. `.github/workflows/sim-e2e.yml`
+  builds T-Deck, T-Watch Ultra and T-Beam Supreme in separate build directories,
+  runs the certified scenarios, and the four T-Deck/Ultra scenarios are
+  `certified: true` in `sim/scenarios/manifest.json`.
 - The 128x64 and 410x502 layout tiers, and a three-key tier for two-control
-  boards.
-- New boards (T-Watch S3 Plus, T-LoRa Pager, T-Deck Pro, T-Display S3 AMOLED).
+  boards: the **draw-buffer clamp** is raised to 410x502 (visible in
+  `include/FurbleUIMemory.h`), so the full panel gets 27,060-byte bands; the
+  layout tiers themselves stay open.
+- New boards (T-Watch S3 Plus, T-LoRa Pager, T-Deck Pro, T-Display S3 AMOLED):
+  open.
 - The Ultra's GNSS rail cut on BLDO1, after the receiver's V_BCKP on VRTC
-  ("LDO1(VRTC) GPS BackUp" `[vendor: LG1]`) is confirmed on a device.
+  ("LDO1(VRTC) GPS BackUp" `[vendor: LG1]`) is confirmed on a device: open and
+  bench-blocked.
 - Powering the Ultra's ALDO3, ALDO4 and DLDO1 and the T-Beam's ALDO3, which only
-  matters once furble drives the radio, the sensors or the NFC reader.
-- Programming the AXP2101 power-key timings.
+  matters once furble drives the radio, the sensors or the NFC reader: open.
+- Programming the AXP2101 power-key timings: **still not implemented**, because
+  no read datasheet revision gives the registers; documented as C-19f in
+  `docs/components/axp2101.md` and left at the eFuse default.
 - The rest of the stale `src/FurblePlatform.cpp` line citations. About 100
   documents cite lines that were already wrong on master before this branch;
   the remap tool moves them with this diff but cannot make them right. Only the
@@ -475,3 +513,110 @@ fixed on this branch:
 | N2 | Both edges in one poll read as a tap with the level released, so a bouncing press lost its hold | Fixed. The short and long press latches rebuild the level, with five new decoder cases |
 | N3 | The remap shifted many `src/FurblePlatform.cpp` citations that were already stale | The `docs/components/m5pm1.md` rows 1, 3 and 12 point at `updatePowerConfig()`, `m5pm1Access()` and `unlockDownloadRecovery()`; the rest are left for the master resync, listed under Not in this PR |
 | N4 | `powerOff()` did not drain REG 49 or disable the key interrupt before the cut | Fixed, citing LS1 `disablePeripherals()` |
+
+## Follow-up: software-safe LilyGO items (`feat/lilygo-followups`, 2026-12-23)
+
+State: implemented on `feat/lilygo-followups` against `origin/master` `20b14a5c`,
+not run on a device. Every item is host-tested, built and/or run in the
+simulator; physical facts remain under UNVERIFIED and "Not in this PR" above.
+
+- **Simulator CI lanes.** `.github/workflows/sim-e2e.yml` builds the T-Deck,
+  T-Watch Ultra and T-Beam Supreme simulator binaries in separate
+  `sim/build-tdeck`, `sim/build-twatch-ultra` and `sim/build-tbeam-supreme`
+  directories with `FURBLE_SIM_M5GFX_BOARD=board_M5StampS3`, then runs
+  `sim/scripts/run-e2e.sh` for all three board ids. The four scenarios waiting
+  for a lane (`board-row-tdeck`, `board-row-twatch-ultra`,
+  `tdeck-keyboard-nav`, `tdeck-gps-sd`) are certified in
+  `sim/scenarios/manifest.json`; `tests/test_sim_ci_contract.py` pins the lanes
+  and `docs/sim.md` documents the T-Beam profile row.
+- **N8 console UART.** All three `sdkconfig.lilygo-*` select USB Serial/JTAG as
+  the primary console (`CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y`,
+  `CONFIG_ESP_CONSOLE_SECONDARY_NONE=y`, no UART console, `UART_NUM=-1` and
+  `ROM_SERIAL_PORT_NUM=4`), leaving UART0/GPIO43/44 free for GNSS on the T-Deck
+  Plus and T-Watch Ultra. `src/FurbleConsole.cpp`, `docs/components/board-map.md`
+  and `docs/console-commands.md` match, and `tests/test_lilygo_console_config.py`
+  pins every LilyGO sdkconfig.
+- **N10 draw-buffer clamp.** `include/FurbleUIMemory.h` raises
+  `MAX_WIDTH`/`MAX_HEIGHT` to 410x502, so the Ultra's panel gets 410 x 33 x 2 =
+  27,060-byte bands (54,120 bytes for two internal DMA buffers) instead of being
+  clamped to 320x240. `tests/host/ui_memory_test.cpp`, `sim/memory_profile.cpp`,
+  `tools/derive_sim_heap.py`, `tests/test_sim_profile_sdkconfig.py` and the
+  board map are updated.
+- **N7 input state across begin retries.** `Buttons::begin()` configures pins
+  and resets once (`m_Configured`), so later retries while the keyboard is
+  probed do not clear queued keys, trackball steps, held roles or the PMIC key
+  level. A public `reset()` is the test seam; `lilygo_family_test.cpp` and
+  `lilygo_power_test.cpp` pin retry preservation.
+- **T-Deck voltage-only battery ADC.** `include/FurbleBatteryAdc.h` holds the
+  pure 2:1 decode, and `src/FurblePlatform.cpp` reads GPIO4 through the ESP-IDF
+  ADC oneshot driver and curve-fitting calibration behind `FURBLE_BATTERY_ADC`
+  (`FURBLE_BATTERY_ADC=1` in the build profile, `esp_adc` dependency only for
+  that profile). The T-Deck row claims voltage only; no percentage curve,
+  current or charging bit is invented, so Low battery and Auto off stay off. The
+  simulator gauge is `voltage_only`. The 2:1 ratio is still the vendor example's
+  and bench-UNVERIFIED (UNVERIFIED 8).
+- **Raw I2C and touch groundwork.** `I2c::Device::transmit()` and
+  `writeRead()` send bounded raw packets through `i2c_master_transmit` and
+  `i2c_master_transmit_receive` (`tests/host/i2c_adapter_test.cpp`).
+  `src/FurbleCst9217Port.{h,cpp}` adapts the shared adapter plus an active-low
+  reset GPIO to `HAL::CST9217::Port` (`tests/host/cst9217_port_test.cpp`).
+  `lib/hal/GT911.{h,cpp}` is a pure vendor-code-derived Goodix GT911 driver
+  with host cases in `hal_drivers_test.cpp` and the full gap table in
+  `docs/components/gt911.md`; `lib/hal/CLAUDE.md` conventions and
+  `tools/portable_core_manifest.txt` include it. No board instantiates either
+  touch driver or the CST9217 adapter; touch wiring and both protocol claims
+  remain bench-blocked (UNVERIFIED 9 and 10).
+- **AXP2101 power-key timings and E-gauge calibration.** Not invented: neither
+  AXP2101 datasheet revision read in this tree gives the timing registers or the
+  calibration parameter map/layout. `docs/components/axp2101.md` records the
+  exact gaps as C-19f and C-19g and explains why the eFuse timing and
+  uncalibrated gauge estimate are left untouched; no Plan field or setter is
+  added.
+- **Docs and stale plan cleanup.** `docs/components/board-verification.md`
+  records the three implemented LilyGO rows (T-Deck/T-Deck Plus, T-Watch Ultra
+  and T-Beam Supreme) and the remaining unported candidates instead of claiming
+  no profile or environment exists; README, supported-hardware, wiki and
+  CST9217 wording now say the touch driver is bench-gated groundwork with no
+  board path. Line citations were remapped after the source changes.
+
+Verification on this branch, macOS, 2026-12-23, no device attached (this table
+supersedes the earlier pre-merge T-Beam/Ultra figures above):
+
+- Host `ctest`: 250 tests ran, 249 passed. The one failure was the pre-existing
+  load-dependent `control-tsan-wrapper-contract` CTest timeout (10 s limit)
+  during the full parallel-with-builds run; re-run alone afterwards it passes
+  (`100% tests passed`, 3.70 s), and `sh tests/host/run_tsan_race_contract.sh`
+  prints `run_tsan_race wrapper contract: PASS`. New/affected targets include
+  `i2c-adapter`, `cst9217-port`, `hal-drivers` (663 checks), `battery-adc`,
+  `lilygo-family`, `lilygo-power`, `axp-power` and
+  `board-profile-lilygo-*`. `python3 -m unittest tests.test_sim_ci_contract
+  tests.test_lilygo_console_config tests.test_sim_profile_sdkconfig
+  tests.test_portability_inventory tests.test_check_datasheet_citations` passes
+  53 of 53.
+- Firmware builds (`FURBLE_VERSION=dev FURBLE_TEST=0`), `check_size_budget.py`
+  and `stack_budget.py` all PASS (16 tasks each on the three LilyGO images, 11
+  on `m5stick-c`):
+
+  | Env | Flash / slot | DRAM / budget | IRAM / budget |
+  | :--- | ---: | ---: | ---: |
+  | `lilygo-tdeck` | 1,931,568 / 6,291,456 | 47,456 / 49,152 | 114,944 / 115,712 |
+  | `lilygo-tbeam-supreme` | 1,914,928 / 3,145,728 | 46,724 / 48,128 | 112,384 / 113,664 |
+  | `lilygo-twatch-ultra` | 1,928,944 / 6,291,456 | 47,148 / 49,152 | 112,384 / 115,712 |
+  | `m5stick-c` | 1,545,248 / 1,740,800 | 55,420 / 56,320 | 114,024 / 114,688 |
+
+  `derive_sim_heap.py --env lilygo-tbeam-supreme` gives static DRAM 46,728 and
+  derived free 195,800, synced into `sim/coverage/board_heap.json` and
+  `sim/coverage/memory_budget.json`. `tests/test_sim_profile_sdkconfig.py`
+  passes after the sync.
+- Simulator binaries rebuilt with `sim/build.sh` and run with
+  `SDL_VIDEODRIVER=dummy`: T-Deck (`sim/build-tdeck`) passed
+  `board-row-tdeck`, `tdeck-gps-sd` and `tdeck-keyboard-nav` (3 of 3);
+  T-Watch Ultra (`sim/build-twatch-ultra`) passed `board-row-twatch-ultra`
+  (1 of 1); T-Beam Supreme (`sim/build-tbeam-supreme`) passed
+  `tbeam-supreme-l76k` and `tbeam-supreme-m10s` (2 of 2).
+- Gates: `check_sim_scenarios.py`, `check_sim_coverage.py`,
+  `check_sim_heap_escape.py`, `check_portability_inventory.py --check`,
+  `check_datasheet_citations.py` (0 errors, 66 cited, 32 page gaps of 98),
+  `check_doc_citations.py` (0 errors) and `tools/pre_review.py --base
+  origin/master` (14 gates) pass.
+- No device has run any of this.

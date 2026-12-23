@@ -123,13 +123,15 @@ struct board_caps_t {
 // LilyGO T-Deck: ESP32-S3 with 16 MB flash and 8 MB PSRAM, an ST7789
 // 320x240 panel, an ESP32-C3 keyboard, a Hall-sensor trackball, a MAX98357A
 // speaker, a microSD slot on the panel's SPI bus, an MIA-M10Q GNSS on the Plus
-// (UART 44/43, shared with the Grove connector on the base board) and no PMIC,
-// no gauge, no IR and no RTC part. plans/387-lilygo-family-port.md carries the
-// documents.
+// (UART 44/43, shared with the Grove connector on the base board) and no PMIC.
+// Battery voltage comes from the 2:1 divider on GPIO4 (vendor example, bench
+// UNVERIFIED); no percentage, current or charge state is modelled, so the
+// voltage-only gauge matches the row. No IR or RTC part.
+// plans/387-lilygo-family-port.md carries the documents.
 const board_caps_t TDECK = {.mcu = "esp32s3",
                             .flashKb = 16384,
                             .pmic = "none",
-                            .gauge = "none",
+                            .gauge = "voltage_only",
                             .psram = "octal",
                             .usb = "usb",
                             .display = "320x240",
@@ -3996,14 +3998,16 @@ bool hwBatteryPresent(void) {
 
 bool hwGaugeLevel(void) {
   const std::lock_guard<std::mutex> lock(state().mutex);
-  return state().pmic.batteryPresent && state().pmic.gauge != "none";
+  return state().pmic.batteryPresent && state().pmic.gauge != "none"
+         && state().pmic.gauge != "voltage_only";
 }
 
 bool hwGaugeVoltage(void) {
   const std::lock_guard<std::mutex> lock(state().mutex);
   const std::string &gauge = state().pmic.gauge;
   return state().pmic.batteryPresent
-         && (gauge == "voltage" || gauge == "voltage_current" || gauge == "voltage_charge");
+         && (gauge == "voltage" || gauge == "voltage_only" || gauge == "voltage_current"
+             || gauge == "voltage_charge");
 }
 
 bool hwGaugeCurrent(void) {

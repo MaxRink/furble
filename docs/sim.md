@@ -19,8 +19,9 @@ together:
 | M5Stack Core, 320x240 | `FURBLE_M5COREX` | `board_M5Stack` |
 | LilyGO T-Deck, 320x240 | `FURBLE_LILYGO_TDECK` | `board_M5StampS3` |
 | LilyGO T-Watch Ultra, 410x502 | `FURBLE_LILYGO_TWATCH_ULTRA` | `board_M5StampS3` |
+| LilyGO T-Beam Supreme, 128x64 | `FURBLE_LILYGO_TBEAM_SUPREME` | `board_M5StampS3` |
 
-The two LilyGO panels are not M5GFX boards: the simulator builds the same
+The three LilyGO panels are not M5GFX boards: the simulator builds the same
 `lgfx::Panel_sdl` device the firmware's display seam builds, at the geometry the
 LilyGO facts row carries, and M5GFX is pinned at the display-less StampS3 so
 M5Unified opens no panel of its own. `src/FurbleDisplay.cpp` is the only place
@@ -406,6 +407,14 @@ Both flags shape the objects, so `build.sh` stamps them in
 Reusing one build directory with different flags therefore rebuilds rather than
 mixing objects.
 
+LilyGO simulator builds end through `std::_Exit` after the same orderly shutdown
+instead of returning through C++ static destructors: on Linux M5GFX's
+`Panel_sdl` static monitor list can be destroyed before the LilyGO image's
+global LGFX device, so `~Panel_sdl()` crashes in `std::list::remove` after every
+scenario assertion has passed. The exit helper flushes stdio and writes LLVM
+profiles explicitly when `FURBLE_SIM_COVERAGE=1`; non-LilyGO builds keep the
+normal return path.
+
 ## Scenario files
 
 Scenario files are line oriented. A `#` starts a comment. Blank lines and the
@@ -764,11 +773,11 @@ gaps advance on the virtual clock.
 
 `hw_profile` selects a supported board identity from `stickc`, `stickc-plus`,
 `stickc-plus2`, `sticks3`, `core-4mb`, `core-16mb`, `core2`, `tough`, `cores3`,
-`headless-s3`, `waveshare-s3-eth`, `tdeck`, `twatch-ultra` or the Core USB-UART
-fallback. The two LilyGO profiles are the only ones whose `Board::profile()` row
-does not come from this hook: their image is built for one board, so
-`Board::compiledProfile()` answers from the build macro and the seeded profile
-only chooses the model row. The two Core
+`headless-s3`, `waveshare-s3-eth`, `tdeck`, `twatch-ultra`, `tbeam-supreme` or
+the Core USB-UART fallback. The three LilyGO profiles are the only ones whose
+`Board::profile()` row does not come from this hook: their image is built for
+one board, so `Board::compiledProfile()` answers from the build macro and the
+seeded profile only chooses the model row. The two Core
 names are the flash variants of one board: the committed `m5stack-core` image is
 built for 4 MB (`CONFIG_ESPTOOLPY_FLASHSIZE_4MB`), while current Basic units ship
 16 MB. The bare name `core` is refused so a scenario always states which
@@ -819,9 +828,10 @@ profile at boot and would silently undo the trim. A malformed value,
 `psram_mode` from another source, `psram_largest` above `psram_free` and
 `psram_free` above the modelled 8 MiB module all fail at scenario load.
 `pmic_variant` is `m5pm1`, `axp192`, `axp2101`, `ip5306` or `none`.
-`battery_gauge` is `none`, `voltage`, `voltage_current`, `voltage_charge` or
-`four_level`. `battery_state` is `present`, `absent`, `charging`, `full` or
-`low`. `reset_reason` is `poweron`, `software`, `panic`, `int_wdt`, `task_wdt`,
+`battery_gauge` is `none`, `voltage`, `voltage_only`, `voltage_current`,
+`voltage_charge` or `four_level`. `voltage_only` carries the T-Deck's GPIO4
+divider: voltage is readable, level, current and charge state are not.
+`battery_state` is `present`, `absent`, `charging`, `full` or `low`. `reset_reason` is `poweron`, `software`, `panic`, `int_wdt`, `task_wdt`,
 `tg1wdt`, `other_wdt`, `brownout`, `usb_uart_chip_reset`, `jtag` or
 `power_glitch`. `task_stack_region` is `internal` or `psram`.
 

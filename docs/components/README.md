@@ -129,6 +129,7 @@ page names.
 | Raydium RM67162 | [rm67162.md](rm67162.md) | future | AMOLED class for the T-Display S3 AMOLED, selected by no board yet | `include/FurblePanels.h`, `include/FurblePanelFacts.h` | Rev 0.0 |
 | UltraChip UC8253 and Good Display GDEQ031T10 | [uc8253.md](uc8253.md) | future | E-paper class for the T-Deck Pro, selected by no board yet | `src/FurblePanels.cpp`, `include/FurblePanelFacts.h` | UC8253c_A0.6, GDEQ031T10 1.0 |
 | Hynitron CST9217 | [cst9217.md](cst9217.md) | future | Touch for the T-Watch Ultra and the Waveshare 1.75-G; register protocol vendor-code-derived | `lib/hal/CST9217.cpp` | CST9217 V1.0 (no register map), SensorLib at 93d109d3 |
+| Goodix GT911 | [gt911.md](gt911.md) | future | Touch groundwork for the T-Deck Plus; no board wires it, whole protocol vendor-code-derived | `lib/hal/GT911.cpp` | M5GFX 0.2.36 `Touch_GT911.inl`, no Goodix datasheet |
 | Hynitron CST816 | [cst816.md](cst816.md) | board support | Touch controller family M5GFX already supports | M5GFX | CST816D V1.3 |
 | TI TCA8418 | [tca8418.md](tca8418.md) | future | Keypad scanner for the Pager, the T-Deck Pro and the Cardputer Adv | `lib/hal/TCA8418.cpp` | SCPS215G |
 | TI TCA9554 | [tca9554.md](tca9554.md) | future | 8-bit IO expander on the Waveshare 1.75-G, GNSS reset and interrupt lines | `lib/hal/TCA9554.cpp` | SCPS233E |
@@ -212,7 +213,9 @@ revision and page, not by deleting the row.
 - No SH1106 vendor document could be confirmed on 2026-11-25. The CST9217 has a
   Hynitron datasheet, V1.0, on a third-party host, and it has no register map, so
   every CST9217 register in `lib/hal/CST9217.cpp` is vendor-code-derived and
-  listed in that page's Citation gaps table. The SH1106 page carries no
+  listed in that page's Citation gaps table. The GT911 has no Goodix document at
+  all; its whole protocol is vendor-code-derived from M5GFX 0.2.36
+  `Touch_GT911.inl` and every token is listed in [gt911.md](gt911.md). The SH1106 page carries no
   document-backed register fact. The SH1106 page records
   only what `plans/implemented/322-hardware-abstraction.md` claims, marked UNVERIFIED, and
   the copy a distributor mirror serves is not a vendor document. QMI8658A is no

@@ -13,14 +13,20 @@ assert hw.flash_kb 16384
 assert hw.display 320x240
 assert board.name T-Deck
 
-# No PMIC and no gauge: this port does not read the GPIO4 divider, so no battery
-# column is claimed on either side.
+# No PMIC, and the GPIO4 2:1 divider is voltage-only (vendor example, bench
+# UNVERIFIED): no level, current or charging column is claimed on either side.
 assert hw.pmic none
-assert hw.gauge none
+assert hw.gauge voltage_only
 assert hw.battery present
-assert board.battery_voltage no
+assert board.battery_voltage yes
 assert board.battery_charging no
 assert board.battery_mah 2000
+assert platform.battery.caps.level no
+assert platform.battery.caps.voltage yes
+assert platform.battery.caps.current no
+assert platform.battery.caps.charging no
+assert platform.battery.level -1
+assert platform.battery.current -1
 
 # No RTC part, no IR emitter, no IMU, no motor, no LED.
 assert hw.rtc no

@@ -27,8 +27,13 @@ int main() {
   // A landscape 240x135 panel is wider than the narrow cutoff and must keep the
   // full 240/15 row count instead of growing its buffer.
   check(drawBufferBytes(240, 135, 2) == 4320, "240x135 regressed to the wide row count");
+  // The 410x502 CO5300 panel is the largest supported panel: 502 / 15 = 33 rows
+  // of 410 pixels, two buffers, instead of the old 320x240 clamp.
+  check(drawBufferBytes(410, 502, 2) == 27060, "410x502 was not sized to the Ultra panel");
   check(drawBufferBytes(135, 240, 2) < drawBufferBytes(320, 240, 2),
         "a narrower panel did not free internal DMA memory");
+  check(drawBufferBytes(410, 502, 2) > drawBufferBytes(320, 240, 2),
+        "the larger Ultra panel did not get its full partial buffer");
 
   // Narrow panels use one draw buffer. The flush callback waits for SPI DMA,
   // so this is a memory decision, not a correctness one.
@@ -40,7 +45,8 @@ int main() {
   // Degenerate dimensions must still produce a usable one-line buffer.
   check(drawBufferBytes(0, 0, 2) == 2, "zero dimensions did not clamp to one line");
   check(drawBufferBytes(-1, -1, 2) == 2, "negative dimensions did not clamp to one line");
-  check(drawBufferBytes(1000, 1000, 2) == 10240, "oversized dimensions were not capped");
+  check(drawBufferBytes(1000, 1000, 2) == 27060,
+        "oversized dimensions were not capped at the largest supported panel");
 
   if (failures != 0) {
     return 1;

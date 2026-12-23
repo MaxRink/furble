@@ -3872,8 +3872,7 @@ const esp_console_cmd_t COMMANDS[] = {
 /*
  * Transport.
  *
- * The committed sdkconfig files stay untouched, which decides how the console
- * reaches the host on each board.
+ * The board sdkconfig decides how the console reaches the host.
  *
  * On the StickS3 the USB-C port is the USB-Serial/JTAG peripheral, but
  * sdkconfig.m5stick-s3 selects UART0 as the primary console and mirrors output
@@ -3881,6 +3880,11 @@ const esp_console_cmd_t COMMANDS[] = {
  * esp_console_new_repl_usb_serial_jtag() is compiled only when
  * CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG makes it primary. So read the peripheral
  * through its own driver and let printf() reach the host on the mirror.
+ *
+ * On the LilyGO images CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG is the primary
+ * console, so UART0 stays free of its GPIO43/44 pins, which the T-Deck Plus
+ * and the T-Watch Ultra use for GNSS. The same USB-Serial/JTAG path works
+ * either way.
  *
  * On the ESP32 boards the host is on the far side of a USB-UART bridge and the
  * console is already UART0, so read UART0 through the same driver ESP-IDF's own

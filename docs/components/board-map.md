@@ -122,7 +122,7 @@ Their wiring is one facts table, `include/FurbleLilyGo.h` and
 | Speaker I2S BCLK / WS / DOUT | 7 / 5 / 6 | 9 / 10 / 11 | none |
 | Input | trackball Hall lines right 2, up 3, left 1, down 15, counted as edges; click switch 0 | BOOT on 0 is select; the AXP2101 power key is left | BOOT on 0 is left; the AXP2101 power key is select |
 | Peripheral gate | GPIO10, driven high before any peripheral, then a 120 ms panel reset window | none; the AXP2101 rails are switched | none; the AXP2101 rails are switched |
-| Battery sense | GPIO4, divider, not driven by this port | AXP2101 E-gauge, VBAT and charge direction | AXP2101 E-gauge, VBAT and charge direction |
+| Battery sense | GPIO4 (ADC1 channel 3), 2:1 divider, voltage only; the ratio is the vendor example's and UNVERIFIED on the bench; no level, current or charging | AXP2101 E-gauge, VBAT and charge direction | AXP2101 E-gauge, VBAT and charge direction |
 
 Every I2C device other than the T-Beam OLED goes through one adapter,
 `I2c::Device` in `include/FurbleI2c.h` on the ESP-IDF I2C master driver; the
@@ -135,6 +135,15 @@ ALDO1, ALDO2 and BLDO1 for 250 ms, then ALDO1, ALDO2, BLDO1 and BLDO2, with the
 SX1262 and the M.2 rails off. `Furble::LilyGo::powerOn()` then raises the
 T-Deck's GPIO10 gate or the Ultra's XL9555 pin 7 and drives the shared-bus
 selects high. The vendor sources and pinned commits are in plan 394.
+
+The T-Deck's battery telemetry is voltage only: `BatteryAdc::decodeMillivolts()`
+in `include/FurbleBatteryAdc.h:27-29` multiplies the calibrated GPIO4 pin reading
+by two for the 2:1 divider, and the firmware reads it through the ESP-IDF ADC
+oneshot driver and curve-fitting calibration in `src/FurblePlatform.cpp`. The
+pin is a vendor fact and the ratio is the vendor example's `readAdcVoltage() *
+2` (plans/387 S10), so the ratio stays UNVERIFIED pending a bench measurement.
+No percentage curve is derived and the row claims no level, current or charge
+state, so Low battery and Auto off stay off.
 
 The display path is `include/FurbleDisplay.h`: on an M5 board `screen()` returns
 `M5.Display` from src/FurbleUI.cpp, and on a LilyGO board it builds an
@@ -155,8 +164,8 @@ slider switches rather than dims.
   `src/FurbleIMUMotionMPU6886.cpp:54-57`).
 - StickS3: the BMI270 INT1 goes to M5PM1 GPIO 4, and the PMIC drives its own IRQ
   into SoC GPIO 13 (`src/FurbleBoard.cpp:25-27`). The firmware arms GPIO 4 as a
-  wake source before light sleep (`src/FurblePlatform.cpp:599`) and clears it
-  afterwards (`src/FurblePlatform.cpp:674`).
+  wake source before light sleep (`src/FurblePlatform.cpp:715`) and clears it
+  afterwards (`src/FurblePlatform.cpp:790`).
 
 ## I2C devices
 
@@ -170,8 +179,8 @@ slider switches rather than dims.
 | AXP2101 PMIC, CoreS3 | 0x34 | M5Unified `Power_Class`, internal bus | [axp2101.md](axp2101.md) |
 | BMI270 IMU | 0x68 | M5Unified internal bus | `src/FurbleIMUMotionBMI270.cpp:24` |
 | MPU6886 IMU | 0x68 | M5Unified internal bus | `src/FurbleIMUMotionMPU6886.cpp:18` |
-| BM8563 RTC | 0x51 | M5Unified internal bus, 400 kHz | `src/FurblePlatform.cpp:49-53` |
-| M5PM1 PMIC | vendor library | M5Unified internal bus | `src/FurblePlatform.cpp:138` |
+| BM8563 RTC | 0x51 | M5Unified internal bus, 400 kHz | `src/FurblePlatform.cpp:295-299,304,316-321` |
+| M5PM1 PMIC | vendor library | M5Unified internal bus | `src/FurblePlatform.cpp:471` |
 | AXP2101 PMIC | 0x34 | `I2c::Device` (`src/FurbleI2c.cpp`) on the facts bus; `lib/hal/AXP2101` drives the T-Watch Ultra and T-Beam Supreme | `lib/hal/AXP2101.h:30` |
 | BQ27220 gauge | 0x55 | `lib/hal` `RegisterBus`, future boards only | `lib/hal/BQ27220.h:30` |
 | XL9555 expander | 0x20 to 0x27 | `I2c::Device` on the T-Watch Ultra facts bus (0x20), pin 7 the panel supply enable | `lib/hal/XL9555.h:27` |
@@ -266,11 +275,11 @@ the SPI panel and cannot live in PSRAM (`src/FurbleUI.cpp:574-586`).
 
 | Rule | Value | Citation |
 | :--- | :--- | :--- | :--- |
-| Largest panel | 320x240, the bound used for clamping | `include/FurbleUIMemory.h:12-13` |
-| Partial rows divisor | 15 | `include/FurbleUIMemory.h:20` |
-| Narrow panel width | at or below 160 px | `include/FurbleUIMemory.h:23` |
-| Single buffer | narrow panels use one buffer and wait for DMA before reporting the flush complete | `include/FurbleUIMemory.h:36-38`, `src/FurbleUI.cpp:583-607` |
-| Bytes per buffer | width times partial lines, halved again on a narrow panel | `include/FurbleUIMemory.h:56-64` |
+| Largest panel | 410x502, the T-Watch Ultra panel; the clamp bound | `include/FurbleUIMemory.h:17-18` |
+| Partial rows divisor | 15 | `include/FurbleUIMemory.h:25` |
+| Narrow panel width | at or below 160 px | `include/FurbleUIMemory.h:28` |
+| Single buffer | narrow panels use one buffer and wait for DMA before reporting the flush complete | `include/FurbleUIMemory.h:41-43`, `src/FurbleUI.cpp:583-607` |
+| Bytes per buffer | width times partial lines, halved again on a narrow panel | `include/FurbleUIMemory.h:61-69` |
 | Second buffer missing | falls back to single buffering with a warning instead of aborting | `src/FurbleUI.cpp:597-607` |
 | First buffer missing | logs and aborts, because every sdkconfig aborts on a failed allocation | `src/FurbleUI.cpp:587-592` |
 
@@ -289,10 +298,14 @@ The values are 48 on StickC and StickC Plus and 32 everywhere else
 
 The console reads the USB-Serial/JTAG peripheral on boards that make it primary,
 and UART0 on the ESP32 boards behind the USB-UART bridge
-(`src/FurbleConsole.cpp:3893-3917`). The ESP32 path takes an
-`ESP_PM_APB_FREQ_MAX` lock for the console's lifetime, which is why no power
-measurement may be taken from a build that contains it
-(`src/FurbleConsole.cpp:3904-3915`).
+(`src/FurbleConsole.cpp:3897-3921`). The three LilyGO sdkconfigs set
+`CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y` with no UART console, so UART0 never
+drives GPIO43/44, which the T-Deck Plus and T-Watch Ultra use for GNSS. The
+StickS3, headless and Waveshare sdkconfigs keep UART0 primary with USB
+Serial/JTAG as the output-only secondary, which the same driver path reads.
+The ESP32 path takes an `ESP_PM_APB_FREQ_MAX` lock for the console's lifetime,
+which is why no power measurement may be taken from a build that contains it
+(`src/FurbleConsole.cpp:3908-3919`).
 
 ## Board peripherals
 
@@ -355,8 +368,8 @@ output the board lacks is skipped rather than logged as a failure
 
 | Item | Value | Citation |
 | :--- | :--- | :--- |
-| S3 native USB | USB-Serial/JTAG, and the console reads it through its own driver | `src/FurbleConsole.cpp:3894-3898` |
-| ESP32 boards | UART0 behind a USB-UART bridge, read through the same driver the IDF REPL installs | `src/FurbleConsole.cpp:3899-3902` |
+| S3 native USB | USB-Serial/JTAG, and the console reads it through its own driver | `src/FurbleConsole.cpp:3898-3902` |
+| ESP32 boards | UART0 behind a USB-UART bridge, read through the same driver the IDF REPL installs | `src/FurbleConsole.cpp:3903-3906` |
 | Console capability | `FURBLE_HAS_USB_SERIAL_JTAG_CONSOLE` | `include/FurbleBoardCaps.h:70,58` |
 | VBUS sense | the Waveshare board has none, so it never infers external power | `include/FurbleBoardCaps.h:91,81` |
 | Reset on port open | the S3 resets on each host port open, which the flash helper uses as the safe state transition | `CLAUDE.md`, hardware traps |

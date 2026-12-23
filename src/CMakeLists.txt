@@ -96,12 +96,19 @@ endif()
 if(FURBLE_LILYGO)
   list(APPEND furble_sources
        FurbleAxpPower.cpp
+       FurbleCst9217Port.cpp
        FurbleI2c.cpp
        FurbleLilyGo.cpp
        FurbleLilyGoDevice.cpp)
   list(APPEND furble_private_requires esp_driver_gpio esp_driver_i2c)
 elseif(FURBLE_HAS_OWN_PANEL)
   list(APPEND furble_private_requires esp_driver_gpio)
+endif()
+# The T-Deck's battery divider on GPIO4 is read with the ESP-IDF ADC oneshot
+# driver and curve-fitting calibration. Only the T-Deck profile passes
+# FURBLE_BATTERY_ADC, so the other images never resolve the component.
+if(FURBLE_BATTERY_ADC)
+  list(APPEND furble_private_requires esp_adc)
 endif()
 # lib/hal holds the pure chip drivers (plans/322). It is a private include so
 # no public header pulls a register driver into the exported interface, and it

@@ -171,9 +171,10 @@ change. `CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=32768` exists to keep this kind o
 allocation working when the general heap is busy.
 
 `UIMemory::drawBufferBytes()` sizes one buffer as
-`MAX_WIDTH * (MAX_HEIGHT / PARTIAL_LINES) * BYTES_PER_PIXEL`
-(`include/FurbleUIMemory.h:60`), so the two buffers are small. They are not the
-problem and they are not the fix.
+`width * (height / PARTIAL_LINES) * BYTES_PER_PIXEL`, bounded by the largest
+supported panel (`MAX_WIDTH` 410 and `MAX_HEIGHT` 502,
+`include/FurbleUIMemory.h:61-69`), so the two buffers are small. They are not
+the problem and they are not the fix.
 
 ### Module pins
 

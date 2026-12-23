@@ -87,6 +87,20 @@ class Device: public HAL::RegisterBus {
   /** Register write: the register byte then `length` bytes, at most MAX_WRITE - 1. */
   bool write(uint8_t reg, const uint8_t *data, size_t length) override;
 
+  /**
+   * Raw write with no register framing: one START-to-STOP transfer, at most
+   * TIMEOUT_MS. For controllers whose command or register is a two-byte
+   * sequence the adapter can send unchanged (CST9217, GT911).
+   */
+  bool transmit(const uint8_t *data, size_t length);
+
+  /**
+   * Raw write, repeated START, then read: one combined transfer, at most
+   * TIMEOUT_MS. For controllers that frame a 16-bit register themselves or
+   * answer a command with a payload (CST9217, GT911).
+   */
+  bool writeRead(const uint8_t *tx, size_t txLength, uint8_t *rx, size_t rxLength);
+
   /** A plain read with no register byte, for a controller that has none. */
   bool receive(uint8_t *data, size_t length);
 
