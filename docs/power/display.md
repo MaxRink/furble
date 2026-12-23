@@ -134,7 +134,7 @@ quoting 81.2 mA as the default case.
 - The icon timer is paused while the panel is off:
   `src/FurbleUI.cpp:1873`, `src/FurbleUI.cpp:1921`.
 - StickS3 status LED is cut on display off and restored on wake:
-  `src/FurblePlatform.cpp:144-177`.
+  `src/FurblePlatform.cpp:260-293`.
 - LVGL uses partial rendering, two DMA buffers, and `pushImageDMA`:
   `src/FurbleUI.cpp:436-439`, `src/FurbleUI.cpp:1380-1381`.
 - Page-local timers are mostly paused when their page is closed, for example

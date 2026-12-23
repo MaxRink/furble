@@ -87,12 +87,12 @@ against the code and did not reopen the PDF.
 
 | Fact | Document | Code | State |
 | :--- | :--- | :--- | :--- |
-| `0x82` is ADC enable 1, `0x83` is ADC enable 2, `0x84` is the ADC sample rate | section 9.11, REG 82H to REG 84H, page 41 | `src/FurblePlatform.cpp:115-117` | VERIFIED |
+| `0x82` is ADC enable 1, `0x83` is ADC enable 2, `0x84` is the ADC sample rate | section 9.11, REG 82H to REG 84H, page 41 | `src/FurblePlatform.cpp:231-233` | VERIFIED |
 | `0x82` bit 7 battery voltage, bit 6 battery current, bit 5 ACIN voltage, bit 4 ACIN current, bit 3 VBUS voltage, bit 2 VBUS current, bit 1 APS voltage, bit 0 TS pin, reset value 0x83 | section 9.11, REG 82H, page 41 | `include/FurblePlatformPolicy.h:47-48` | VERIFIED |
 | Writing `0x82` = 0xCC keeps battery voltage, battery current, VBUS voltage and VBUS current and clears the rest | section 9.11, REG 82H, page 41 | `include/FurblePlatformPolicy.h:44-50` | VERIFIED |
 | `0x83` reset value 0x80: bit 7 internal temperature monitoring, bits 3 to 0 GPIO0 to GPIO3 | section 9.11, REG 83H, page 41 | `include/FurblePlatformPolicy.h:48` | VERIFIED |
-| The 7-bit address is 0x34 and the two writes name it | section 9.10 page 28 (TWSI) | `src/FurblePlatform.cpp:115-116` | VERIFIED |
-| The write is gated on the detected PMIC being an AXP192, because Core2 v1.1 keeps the board ID while carrying an AXP2101 whose `0x82` and `0x83` are regulator controls | board fact, `docs/components/axp2101.md` | `src/FurblePlatform.cpp:198` | VERIFIED |
+| The 7-bit address is 0x34 and the two writes name it | section 9.10 page 28 (TWSI) | `src/FurblePlatform.cpp:231-232` | VERIFIED |
+| The write is gated on the detected PMIC being an AXP192, because Core2 v1.1 keeps the board ID while carrying an AXP2101 whose `0x82` and `0x83` are regulator controls | board fact, `docs/components/axp2101.md` | `src/FurblePlatform.cpp:314` | VERIFIED |
 
 Two consequences this pass records rather than changes:
 
@@ -186,8 +186,8 @@ used as corroboration and is labelled as such.
 | Address byte 0100 A2 A1 A0, so 7-bit 0x20 to 0x27 | section 9.1, Table 3 | `lib/hal/XL9555.h:27` | VERIFIED; PCA9555 Rev. 1 (25 April 2023) section 6.1 gives the same address form |
 | Command bytes 0x00/0x01 input, 0x02/0x03 output, 0x04/0x05 polarity, 0x06/0x07 configuration | section 9.2.1, Table 6 | `lib/hal/XL9555.cpp:8-10` | VERIFIED; PCA9555 section 6.1 and Figures 6 to 10 give the same four pairs |
 | A configuration bit of 1 is an input with the weak pull-up, 0 is an output | section 9.2.5 | `lib/hal/XL9555.cpp:24-34` | VERIFIED |
-| The pointer walks inside a 16-bit port pair and wraps back, so a two-byte access from 0x03 answers ports 1 and 0 | section 9.2.1 | `tests/host/hal_drivers_test.cpp:280-286` (the `PORT_PAIR` model) | VERIFIED; PCA9555 documents it in words: "if the first byte is sent to Output Port 1 (register 3), the next byte is stored in Output Port 0", and on the read side "if Input Port 1 is read, the next byte read is Input Port 0" |
-| Power-on state: configuration all inputs, output latch all ones, polarity zero | Table 6 | `tests/host/hal_drivers_test.cpp:558-563` | VERIFIED |
+| The pointer walks inside a 16-bit port pair and wraps back, so a two-byte access from 0x03 answers ports 1 and 0 | section 9.2.1 | `tests/host/hal_drivers_test.cpp:282-288` (the `PORT_PAIR` model) | VERIFIED; PCA9555 documents it in words: "if the first byte is sent to Output Port 1 (register 3), the next byte is stored in Output Port 0", and on the read side "if Input Port 1 is read, the next byte read is Input Port 0" |
+| Power-on state: configuration all inputs, output latch all ones, polarity zero | Table 6 | `tests/host/hal_drivers_test.cpp:560-565` | VERIFIED |
 
 The address strap is the one thing the driver cannot express: `ADDRESS_BASE` is a
 constant no code reads, because `RegisterBus` is already bound to one address.
@@ -269,14 +269,14 @@ recorded in `docs/components/m5pm1.md`; M5Unified 0.2.20 `M5PM1_Class.cpp`.
 
 | Fact | Document | Code | State |
 | :--- | :--- | :--- | :--- |
-| `DEVICE_ID` is 0x00 and `PWR_CFG` is 0x06, reset 0x17 with the 5 V boost off | register list page 6 to 11, section 2 register (7) page 13 | `sim/hardware_model.cpp:912-931` | VERIFIED, and `M5PM1_Class.cpp` line 15 and line 18 name the same two addresses. The simulator shim comment that named 0x00 is defect 3 above |
-| `PWR_CFG` bit 0 charge, bit 1 DCDC, bit 2 LDO, bit 3 boost, bit 4 LED | section 2 register (7), page 13 | `sim/hardware_model.cpp:916-920` | VERIFIED, and `M5PM1_Class.cpp` lines 40 to 44 name the same five bits |
+| `DEVICE_ID` is 0x00 and `PWR_CFG` is 0x06, reset 0x17 with the 5 V boost off | register list page 6 to 11, section 2 register (7) page 13 | `sim/hardware_model.cpp:914-933` | VERIFIED, and `M5PM1_Class.cpp` line 15 and line 18 name the same two addresses. The simulator shim comment that named 0x00 is defect 3 above |
+| `PWR_CFG` bit 0 charge, bit 1 DCDC, bit 2 LDO, bit 3 boost, bit 4 LED | section 2 register (7), page 13 | `sim/hardware_model.cpp:918-922` | VERIFIED, and `M5PM1_Class.cpp` lines 40 to 44 name the same five bits |
 | `I2C_CFG` 0x09, `SLP_TO` bits 3:0 with 0 disabling idle sleep | section 2 register (10), page 15 | `M5PM1_Class.cpp` line 64 | VERIFIED |
-| The first I2C transaction after idle sleep fails and must be retried once | section 2 register (10) note 2, page 15 | `src/FurblePlatform.cpp:618-630` and the `m5pm1Access` wrapper | VERIFIED |
-| `WDT_CNT` 0x0A seconds, `WDT_KEY` 0x0B fed 0xA5 | section 2 registers (11) and (12), page 15 | `src/FurblePlatform.cpp:243-303` | VERIFIED |
+| The first I2C transaction after idle sleep fails and must be retried once | section 2 register (10) note 2, page 15 | `src/FurblePlatform.cpp:734-746` and the `m5pm1Access` wrapper | VERIFIED |
+| `WDT_CNT` 0x0A seconds, `WDT_KEY` 0x0B fed 0xA5 | section 2 registers (11) and (12), page 15 | `src/FurblePlatform.cpp:359-419` | VERIFIED |
 | `SYS_CMD` 0x0C, key 0xA in bits 7:4, 0xA1 power off | section 2 register (13), page 15 | `src/FurblePlatform.cpp` power-off path | VERIFIED |
-| `WAKE_SRC` 0x05 is read-clear only | section 2 register (6), page 13 | `src/FurblePlatform.cpp:1047-1057` | VERIFIED |
-| IRQ Status 1 0x40 and Status 2 0x41 are latches, and the clear is a write through the library's `irqClearSysAll`/`irqClearGpioAll`, not a mask write | section 2 pages 19 to 21, and `CLAUDE.md` hardware traps | `src/FurblePlatform.cpp:186-196` | VERIFIED, and `M5PM1_Class.cpp` lines 187 to 197 implements the clear as a write of 0x00 to 0x40, 0x41 and 0x42 |
+| `WAKE_SRC` 0x05 is read-clear only | section 2 register (6), page 13 | `src/FurblePlatform.cpp:1163-1173` | VERIFIED |
+| IRQ Status 1 0x40 and Status 2 0x41 are latches, and the clear is a write through the library's `irqClearSysAll`/`irqClearGpioAll`, not a mask write | section 2 pages 19 to 21, and `CLAUDE.md` hardware traps | `src/FurblePlatform.cpp:302-312` | VERIFIED, and `M5PM1_Class.cpp` lines 187 to 197 implements the clear as a write of 0x00 to 0x40, 0x41 and 0x42 |
 
 ### TI TCA8418 (no driver)
 

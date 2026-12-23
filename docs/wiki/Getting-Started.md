@@ -25,7 +25,7 @@ and on these LilyGO ESP32-S3 boards, none of which has run on a device yet:
 On the T-Deck a roll of the trackball steps the focus and its center switch
 activates the focused row; the keyboard's Enter activates and Backspace goes
 back, because the keyboard has no arrow keys. On the T-Watch Ultra the touch
-panel has no driver yet: BOOT activates the focused row, a click of the power
+panel has no board touch path yet (its controller driver is bench-gated groundwork): BOOT activates the focused row, a click of the power
 key moves the focus (it wraps at the top), and holding the power key for 0.8 s
 goes back. On the T-Beam Supreme BOOT moves the focus and the power key
 activates. All three LilyGO boards mount a microSD card. The T-Watch Ultra and

@@ -224,7 +224,9 @@ image each because M5Unified cannot detect them. None has run on a device yet:
   reports battery voltage only (no level, current or charge state).
 * LilyGO T-Watch Ultra, drawn in portrait at the AMOLED's native 410x502. BOOT
   selects, a click of the power key moves the focus and a 0.8 s hold goes back;
-  its touch controller has no driver yet. The AXP2101 reports the battery and
+  its CST9217 touch controller is not wired to a board path yet (the
+  vendor-code-derived driver and I2C port adapter are bench-gated groundwork).
+  The AXP2101 reports the battery and
   powers the watch off. Its microSD slot has an SPI bus of its own.
 * LilyGO T-Beam Supreme (128x64 OLED, BOOT and the PMIC key, microSD on its own
   SPI bus). Its receiver is detected at runtime, so an L76K and a MAX-M10S unit

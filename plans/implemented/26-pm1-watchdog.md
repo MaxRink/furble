@@ -20,11 +20,11 @@ That is not bad luck, it is a direct consequence of how furble sets the device
 up. At boot furble disables every power button gesture the PM1 offers, so it can
 use the button as a plain input for the UI:
 
-- `src/FurblePlatform.cpp:38`, `setSingleResetDisable(true)`, kills single click
+- `src/FurblePlatform.cpp:45`, `setSingleResetDisable(true)`, kills single click
   reset
-- `src/FurblePlatform.cpp:42`, `setDoubleOffDisable(true)`, kills double click
+- `src/FurblePlatform.cpp:49`, `setDoubleOffDisable(true)`, kills double click
   power off
-- `src/FurblePlatform.cpp:45`, `setDownloadLock(true)`, kills long press into
+- `src/FurblePlatform.cpp:52`, `setDownloadLock(true)`, kills long press into
   download mode
 
 The M5StickS3 product page documents exactly those three gestures as the only
@@ -67,7 +67,7 @@ In scope:
 
 Out of scope:
 
-- Any change to the three `set*Disable` calls at `src/FurblePlatform.cpp:42-45`.
+- Any change to the three `set*Disable` calls at `src/FurblePlatform.cpp:49-52`.
   Changing which button gestures furble claims is a separate discussion and a
   separate PR.
 - Any change to the ESP32 task watchdog config on any board. See the
@@ -76,14 +76,14 @@ Out of scope:
 
 ## Files to change
 
-- `src/FurblePlatform.cpp:40-46`, the `FURBLE_M5STICKS3` block inside
+- `src/FurblePlatform.cpp:47-53`, the `FURBLE_M5STICKS3` block inside
   `Platform::getInstance()`. Line 35 is `m_M5PM1.begin(&M5.In_I2C)`, which must
   happen before any watchdog register access. Lines 36-38 are the three gesture
   disables. Arm the watchdog immediately after line 38.
-- `src/FurblePlatform.cpp:65-72`, `Platform::powerOff()`. Under
+- `src/FurblePlatform.cpp:181-188`, `Platform::powerOff()`. Under
   `FURBLE_M5STICKS3` it calls `m_M5PM1.shutdown()` at line 76. Disarm the
   watchdog before that call.
-- `src/FurblePlatform.cpp:69-86`, `Platform::update()`. It runs every UI loop
+- `src/FurblePlatform.cpp:185-202`, `Platform::update()`. It runs every UI loop
   iteration and already talks to the PM1 over I2C at line 86
   (`m_M5PM1.btnGetState`). This is the natural place for the feed, since it is
   already the one function that touches the PM1 on every pass.
@@ -200,8 +200,8 @@ change beyond the two declarations.
 
 ### Where to feed
 
-Feed from `Platform::update()` (`src/FurblePlatform.cpp:1793-1848`), rate limited
-to once per second using `Platform::tick()` (`src/FurblePlatform.cpp:569-571`).
+Feed from `Platform::update()` (`src/FurblePlatform.cpp:1930-1985`), rate limited
+to once per second using `Platform::tick()` (`src/FurblePlatform.cpp:685-687`).
 
 `Platform::update()` is called from `UI::task` at `src/FurbleUI.cpp:2135`, once
 every loop, and the loop delays 5 ms at line 2133. So the feed is attempted
@@ -270,7 +270,7 @@ easy to get wrong:
 Disarm before anything that intentionally stops the firmware, otherwise the PM1
 resets a device the user asked to switch off:
 
-- `Platform::powerOff()` (`src/FurblePlatform.cpp:727-800`). Call
+- `Platform::powerOff()` (`src/FurblePlatform.cpp:843-916`). Call
   `watchdogEnable(false)` before `m_M5PM1.shutdown()` at line 76.
 - The Theme page restart button, which calls `esp_restart()` at
   `src/FurbleUI.cpp:1990`. A reset re-runs `Platform::getInstance()` and
@@ -301,7 +301,7 @@ PR19's Risks section as well as here, so it cannot be missed.
   only catches idle task starvation. Worth raising with upstream as a separate
   small question, not bundled here.
 - **Re-enable double click power off.** Leaving `setDoubleOffDisable(false)`
-  (`src/FurblePlatform.cpp:42`) would let a user at least power a wedged device
+  (`src/FurblePlatform.cpp:49`) would let a user at least power a wedged device
   off by hand. Much cheaper than a watchdog. Rejected as the primary fix because
   it gives up a button gesture furble uses, and the recovery is still manual.
   But it is a genuinely good partial fix and upstream may prefer it. Mention it
@@ -322,7 +322,7 @@ Case 1, device is off and will not turn on:
 
 1. Single click the side button. The StickS3 documents single click as "Power on
    / Reset". This works whenever the firmware is not running, because the
-   gesture disables at `src/FurblePlatform.cpp:42-45` are only applied once
+   gesture disables at `src/FurblePlatform.cpp:49-52` are only applied once
    furble boots.
 
 Case 2, device is wedged, screen dark, USB not enumerating:
@@ -429,7 +429,7 @@ On device, M5StickS3 over USB:
     step 5.
 
 Battery drain: the feed adds one I2C register write per second on a bus that is
-already polled every loop for the button state (`src/FurblePlatform.cpp:69-75`).
+already polled every loop for the button state (`src/FurblePlatform.cpp:185-191`).
 Measure idle current with the watchdog on and off over ten minutes each and
 report both numbers. If the difference is not in the noise, investigate the PM1
 I2C idle sleep interaction before merging.

@@ -432,7 +432,7 @@ extension, so the adopted clock could run up to 8 s fast while it reported the
 later cycle.
 
 The prediction now runs directly after `timerSet()` succeeds
-(`src/FurblePlatform.cpp:1123-1135`) and is written beside the marker after the
+(`src/FurblePlatform.cpp:1239-1251`) and is written beside the marker after the
 unmount, as before. The failure paths are unchanged: a refused unmount clears
 the timer and the marker, and a missing or unwritten prediction still clears
 the record region. `include/FurbleTimeKeeper.h` now says the call belongs at

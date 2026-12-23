@@ -1,10 +1,13 @@
 # 387 - The LilyGO family port: T-Deck and T-Watch Ultra, and what the rest cost
 
-Status: research, plan and implementation. This plan adds two board rows, two
-firmware environments, the LilyGO family seam the two share, two simulator rows
-and four simulator scenarios. It does not add the T-Beam Supreme, which is in
-flight on `feat/tbeam-supreme-port` (plans 365), and it does not add any board
-whose facts it could not check.
+Status: research, plan and implementation, merged to master (the T-Beam Supreme
+also landed in plan 390), with the software-safe follow-ups implemented on
+`feat/lilygo-followups` and not run on a device. This plan adds two board rows,
+two firmware environments, the LilyGO family seam the two share, two simulator
+rows and four simulator scenarios. It does not add the T-Beam Supreme, which was
+in flight on `feat/tbeam-supreme-port` (plans 365), and it does not add any board
+whose facts it could not check. See the last section for the follow-up state and
+the remaining bench-blocked items.
 
 Sources were read on 2026-11-27. Vendor pages change without notice, so every
 URL below is recorded with that date and the claim it supports. Facts about this
@@ -318,18 +321,20 @@ Blocked, with the artifact that would unblock each:
 1. **Touch.** The controller is a CST9217 at 0x1A `[vendor: S13, S14]`. M5GFX
    0.2.27 has `Touch_CST816S` (0x15) and `Touch_CST226` (0x5A/0x1A, a different
    Hynitron protocol) and no CST92xx `[library: M]`. **UNVERIFIED:** the CST9217
-   register map; LilyGO publishes a driver, not a datasheet. Writing a touch
-   driver from the vendor's driver source would be a copy of an undocumented
-   protocol, so this port claims no touch and the row's input is the side button
-   alone. Unblocked by a CST9217 datasheet, or by a bench capture of the vendor
-   driver's transactions.
-2. **Battery telemetry and power-off.** The AXP2101 has both (the `lib/hal`
-   driver reads voltage, percent and charge state, and can cut power), but
-   wiring them into `Platform` is the power backend the T-Beam branch owns
-   (plans 365). This port does not duplicate it, so the row claims no battery
-   caps and no power-off path, and the UI offers no auto-off. Unblocked by that
-   backend landing; then the row's `battery` and `powerOffPath` columns become
-   true.
+   register map; LilyGO publishes a driver, not a datasheet. The software-safe
+   follow-up now has a vendor-code-derived `lib/hal/CST9217` driver and a
+   host-tested `src/FurbleCst9217Port` adapter over raw I2C transfers, but no
+   board wires it: the row still claims no touch, its input is the side button
+   and power key, and the reset pin and bus capture stay bench-gated. Unblocked
+   by a CST9217 datasheet, or by a bench capture of the vendor driver's
+   transactions.
+2. **Battery telemetry and power-off (closed by plan 394).** The AXP2101 has
+   both (the `lib/hal` driver reads voltage, percent and charge state, and can
+   cut power). Plan 394 wired the shared `lib/hal` AXP2101 backend into
+   `Platform`, so the Ultra row now claims battery level, voltage and charge
+   direction, a software power-off path, and the UI offers Auto off and Low
+   battery. This port's original text left it to the T-Beam backend; the merged
+   plan 394 and plan 390 share one parameterised backend instead.
 3. **The BHI260AP and the DRV2605.** Present, no backend in this tree, so no
    motion wake and no vibration are claimed `[vendor: S13]`.
 
@@ -501,6 +506,17 @@ Library citations, not URLs and not tracked files:
 11. Exposed GPIO counts per LilyGO SKU: the pages show headers, not pin counts.
 12. BLE 5 central behaviour and throughput per board: an SoC capability, not a
     per-board vendor guarantee.
+13. T-Deck battery divider ratio: 2:1 comes from the vendor example
+    `readAdcVoltage() * 2`, not from a schematic or a meter; a bench reading with
+    a known cell voltage settles it. Only voltage is decoded; no level, current
+    or charging is claimed.
+14. Goodix GT911 touch protocol and the T-Deck Plus reset/interrupt pins: the
+    whole protocol is vendor-code-derived from the pinned M5GFX 0.2.36
+    `Touch_GT911.inl`; no Goodix datasheet was opened and no pin map is claimed.
+    No board wires the driver.
+15. AXP2101 power-key timing registers and E-gauge calibration parameter block:
+    neither datasheet revision read in this tree gives the fields, so defaults
+    are untouched and rows C-19f/C-19g in `docs/components/axp2101.md` stay open.
 
 ## 14. Implementation state
 
@@ -573,27 +589,33 @@ A future board in this family should copy one of these two, not the StickS3 file
 because the partition table and the flash size are the two settings whose absence
 is a build failure rather than a silent default.
 
-### What is not done
+### What is not done (state after the follow-up)
 
-- The Ultra's **touch** (CST9217, no M5GFX driver) and its **power backend**
-  (AXP2101 battery, charging state, software power-off) are the two things that
-  keep it from being a usable remote rather than a display.
-- The T-Deck's **GPIO4 battery divider** read and the **AW9364 backlight** levels.
-- The four simulator scenarios are committed as **not certified** in
-  `sim/scenarios/manifest.json`: no CI job builds a LilyGO simulator binary yet,
-  so nothing runs them. Each scenario's reason says exactly that.
+- The Ultra's **touch** (CST9217, no M5GFX driver) has a pure driver and a port
+  adapter but no board wiring; its **power backend** (AXP2101 battery, charging
+  state, software power-off) landed in plan 394 and is no longer open.
+- The T-Deck's **GPIO4 battery divider** read is implemented as voltage only
+  (bench-unverified 2:1 ratio); the **AW9364 backlight** levels remain open.
+- The four simulator scenarios were committed as **not certified** in the
+  original port. The follow-up added the three LilyGO simulator CI lanes and
+  certified the four T-Deck/Ultra scenarios, so they are now run in CI.
 
 Follow-ups, in the order the family should take them:
 
 1. Certify the LilyGO simulator scenarios by adding the two simulator builds to
-   CI, then mark them certified.
+   CI, then mark them certified. **Done** in the follow-up (three builds,
+   T-Deck, T-Watch Ultra and T-Beam Supreme).
 2. A CST9217 touch driver, gated on the datasheet or a bench capture, which makes
-   the Ultra a usable remote rather than a display.
+   the Ultra a usable remote rather than a display. **Driver and Port adapter
+   added** and host-tested; board wiring, reset pin and bench verification remain
+   open.
 3. The AXP2101 power backend (with the T-Beam branch), which turns the Ultra's
-   battery and power-off columns on.
-4. The T-Deck's GPIO4 battery divider and the AW9364 backlight protocol.
-5. The T-LoRa Pager, after an ST7796 panel class and a BQ25896 driver.
+   battery and power-off columns on. **Done** in plan 394.
+4. The T-Deck's GPIO4 battery divider and the AW9364 backlight protocol. **ADC
+   divider read done** (voltage only, 2:1 ratio bench-UNVERIFIED); AW9364 open.
+5. The T-LoRa Pager, after an ST7796 panel class and a BQ25896 driver. Open.
 6. The T-Watch S3, after its controller is verified against the Ultra's path.
+   Open.
 
 ## Follow-up: review corrections (R1 code review, R2 datasheet check)
 
@@ -666,25 +688,37 @@ Verification on this branch, macOS host, no device attached:
   T-Beam scenarios on a T-Beam binary all pass. The certified StickS3 e2e suite,
   289 of 289, passes on this branch's StickS3 binary.
 
-Open, left for later changes:
+Open, left for later changes (state after the follow-ups):
 
 - HAL unification: one `RegisterBus` adapter over `lgfx::i2c` (three copies
   today), the T-Beam folded into `LilyGo::Facts` with a build-time board id so
   no panel capability stands in for board identity (R1 S5), and a
   parameterised AXP2101 backend that gives the Ultra battery telemetry, the
-  PWRON key and power-off (R1 S4).
-- The AXP2101 TS-pin and ADC enables (R1 S11), on the bench.
-- Touch: the CST9217 on the Ultra and the GT911 on the T-Deck.
-- The T-Deck battery ADC on GPIO4 and the AW9364 pulse dimming.
+  PWRON key and power-off (R1 S4). **Closed by plan 394** and the T-Beam plan
+  390.
+- The AXP2101 TS-pin and ADC enables (R1 S11), on the bench. **Still open.**
+- Touch: the CST9217 on the Ultra and the GT911 on the T-Deck. **Pure drivers
+  and the CST9217 port adapter added**; neither board wires touch yet and both
+  protocols remain vendor-code-derived and bench-gated.
+- The T-Deck battery ADC on GPIO4 and the AW9364 pulse dimming. **ADC voltage
+  read implemented** (2:1 ratio bench-UNVERIFIED, no level/current/charging);
+  **AW9364 open**.
 - Simulator CI lanes for the three LilyGO binaries (R1 S9), so their scenarios
-  can be certified.
-- The 128x64 and 410x502 layout tiers.
+  can be certified. **Done**; four T-Deck/Ultra scenarios are certified.
+- The 128x64 and 410x502 layout tiers. **Open** (the 410x502 draw-buffer clamp
+  is raised, so N10 is fixed; the layout tiers themselves remain).
 - Nits not fixed here: N5 (dead `pmicAddress`, `expanderAddress` and
-  `batteryAdc` fields), N7 (`Buttons::begin()` retries clear pending events),
-  N8 (UART0 console pins collide with the GNSS on the T-Deck Plus and the
-  Ultra), N9 (the T-Beam's VBUS cap comment), N10 (the 320-wide buffer clamp).
+  `batteryAdc` fields) **closed**: `PmicWiring::address`, `expanderAddress` and
+  `batteryAdc` are all read by the production paths; N7 (`Buttons::begin()`
+  retries clear pending events) **fixed**: config/state reset only once and a
+  `reset()` test seam added; N8 (UART0 console pins collide with the GNSS on
+  the T-Deck Plus and the Ultra) **fixed**: all three LilyGO sdkconfigs make USB
+  Serial/JTAG primary and leave UART0 disabled, freeing GPIO43/44; N9 (the
+  T-Beam's VBUS cap comment) **open**; N10 (the 320-wide buffer clamp) **fixed**:
+  `UIMemory` now allows 410x502 and sizes two 27,060-byte internal DMA bands.
 - Bench items this change adds: the trackball's `EDGES_PER_STEP`, whether one
   UI-cycle sample undercounts a fast roll, and the Ultra panel in portrait.
+  Still open.
 
 ## Follow-up: the HAL seam (plan 394)
 
@@ -700,3 +734,42 @@ charges the RTC button cell as the vendor does; whether one is fitted (section
 read, `expanderAddress` is read, `batteryAdc` stays for the T-Deck divider. See
 [394](394-lilygo-hal.md) for the rail plans, their vendor sources and what
 stays open.
+
+## Follow-up: software-safe items (`feat/lilygo-followups`, 2026-12-23)
+
+State: implemented on `feat/lilygo-followups`, not run on a device. The
+commit-level detail and verification table are in the last section of
+[394](394-lilygo-hal.md); the outcome for this plan:
+
+- **Simulator lanes and certification.** The workflow builds all three LilyGO
+  simulator binaries in separate directories and runs their certified end-to-end
+  scenarios; the four T-Deck/Ultra scenarios that were waiting for a lane are
+  certified in `sim/scenarios/manifest.json`. `docs/sim.md` carries the T-Beam
+  profile row.
+- **T-Deck.** The GPIO4 voltage-only ADC exists (2:1 ratio still bench-
+  UNVERIFIED, no level/current/charging and no Low battery/Auto off policy
+  change); the AW9364 backlight protocol stays open. N7 (`Buttons::begin()`
+  retry state), N8 (USB Serial/JTAG console, UART0 disabled so GPIO43/44 are
+  free for GNSS) and N10 (410x502 UIMemory clamp, two 27,060-byte DMA bands)
+  are fixed. N5 is closed because `PmicWiring::address`, `expanderAddress` and
+  `batteryAdc` are all read; N9 (the T-Beam VBUS comment) is untouched.
+- **Touch.** Raw `I2c::Device::transmit()`/`writeRead()` transfers, the
+  `src/FurbleCst9217Port` adapter and the pure vendor-code-derived
+  `lib/hal/GT911` driver with `docs/components/gt911.md` are added and host
+  tested. No board wires either touch controller, no T-Deck Plus reset/interrupt
+  pin is invented, and both protocols stay bench-gated.
+- **AXP2101 extras.** Power-key timing programming and E-gauge calibration are
+  deliberately not implemented because the required registers are absent from
+  both datasheet revisions read; C-19f and C-19g in
+  `docs/components/axp2101.md` record the exact gap. Defaults and Plan
+  behaviour are unchanged.
+- **Docs.** `docs/components/board-verification.md` now lists the implemented
+  LilyGO rows and the remaining unported candidates instead of saying no profile
+  or environment exists; README/supported-hardware/wiki wording reflects the
+  bench-gated touch driver state.
+- **Still blocked/open.** T-Deck divider ratio, AW9364 levels, GT911/CST9217
+  protocols and board wiring, AXP2101 power-key timing and gauge calibration,
+  the Ultra's BLDO1 GNSS cut and ALDO3/ALDO4/DLDO1 rails, the layout tiers,
+  N9, and the new boards. Verification (four firmware builds, size/stack
+  budgets, all six LilyGO simulator scenarios, host tests and citation gates)
+  is recorded in plan 394's final section.
