@@ -344,8 +344,23 @@ class Buttons {
  public:
   static Buttons &getInstance();
 
-  /** Configure the pins and the keyboard bus. Returns false on a bus error. */
+  /**
+   * Configure the pins once, then probe the keyboard bus.
+   *
+   * The first call configures the input pins and clears the latches. Later
+   * calls are retry probes for a keyboard controller that has not answered
+   * yet, so they keep queued key and trackball events, held roles and the
+   * power key level instead of wiping input the UI has already sampled.
+   * Returns false when the keyboard bus does not answer; the UI retries
+   * without resetting state.
+   */
   bool begin(void);
+
+  /**
+   * Clear the latches and forget the pin configuration, so the next begin()
+   * configures and resets again. Used by host tests to start a case clean.
+   */
+  void reset(void);
 
   /** Read the hardware into this cycle's level state and queue key events. */
   void sample(void);
@@ -418,6 +433,7 @@ class Buttons {
   uint8_t m_Steps[2] = {};  // queued trackball steps: [0] LEFT, [1] RIGHT
   uint8_t m_PmicLevel = 0;  // the held power key, one bit per Nav role
   uint32_t m_Samples = 0;
+  bool m_Configured = false;
   TrackballSteps m_Trackball;
   PmicKeySteps m_PmicKey;
 };

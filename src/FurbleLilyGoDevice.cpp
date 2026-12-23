@@ -25,7 +25,7 @@
 namespace Furble {
 namespace LilyGo {
 
-bool Buttons::begin(void) {
+void Buttons::reset(void) {
   m_Levels = 0;
   m_Pending = 0;
   m_Releasing = 0;
@@ -34,8 +34,16 @@ bool Buttons::begin(void) {
   m_Samples = 0;
   m_Steps[0] = 0;
   m_Steps[1] = 0;
+  m_Configured = false;
   m_Trackball.reset();
   m_PmicKey.reset();
+}
+
+bool Buttons::begin(void) {
+  if (!m_Configured) {
+    reset();
+    m_Configured = true;
+  }
   return true;
 }
 
@@ -170,15 +178,7 @@ bool powerOn(bool panelRailReady) {
   return powered;
 }
 
-bool Buttons::begin(void) {
-  const Facts &f = facts();
-  configureInputPin(f.input.trackballLeft);
-  configureInputPin(f.input.trackballRight);
-  configureInputPin(f.input.trackballUp);
-  configureInputPin(f.input.trackballDown);
-  configureInputPin(f.input.trackballClick);
-  configureInputPin(f.input.sideButton);
-
+void Buttons::reset(void) {
   m_Levels = 0;
   m_Pending = 0;
   m_Releasing = 0;
@@ -187,8 +187,23 @@ bool Buttons::begin(void) {
   m_Samples = 0;
   m_Steps[0] = 0;
   m_Steps[1] = 0;
+  m_Configured = false;
   m_Trackball.reset();
   m_PmicKey.reset();
+}
+
+bool Buttons::begin(void) {
+  const Facts &f = facts();
+  if (!m_Configured) {
+    configureInputPin(f.input.trackballLeft);
+    configureInputPin(f.input.trackballRight);
+    configureInputPin(f.input.trackballUp);
+    configureInputPin(f.input.trackballDown);
+    configureInputPin(f.input.trackballClick);
+    configureInputPin(f.input.sideButton);
+    reset();
+    m_Configured = true;
+  }
 
   if (f.i2c.keyboardAddress == 0) {
     return true;
@@ -196,7 +211,9 @@ bool Buttons::begin(void) {
   // The controller needs time to bring its matrix up after the peripheral rail
   // comes on; the vendor's own master example waits 500 ms before its first
   // read and treats a NACK as "keyboard offline". One read here reports the
-  // same thing without stalling the UI, and the UI retries begin().
+  // same thing without stalling the UI, and the UI retries begin() while the
+  // state above is kept: a key, trackball step or held role sampled during the
+  // retry window must not be wiped by begin().
   uint8_t pending = 0;
   return keyboardDevice().open() && keyboardDevice().receive(&pending, 1);
 }
