@@ -58,7 +58,7 @@ The root CLAUDE.md lists the short form of these. The detail lives here.
   carrier would drift away from the fixed divisor.
 - Display sleep. The display releases `ESP_PM_APB_FREQ_MAX` while the panel
   sleeps and must reacquire it before `M5.Display.wakeup()`
-  (`src/FurbleUI.cpp:1880`, `:1901`). The panel dwell rule is per panel: both
+  (`src/FurbleUI.cpp:1895`, `:1916`). The panel dwell rule is per panel: both
   ways on the ILI934x, one way on the ST7789 and the ST7796. ILI9342C needs
   120 ms in both directions, SLPOUT to the next SLPIN (V101 section 8.2.11,
   page 100) and SLPIN to the next SLPOUT (section 8.2.12, page 101), and the
@@ -71,12 +71,12 @@ The root CLAUDE.md lists the short form of these. The detail lives here.
   `LGFX_Device::sleep()` and `wakeup()` only add a brightness write
   (`src/lgfx/v1/LGFXBase.hpp:1436-1437`), so both 120 ms waits are furble's.
   `UI::sleepDisplay()` refuses to sleep within 120 ms of the last wake
-  (`src/FurbleUI.cpp:1951-1994`) and `UI::wakeDisplay()` waits the same interval
-  before SLPOUT (`:1895-1898`). Together they satisfy all four panels. The
+  (`src/FurbleUI.cpp:1966-2009`) and `UI::wakeDisplay()` waits the same interval
+  before SLPOUT (`:1910-1913`). Together they satisfy all four panels. The
   5 ms needs no separate delay: after SLPIN the next panel command is the
   SLPOUT that the wake gate holds back 120 ms, and after SLPOUT the wake path
   writes only the brightness, which is the backlight and not a panel command
-  (`:1902`, `:1906`).
+  (`:1917`, `:1921`).
 - Never hold the Control mutex across a delay or a blocking BLE call. The
   reconnect cancel deadlock bricked the device: buttons and USB went dead
   because furble disables all M5PM1 power button gestures at boot, so there was
@@ -452,13 +452,13 @@ live in the pinned `libdeps` copy, not in this tree. Review record:
    families also want 5 ms after SLPIN and after SLPOUT before any other
    command. ILI9342C is the panel on `m5stack-core`, `m5stack-core2` and the
    core usb debug profile, three of the six display boards, so the wake wait is
-   required and it stays. `src/FurbleUI.cpp:1844-1846` enforces the 120 ms from
-   SLPOUT to the next SLPIN and `src/FurbleUI.cpp:1895-1898` enforces the same
+   required and it stays. `src/FurbleUI.cpp:1859-1861` enforces the 120 ms from
+   SLPOUT to the next SLPIN and `src/FurbleUI.cpp:1910-1913` enforces the same
    interval from SLPIN to the next SLPOUT. M5GFX 0.2.27 writes the bare command
    (`src/lgfx/v1/panel/Panel_LCD.cpp:101-107`), so both waits are furble's, and
    together they satisfy all four panels. The earlier deferral that proposed
    dropping the wake wait is withdrawn. The reversal appeared in
-   `include/FurbleUI.h:1135`, `plans/implemented/322-hardware-abstraction.md`, the display
+   `include/FurbleUI.h:1140`, `plans/implemented/322-hardware-abstraction.md`, the display
    trap above, `docs/power/display.md`,
    `plans/287-mcu-portability-and-bundle-hardware.md`,
    `plans/implemented/12-display-off.md`, `docs/power/board-power.md` and
@@ -471,7 +471,7 @@ live in the pinned `libdeps` copy, not in this tree. Review record:
    fix direction and the host-test gap are in
    `plans/implemented/42-waveshare-eth-node.md` under its follow-up section.
 6. The PSRAM DMA caps claim was over-stated. Display draw buffers must stay
-   `MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL` (`src/FurbleUI.cpp:584-586`), and that
+   `MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL` (`src/FurbleUI.cpp:592-594`), and that
    requirement stands. The corruption a wrong caps set would cause is
    unmeasured, and on the S3 PSRAM is not categorically unusable for DMA:
    `SOC_PSRAM_DMA_CAPABLE=1`
@@ -490,7 +490,7 @@ below is a hypothesis to test on hardware, not a documented fact.
 - LEDC backlight flicker. Source: the LEDC divisor is computed once from the
   source clock when the channel is configured
   (`components/esp_driver_ledc/src/ledc.c:460-485`), and `UI::UI()` holds
-  `ESP_PM_APB_FREQ_MAX` while the panel is on (`src/FurbleUI.cpp:512`).
+  `ESP_PM_APB_FREQ_MAX` while the panel is on (`src/FurbleUI.cpp:520`).
   Unproven: that releasing the lock produces visible flicker at any brightness.
   Bench: brightness sweep with the lock released plus a camera flicker check, as
   `docs/power/board-power.md:1063` already requires.
@@ -502,7 +502,7 @@ below is a hypothesis to test on hardware, not a documented fact.
   Linux and Windows hosts.
 - Display corruption from a wrong DMA caps set. Source: the draw buffers are
   allocated with `MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL`
-  (`src/FurbleUI.cpp:584-586`). The S3 sets `SOC_PSRAM_DMA_CAPABLE=1`
+  (`src/FurbleUI.cpp:592-594`). The S3 sets `SOC_PSRAM_DMA_CAPABLE=1`
   (`components/soc/esp32s3/include/soc/soc_caps.h:57`) and
   `esp_ptr_dma_ext_capable()` returns true for PSRAM pointers there
   (`components/esp_hw_support/esp_memory_utils.c:20-30`), so "a PSRAM buffer

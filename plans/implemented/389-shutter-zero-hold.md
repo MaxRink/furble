@@ -56,7 +56,7 @@ behaviour and hides the "no transition" case behind a number.
 - **0 means due now**, for Wait, Shutter and Delay alike. It is armed with
   `lv_timer_ready()`, which clears the remaining time once and leaves the period
   meaning "a deadline". The realised delay is one UI pass, 5 ms
-  (`include/FurbleUI.h:1138`), which is the shortest wait this loop can honour.
+  (`include/FurbleUI.h:1143`), which is the shortest wait this loop can honour.
 - **No next transition** is the FINISHED state, and only that state. It pauses
   the timer explicitly and is no longer expressed as a duration.
 
@@ -69,17 +69,17 @@ useful settings).
 
 One helper, one flag, and the per-call-site workarounds removed:
 
-- `armIntervalTimer()` (`src/FurbleUI.cpp:7860-7874`) is the single expression of
+- `armIntervalTimer()` (`src/FurbleUI.cpp:7902-7916`) is the single expression of
   "due on the next pass": `lv_timer_resume()` then `lv_timer_ready()`.
-- `transition_pending` (`src/FurbleUI.cpp:7928-7930`) is the "is there a next
-  transition" answer. Only FINISHED clears it (`src/FurbleUI.cpp:7866`), and the
-  tail reads it once (`src/FurbleUI.cpp:7877`) to choose between a period and an
+- `transition_pending` (`src/FurbleUI.cpp:7970-7972`) is the "is there a next
+  transition" answer. Only FINISHED clears it (`src/FurbleUI.cpp:7908`), and the
+  tail reads it once (`src/FurbleUI.cpp:7919`) to choose between a period and an
   armed timer.
 - The IDLE to WAIT hand-off no longer calls `lv_timer_ready()` itself; it is a
   pending transition with no duration and goes through the same tail
-  (`src/FurbleUI.cpp:7780`).
-- The Start handler (`src/FurbleUI.cpp:10900`) and the resume path
-  (`src/FurbleUI.cpp:7719`) arm the run, so a run starts now rather than at the
+  (`src/FurbleUI.cpp:7822`).
+- The Start handler (`src/FurbleUI.cpp:10943`) and the resume path
+  (`src/FurbleUI.cpp:7761`) arm the run, so a run starts now rather than at the
   period the timer carried over.
 - The Stop handler's `lv_timer_set_period(timer, 100)` is gone. It existed only
   because the start paths could not be trusted to arm the timer.

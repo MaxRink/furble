@@ -90,7 +90,7 @@ Out of scope:
 - `include/FurblePlatform.h:8-59`, `class Platform`. Add the public feed and
   enable entry points next to `update()` (line 31), `powerOff()` (line 36) and
   `setSleep()` (line 41). `M5PM1 m_M5PM1` is the private member at line 52.
-- `src/FurbleUI.cpp:2133-2137`, `UI::task`. Line 2125 calls
+- `src/FurbleUI.cpp:2148-2152`, `UI::task`. Line 2125 calls
   `Platform::getInstance().update()` and line 2133 is the `vTaskDelay(5 ms)`
   that bounds the loop. This is the loop whose death is the failure being
   guarded against.
@@ -105,7 +105,7 @@ Out of scope:
 - `src/FurbleSettings.cpp:209-215`, the `Settings::init` default block. The bool
   settings all share one `case` fallthrough and default to `false` at line 214.
   `WATCHDOG` needs its own case defaulting to `true`, see New settings below.
-- `src/FurbleUI.cpp:1620-1627`, `UI::addFeaturesMenu`. Lines 1616-1619 add the
+- `src/FurbleUI.cpp:1635-1642`, `UI::addFeaturesMenu`. Lines 1616-1619 add the
   Auto-Connect, FauxNY, Infinite-ReConnect and Multi-Connect switches. Add the
   Watchdog switch here, under `FURBLE_M5STICKS3` only.
 - `README.md`, add the rescue procedure. Users who hit this will look there
@@ -203,7 +203,7 @@ change beyond the two declarations.
 Feed from `Platform::update()` (`src/FurblePlatform.cpp:1930-1985`), rate limited
 to once per second using `Platform::tick()` (`src/FurblePlatform.cpp:685-687`).
 
-`Platform::update()` is called from `UI::task` at `src/FurbleUI.cpp:2135`, once
+`Platform::update()` is called from `UI::task` at `src/FurbleUI.cpp:2150`, once
 every loop, and the loop delays 5 ms at line 2133. So the feed is attempted
 about 200 times a second and actually issued once a second. It also already does
 an I2C transaction on the S3 at line 86, so the feed adds one more register
@@ -242,7 +242,7 @@ with `light_sleep_enable` at lines 65-72. `CONFIG_PM_ENABLE=y`
 Automatic light sleep does not break the feed. The ESP-IDF power management
 documentation states that sleep duration is computed from FreeRTOS tasks blocked
 with finite timeouts, and the chip wakes before the nearest one. `UI::task`
-blocks on a 5 ms `vTaskDelay` (`src/FurbleUI.cpp:13840`), so today the longest
+blocks on a 5 ms `vTaskDelay` (`src/FurbleUI.cpp:13881`), so today the longest
 the chip can sleep between two feeds is 5 ms. The 10 s timeout has enormous
 margin.
 
@@ -273,7 +273,7 @@ resets a device the user asked to switch off:
 - `Platform::powerOff()` (`src/FurblePlatform.cpp:843-916`). Call
   `watchdogEnable(false)` before `m_M5PM1.shutdown()` at line 76.
 - The Theme page restart button, which calls `esp_restart()` at
-  `src/FurbleUI.cpp:1990`. A reset re-runs `Platform::getInstance()` and
+  `src/FurbleUI.cpp:2005`. A reset re-runs `Platform::getInstance()` and
   re-arms, so this is belt and braces, but do it anyway.
 - Touch calibration, which takes over the screen. On the S3 there is no touch,
   so this does not apply, but check the code path exists before claiming so.

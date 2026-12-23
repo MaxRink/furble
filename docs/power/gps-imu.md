@@ -902,8 +902,8 @@ range with its basis, not a claim.
   the S3 and one MPU6886 board; `imu live` gyro values when the page opens;
   external current with IMU off, IMU on with gyro, IMU on without gyro.
 - **Citation.** `src/FurblePlatform.cpp:55-177`; `src/FurbleIMU.cpp:59-67`;
-  `src/FurbleIMUMotionBMI270.cpp:70-74`, `:208-215`; `src/FurbleUI.cpp:6142-6143`
-  (level uses accel), `:9076-9081` (live page reads gyro); BMI270 datasheet;
+  `src/FurbleIMUMotionBMI270.cpp:70-74`, `:208-215`; `src/FurbleUI.cpp:6184-6185`
+  (level uses accel), `:9118-9123` (live page reads gyro); BMI270 datasheet;
   MPU-6886 datasheet; `board-currents.yaml`.
 
 ### I-03 Lower the gesture poll when the display is off
@@ -926,7 +926,7 @@ range with its basis, not a claim.
 - **Required test.** 100 taps and 100 shakes at 50, 25 and 10 Hz, count misses
   and false events; measure current with the display off; confirm double-tap
   shutter still fires exactly once.
-- **Citation.** `include/FurbleUI.h:752`; `src/FurbleUI.cpp:9695`;
+- **Citation.** `include/FurbleUI.h:752`; `src/FurbleUI.cpp:9729`;
   `src/FurbleUIGesture.cpp:70-90`; plan 17 lines 128-138.
 
 ### I-04 Use the hardware engine as the shake wake source
@@ -995,7 +995,7 @@ range with its basis, not a claim.
 - **Required test.** Tripod in wind, bag while walking, car dashboard; count
   wakes and display-on seconds; measure current; confirm an intentional pickup
   still wakes within the product's stated latency.
-- **Citation.** `src/FurbleUI.cpp:426-431`, `:448-463`; `src/FurbleIMU.cpp:89-125`;
+- **Citation.** `src/FurbleUI.cpp:434-439`, `:456-471`; `src/FurbleIMU.cpp:89-125`;
   `MOTION_DELTA_G` at `src/FurbleIMU.cpp:42`; plan 18 lines 163-179, 298-311.
 
 ### I-07 Compensate the software backend's 1 g bias
@@ -1033,7 +1033,7 @@ range with its basis, not a claim.
   power.
 - **Effort.** S to M.
 - **Required test.** Not applicable if rejected.
-- **Citation.** `src/FurbleUI.cpp:442-464`; `src/FurbleIMU.cpp:184-242`;
+- **Citation.** `src/FurbleUI.cpp:450-472`; `src/FurbleIMU.cpp:184-242`;
   plan 20 lines 332-347.
 
 ### I-09 I2C speed and SPI are not the lever
@@ -1062,7 +1062,7 @@ range with its basis, not a claim.
 - **Risk.** None if left alone.
 - **Effort.** Not applicable.
 - **Required test.** Not applicable.
-- **Citation.** `src/FurbleUI.cpp:416-431`; `src/FurbleIMU.cpp:29`.
+- **Citation.** `src/FurbleUI.cpp:424-439`; `src/FurbleIMU.cpp:29`.
 
 ### IMU measurement caveat: MPU6886 mode restore
 
@@ -1278,7 +1278,7 @@ current saving.
 | BMI270 engine | `src/FurbleIMUMotionBMI270.cpp:17-181`, `:183-325` |
 | MPU6886 engine | `src/FurbleIMUMotionMPU6886.cpp:17-86`, `:88-233` |
 | Motion API | `include/FurbleIMU.h:28-190` |
-| UI timers and motion consumer | `src/FurbleUI.cpp:416-463`, `:9695` |
+| UI timers and motion consumer | `src/FurbleUI.cpp:424-471`, `:9729` |
 | Gesture thresholds | `include/FurbleUIGesture.h:45-53`, `src/FurbleUIGesture.cpp:70-190` |
 | Platform IMU and wake path | `src/FurblePlatform.cpp:171-177`, `:453-654`, `:723-789` |
 | Defaults | `src/FurbleSettings.cpp:545-760` |

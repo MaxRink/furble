@@ -1,0 +1,410 @@
+# Docs walkthrough capture, default theme, panels without the Stick legend
+# placement (M5Stack Core, and the LilyGO T-Deck, T-Watch Ultra and T-Beam Supreme). Same page walk and
+# guards as docs-screenshots.txt, minus the Legend submenu only the floating
+# Stick indicator layouts carry.
+# Navigation uses the deterministic scenario actions. Headless input injection
+# (key/btn) does not drive LVGL menu activation, so pages are reached through
+# the same real menu-button clicks the nav action dispatches.
+#
+# The capture harness (sim/scripts/docs-capture.sh) runs this with the optional
+# capability env vars set (FURBLE_SIM_IR / FURBLE_SIM_FEEDBACK / FURBLE_SIM_SD)
+# so the Infrared, Feedback and Storage submenus render, FURBLE_SIM_NO_TOUCH set
+# so the Remote page uses the non-touch layout, and FURBLE_SIM_RIG=0 so the
+# header shows the shipped title. The boot splash is captured separately by the
+# harness through FURBLE_SIM_CAPTURE_SPLASH, before the LVGL UI takes over.
+seed fauxny true
+seed gps true
+seed saved_camera true
+seed imu true
+seed imu_wake 1
+seed imu_trigger true
+wait 500
+
+# Main menu. A saved camera is seeded so the Connect and Delete entries enable.
+home
+wait 300
+capture main
+print ui.page
+
+# Connect, Scan and Delete list pages. Connect and Delete list the saved camera;
+# Scan runs the fake scan that surfaces the FauxNY test camera.
+action nav connect
+wait 400
+capture connect-list
+print ui.page
+
+home
+wait 300
+action nav scan
+wait 700
+capture scan-list
+print ui.page
+
+home
+wait 300
+action nav delete
+wait 400
+capture delete-list
+print ui.page
+
+# Settings root and submenus.
+home
+wait 300
+action nav settings
+wait 350
+capture settings
+print ui.page
+
+action nav display
+wait 350
+assert ui.page display
+assert ui.focus_overlaps 0
+capture settings-display
+print ui.page
+action scroll bottom
+wait 350
+assert ui.page display
+assert ui.cut_labels 0
+capture settings-display-bottom
+action scroll top
+wait 150
+
+action nav features
+wait 350
+capture settings-features
+print ui.page
+
+action nav sensors
+wait 350
+capture settings-sensors
+print ui.page
+
+action nav gestures
+wait 350
+capture settings-gestures
+print ui.page
+
+# Infrared submenu, visible because the harness reports an IR LED present.
+action nav infrared
+wait 350
+capture settings-infrared
+print ui.page
+
+# GPS: seeded on, so the full receiver list renders.
+action nav gps
+wait 350
+capture settings-gps
+print ui.page
+
+action nav gps_data
+wait 900
+capture gps-data
+print ui.page
+
+action nav gps_sats
+wait 2800
+capture gps-satellites
+print ui.page
+
+action nav nmea
+wait 700
+capture gps-nmea
+print ui.page
+
+action nav time
+wait 700
+capture settings-time
+print ui.page
+
+action nav timer
+wait 350
+capture settings-timer
+print ui.page
+
+action nav theme
+wait 350
+capture settings-theme
+print ui.page
+
+action nav text_size
+wait 350
+capture settings-text-size
+print ui.page
+
+action nav bluetooth
+wait 350
+capture settings-bluetooth
+print ui.page
+
+action nav about
+wait 350
+capture settings-about
+print ui.page
+
+action nav power
+wait 350
+capture settings-power
+print ui.page
+
+action nav battery
+wait 500
+capture battery
+print ui.page
+
+# Feedback submenu, visible because the harness reports a feedback output.
+action nav feedback
+wait 350
+capture settings-feedback
+print ui.page
+
+action nav diagnostics
+wait 350
+capture settings-diagnostics
+print ui.page
+
+action nav device_info
+wait 400
+capture diag-device-info
+print ui.page
+
+action nav power_state
+wait 400
+capture diag-power-state
+print ui.page
+
+action nav ble
+wait 400
+capture diag-ble
+print ui.page
+
+# Storage submenu, visible because the harness reports a mounted SD card.
+action nav storage
+wait 500
+capture settings-storage
+print ui.page
+
+# Bulb duration page reached through the preset-step action, which opens the
+# Bulb Duration page and snaps the stored duration onto the preset series.
+home
+wait 250
+action preset-step-up
+wait 400
+capture bulb
+print ui.page
+
+# Companion pairing modal. Inject a pending pairing PIN so the accept/reject
+# dialog the companion service raises renders without a rig peer. Reject it after
+# the capture so the modal does not linger over the following pages.
+home
+wait 250
+action companion-pair-request
+wait 500
+capture companion-pairing
+print ui.modal
+action companion-reject
+wait 250
+assert ui.modal closed
+
+# Connect flow. action connect drives the real connect the camera button
+# triggers. Capture the connecting overlay first, then the connected page.
+home
+wait 250
+action connect
+wait 300
+capture connecting
+print ui.page
+print ui.connect_box
+assert-eventually-virtual 8000 control.state active
+assert-eventually-virtual 2000 ui.connected yes
+capture connected
+print ui.page
+print ui.connected
+
+# Remote shutter page while connected, non-touch layout on this narrow board.
+action blind
+wait 500
+assert ui.page shutter
+capture remote
+print ui.page
+
+# ---------------------------------------------------------------------------
+# Remaining pages, captured here so the images above stay byte-identical. Two of
+# them (gps-data, gps-nmea) render virtual-clock values, so waits inserted before
+# those captures would change them; every capture below runs after the last
+# clock-sensitive page. The session is up from the connect flow above.
+# ---------------------------------------------------------------------------
+
+# Connected menu entries with no nav route, then the two run pages. Cameras lists
+# the active target set, so it only has rows with a live connection. The Interval
+# and Bulb run pages are opened through their real Start buttons, so the run state
+# and the countdown are the production ones rather than seeded text.
+# ui.connected is only "yes" while the Connected page itself is showing, so the
+# live link is checked through control.state here.
+assert ui.page shutter
+assert-eventually-virtual 8000 control.state active
+action page cameras
+wait 500
+assert ui.page cameras
+capture cameras
+print ui.page
+
+action page timer
+wait 350
+assert ui.page timer
+action intervalometer
+wait 700
+assert ui.page timer_run
+capture timer-run
+print ui.page
+print ui.interval_state
+action stop
+wait 350
+
+action page connected
+wait 350
+assert ui.page connected
+
+# The Bulb page itself: the Duration row, the camera bulb-mode hint and Start.
+# The duration spinner behind the row is captured as bulb.png earlier, and the
+# run page is captured below.
+action nav bulb
+wait 350
+assert ui.page bulb
+capture bulb-menu
+print ui.page
+action bulb-start
+wait 700
+assert ui.page bulb_run
+capture bulb-run
+print ui.page
+action bulb-stop
+wait 400
+assert ui.page bulb
+
+# Settings subpages. Each parent page is opened first, so the capture walks the
+# same route a user does.
+home
+wait 300
+action nav settings
+wait 350
+assert ui.page settings
+
+# Bluetooth > TX Power: the Adaptive switch and the transmit-power slider.
+action nav bluetooth
+wait 350
+action nav tx_power
+wait 350
+assert ui.page tx_power
+capture tx-power
+print ui.page
+
+# Feedback > per-event mask. The Volume page next to it is captured by
+# docs-screenshots-volume.txt, because it only exists while the selected output
+# includes sound and this pass keeps the shipped default output.
+action nav feedback
+wait 350
+action nav feedback_events
+wait 350
+assert ui.page feedback_events
+capture feedback-events
+print ui.page
+
+# GPS receiver configuration submenus, in the order the GPS page lists them:
+# Baud, Update rate, Sentences, Constellation, Power saving, Assisted start, Fix
+# Hold, Platform. Motion Adaptive and Extrapolate are switches on the GPS page
+# itself, so they have no page of their own.
+action nav gps
+wait 350
+action nav gps_baud
+wait 350
+assert ui.page gps_baud
+capture gps-baud
+print ui.page
+action nav gps_rate
+wait 350
+assert ui.page gps_rate
+capture gps-rate
+print ui.page
+action nav gps_sentences
+wait 350
+assert ui.page gps_sentences
+capture gps-sentences
+print ui.page
+action nav gps_constellation
+wait 350
+assert ui.page gps_constellation
+capture gps-constellation
+print ui.page
+action nav gps_power
+wait 350
+assert ui.page gps_power
+capture gps-power
+print ui.page
+action nav gps_assist
+wait 350
+assert ui.page gps_assist
+capture gps-assist
+print ui.page
+action nav gps_hold
+wait 350
+assert ui.page gps_hold
+capture gps-hold
+print ui.page
+action nav gps_platform
+wait 350
+assert ui.page gps_platform
+capture gps-platform
+print ui.page
+
+# Timer submenu: one spinner page per value. The Timer page lists the four rows
+# and each opens its own page holding the value and unit spinner.
+action nav timer
+wait 350
+action nav interval_count
+wait 350
+assert ui.page interval_count
+capture timer-count
+print ui.page
+action nav interval_delay
+wait 350
+assert ui.page interval_delay
+capture timer-delay
+print ui.page
+action nav interval_shutter
+wait 350
+assert ui.page interval_shutter
+capture timer-shutter
+print ui.page
+action nav interval_wait
+wait 350
+assert ui.page interval_wait
+capture timer-wait
+print ui.page
+
+# IR page. The nav action has no ir target, so this loads the page the main menu's
+# IR entry opens with the sim page action and reads the identity back from
+# ui.page. The entry only exists when the board reports an IR LED, which the
+# harness sets.
+home
+wait 300
+action page ir
+wait 350
+assert ui.page ir
+capture ir
+print ui.page
+
+# Camera numeric-comparison prompt. The FauxNY seam injects a deterministic
+# request on the active camera, so this captures the production modal without
+# requiring a Ricoh body or a live BLE security callback.
+home
+wait 250
+action connect
+wait 300
+action camera-pair-request confirm 428913
+wait 500
+capture camera-pairing
+print ui.pairing_kind
+action camera-pair-reject
+wait 250
+
+exit

@@ -29,26 +29,26 @@ Out of scope:
   page item. The Connected page grid currently holds `m_RemoteShutter {0,0}`
   (line 72), `m_RemoteInterval {1,0}` (line 73) and `m_RemoteDisconnect {2,0}`
   (line 74).
-- `src/FurbleUI.cpp:1285-1299`, `UI::addConnectedMenu`. Lines 1268-1275 set a
+- `src/FurbleUI.cpp:1300-1314`, `UI::addConnectedMenu`. Lines 1268-1275 set a
   three column by one row grid for `FURBLE_M5COREX`. Lines 1277-1279 create the
   three existing items. Add the Settings item here.
-- `src/FurbleUI.cpp:1422-1433`, the shared page pattern used for the
+- `src/FurbleUI.cpp:1437-1448`, the shared page pattern used for the
   intervalometer. `lv_menu_set_load_page_event(menuIntervalometer.main,
   menuInterval.button, menuIntervalometer.page)` at lines 1404-1405 attaches an
   already created page to a second button. Copy it for Settings.
-- `src/FurbleUI.cpp:970`, the empty `else if (page ==
+- `src/FurbleUI.cpp:985`, the empty `else if (page ==
   m_Menu.at(m_SettingsStr).page) {}` branch in the `LV_EVENT_VALUE_CHANGED`
   handler. This is where the back button must be re-enabled and un-hidden.
-- `src/FurbleUI.cpp:975-981`, the Connected page branch. It stops scans, then
+- `src/FurbleUI.cpp:990-996`, the Connected page branch. It stops scans, then
   disables and hides the back button. This stays, and it is what re-hides back
   when the user comes back from Settings.
-- `src/FurbleUI.cpp:1000-1018`, the `LV_EVENT_CLICKED` handler. Its Connected
+- `src/FurbleUI.cpp:1015-1033`, the `LV_EVENT_CLICKED` handler. Its Connected
   branch at lines 990-996 moves focus off the back button and releases the
   shutter lock. Check the same is right when arriving from Settings.
-- `src/FurbleUI.cpp:1271-1283`, `UI::doDisconnect`. It clears the menu history
+- `src/FurbleUI.cpp:1286-1298`, `UI::doDisconnect`. It clears the menu history
   and jumps to the main page. Confirm it behaves correctly when the user is deep
   in Settings at the moment of a disconnect.
-- `src/FurbleUI.cpp:889-893`, `addMainMenu` calls `addSettingsMenu()` at line 872
+- `src/FurbleUI.cpp:904-908`, `addMainMenu` calls `addSettingsMenu()` at line 872
   before `addConnectedMenu()` at line 873. So the Settings page object already
   exists when the Connected menu is built. This is the same ordering the
   intervalometer relies on.
@@ -68,7 +68,7 @@ Connected
 ```
 
 On Core and Core2 the Connected page is a grid, created at
-`src/FurbleUI.cpp:1289-1294` with three columns and one row. A fourth item does
+`src/FurbleUI.cpp:1304-1309` with three columns and one row. A fourth item does
 not fit. Either widen the column descriptor to four columns, or go to two rows of
 two and move Disconnect to `{1,1}`. Two rows of two reads better on a 320x240
 screen and matches the four slot look of the main menu. Whichever is chosen, the
@@ -98,7 +98,7 @@ handling is needed for the happy path.
 The back button is a single shared object,
 `lv_menu_get_main_header_back_button(m_MainMenu.main)`. Its disabled and hidden
 state is set per page by the `LV_EVENT_VALUE_CHANGED` handler starting at
-`src/FurbleUI.cpp:907`. The Connected branch at lines 959-961 sets both
+`src/FurbleUI.cpp:922`. The Connected branch at lines 959-961 sets both
 `LV_STATE_DISABLED` and `LV_OBJ_FLAG_HIDDEN`. Nothing clears them on the Settings
 page today, because the Settings branch at line 950 is empty. So entering
 Settings from Connected would leave the user with no back button.
@@ -121,25 +121,25 @@ there and makes the page self contained.
 
 ### Disconnect while inside Settings
 
-`doDisconnect` at `src/FurbleUI.cpp:1271-1283` calls `lv_menu_clear_history` then
+`doDisconnect` at `src/FurbleUI.cpp:1286-1298` calls `lv_menu_clear_history` then
 `lv_menu_set_page(m_MainMenu.main, m_MainMenu.page)` and focuses the Connect
 button. That already yanks the user out of any page, so an unexpected disconnect
 from inside Settings lands on the main menu. Verify it does not leave a stale
 back button state, since the main page branch re-enables back on load. Also
-verify the connection message box at `src/FurbleUI.cpp:1276` is hidden correctly
+verify the connection message box at `src/FurbleUI.cpp:1291` is hidden correctly
 when the user was not on the Connected page.
 
 ### Connection unsafe pages
 
 Four settings pages do something that disturbs an active connection:
 
-- Theme, `src/FurbleUI.cpp:2117-2132`, has a Restart button that calls
+- Theme, `src/FurbleUI.cpp:2132-2147`, has a Restart button that calls
   `esp_restart()`.
-- Touch calibration, `src/FurbleUI.cpp:2057-2069`, takes over the screen.
-- GPS enable and GPS baud, `src/FurbleUI.cpp:1537` and `:1538-1553`, call
+- Touch calibration, `src/FurbleUI.cpp:2072-2084`, takes over the screen.
+- GPS enable and GPS baud, `src/FurbleUI.cpp:1552` and `:1553-1568`, call
   `reloadSetting()`, which cycles the Grove 5 V rail through
   `M5.Power.setExtOutput` at `src/FurbleGPS.cpp:118` and `:128`.
-- TX Power, `src/FurbleUI.cpp:2139-2182`, calls `control.setPower()` on release,
+- TX Power, `src/FurbleUI.cpp:2154-2197`, calls `control.setPower()` on release,
   which changes the radio while connected.
 
 Show a message box when one of these pages is opened during an active
@@ -163,8 +163,8 @@ Settings, and those pages inherit this navigation for free.
   Call this out in the PR body.
 - Changing settings during a connection can drop the link. That is the user's
   choice, and the warning covers it.
-- The shutter lock state at `src/FurbleUI.cpp:511-526` is released when the
-  Connected page is clicked into (`src/FurbleUI.cpp:1015`). Confirm a lock is not
+- The shutter lock state at `src/FurbleUI.cpp:519-534` is released when the
+  Connected page is clicked into (`src/FurbleUI.cpp:1030`). Confirm a lock is not
   left engaged when the user wanders into Settings and back.
 
 ## Verification
@@ -192,7 +192,7 @@ On device, M5StickS3 over USB, connected to the Fujifilm camera:
 9. Power off the camera while the user is inside Settings. Confirm the UI lands
    on the main menu with a working back button and no stale message box.
 10. Repeat 1 to 4 with Multi-Connect enabled and two targets if a second camera
-    is available. Otherwise enable FauxNY (`src/FurbleUI.cpp:953-956`) as the
+    is available. Otherwise enable FauxNY (`src/FurbleUI.cpp:968-971`) as the
     second target.
 
 On Core2, verify the Connected page grid: four items, no overlap, focus order

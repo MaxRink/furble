@@ -32,14 +32,14 @@ That happened. #473 (`370c0a99`) rewrote a three line comment in
 exactly four lines at 1887 to 1893. Every line below 1893 moved by four, and
 nothing noticed. Three citations show what a reader is up against:
 
-- `plans/338-e2e-page-coverage.md` cited `src/FurbleUI.cpp:11354-11371` for
+- `plans/338-e2e-page-coverage.md` cited `src/FurbleUI.cpp:11397-11414` for
   `legendSelectable()`, which had moved to 11344-11361. The plan was written
   after the shift with the number from before it.
-- `docs/power/ble.md` cited `src/FurbleUI.cpp:6747-6758` for the `CameraList`
+- `docs/power/ble.md` cited `src/FurbleUI.cpp:6789-6800` for the `CameraList`
   clear in `UI::startScan()`; the call is at 9582, so that number never named
   the clear.
-- `plans/implemented/303-upstream-sync.md` cited `src/FurbleUI.cpp:10228` for
-  the settings roller and `:12785` for the shutter triggers. Neither was ever
+- `plans/implemented/303-upstream-sync.md` cited `src/FurbleUI.cpp:10262` for
+  the settings roller and `:12828` for the shutter triggers. Neither was ever
   right: the button-mode roller is created at 10392, and the gesture shutter
   runs in `UI::handleGesture` at 12947.
 
@@ -190,7 +190,7 @@ The one line past the end of its file was a range ending at 279 of
 Of the 74 symbol findings on the first base, 45 named a symbol the file defines,
 so the citation was repointed at the definition span. On the merge base the
 split is 46 defined and 32 not, out of 78. The worst were thousands of lines out:
-`UI::batteryUpdate` was cited at `src/FurbleUI.cpp:2938-2998` and is at
+`UI::batteryUpdate` was cited at `src/FurbleUI.cpp:2972-3031` and is at
 11537-11626, and `Control::sendCommand` was cited at
 `src/FurbleControl.cpp:194-198` in two plans and is at 581-606. Both are
 `plans/implemented/` archives that a reader could not have trusted.
@@ -225,7 +225,7 @@ this PR already touched, next to a citation it did correct:
   `Control::sendCommand` citation also pointed at a comment inside the function
   rather than the zero-timeout `xQueueSend` at 605.
 - `plans/25-multiconnect-ui.md` placed the `updateItems` guard from the scan
-  callback at `src/FurbleUI.cpp:950-952`, which is a `BootTimeline` mark; the
+  callback at `src/FurbleUI.cpp:965-967`, which is a `BootTimeline` mark; the
   unlock, callback and relock are at 9638-9645.
 
 That is the honest limit in practice: the gate removed 86 mechanical findings,

@@ -1,0 +1,26 @@
+# Docs error and empty state capture, StickS3 135x240.
+#
+# Fresh device with no saved camera and a completed scan. The connection-failed
+# and already-saved dialogs come from the certified scenarios
+# sim/scenarios/e2e/connect-error-notouch-dismiss.txt and
+# sim/scenarios/e2e/scan-already-saved.txt, which docs-capture.sh also runs
+# into docs/img/states/.
+seed fauxny false
+seed ble_peers fuji
+wait 400
+
+home
+wait 300
+assert ui.page main
+capture main-no-saved-camera
+print ui.page
+
+action nav scan
+wait 500
+assert ui.page scan
+assert scan.active yes
+wait 60500
+assert scan.active no
+capture scan-finished
+print ui.page
+exit

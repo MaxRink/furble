@@ -359,8 +359,8 @@ The good news is that the seam is small. All display access goes through a
 handful of calls in one file `[tree]`:
 
 - 32 `M5.Display` call sites in `src/FurbleUI.cpp`, of which the load-bearing
-  ones are `pushImageDMA` at `src/FurbleUI.cpp:2104`, `waitDMA` at `:1863`,
-  `setBrightness` at `:528`, `sleep` at `:1864` and `wakeup` at `:1902`.
+  ones are `pushImageDMA` at `src/FurbleUI.cpp:2119`, `waitDMA` at `:1878`,
+  `setBrightness` at `:536`, `sleep` at `:1879` and `wakeup` at `:1917`.
 - 6 `M5.getBoard()` switches in the same file, four of them geometry and two
   input wiring, as plan 322 records.
 - Across `src/`, `M5.<method>` appears 189 times, dominated by `M5.Display` (41),
