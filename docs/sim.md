@@ -407,6 +407,14 @@ Both flags shape the objects, so `build.sh` stamps them in
 Reusing one build directory with different flags therefore rebuilds rather than
 mixing objects.
 
+LilyGO simulator builds end through `std::_Exit` after the same orderly shutdown
+instead of returning through C++ static destructors: on Linux M5GFX's
+`Panel_sdl` static monitor list can be destroyed before the LilyGO image's
+global LGFX device, so `~Panel_sdl()` crashes in `std::list::remove` after every
+scenario assertion has passed. The exit helper flushes stdio and writes LLVM
+profiles explicitly when `FURBLE_SIM_COVERAGE=1`; non-LilyGO builds keep the
+normal return path.
+
 ## Scenario files
 
 Scenario files are line oriented. A `#` starts a comment. Blank lines and the

@@ -346,6 +346,35 @@ int runSimulator() {
   return Sim::exitResult();
 }
 
+#if defined(FURBLE_SIM_COVERAGE) && FURBLE_SIM_COVERAGE
+extern "C" int __llvm_profile_write_file(void);
+#endif
+
+// build.sh defines this for the three LilyGO images; derive it from the board
+// macro too so a direct compilation cannot lose the teardown workaround.
+#if (defined(FURBLE_LILYGO_TDECK) || defined(FURBLE_LILYGO_TWATCH_ULTRA) \
+     || defined(FURBLE_LILYGO_TBEAM_SUPREME))                            \
+    && !defined(FURBLE_SIM_SKIP_STATIC_DTORS)
+#define FURBLE_SIM_SKIP_STATIC_DTORS 1
+#endif
+
+#if defined(FURBLE_SIM_SKIP_STATIC_DTORS) && FURBLE_SIM_SKIP_STATIC_DTORS
+[[noreturn]] void exitAfterOrderlyShutdown(int exitCode) {
+  // On LilyGO images the global LGFX device's Panel_sdl destructor runs after
+  // M5GFX's function-static monitor list has been destroyed on Linux, crashing
+  // in std::list::remove at exit even after every scenario assertion passed.
+  // The simulator has already stopped and joined all tasks, closed the panel,
+  // removed generated preferences and marked the shutdown clean. Skip static
+  // destructors with _Exit; flush stdio and any LLVM coverage profile first
+  // because _Exit bypasses atexit handlers.
+  std::fflush(nullptr);
+#if defined(FURBLE_SIM_COVERAGE) && FURBLE_SIM_COVERAGE
+  (void)__llvm_profile_write_file();
+#endif
+  std::_Exit(exitCode);
+}
+#endif
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -431,5 +460,10 @@ int main(int argc, char **argv) {
 
   Furble::Sim::removePreferences();
   Furble::Sim::watchdogStop();
-  return simulatorResult == 0 ? closeResult : simulatorResult;
+  const int exitCode = simulatorResult == 0 ? closeResult : simulatorResult;
+#if defined(FURBLE_SIM_SKIP_STATIC_DTORS) && FURBLE_SIM_SKIP_STATIC_DTORS
+  exitAfterOrderlyShutdown(exitCode);
+#else
+  return exitCode;
+#endif
 }

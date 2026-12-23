@@ -126,7 +126,7 @@ entry are not: they invent an open question that two sources in the tree answer.
 ## Blocker: the firmware coverage claim in the PR body is wrong
 
 "`src/FurblePlatform.cpp` ... is compiled by both simulator builds" holds for
-the header only. `sim/build.sh:362-434` lists `src/*.cpp` one by one and omits
+the header only. `sim/build.sh:380-452` lists `src/*.cpp` one by one and omits
 `src/FurblePlatform.cpp`; the simulator compiles `sim/FurblePlatformSim.cpp`
 instead. The edited file is compiled by the firmware envs (CI green) and by four
 host targets (`tests/host/CMakeLists.txt:3283`, `:3331`, `:3363`), of which
