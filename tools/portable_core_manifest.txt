@@ -32,6 +32,8 @@ lib/hal/BQ27220.cpp
 lib/hal/BQ27220.h
 lib/hal/CST9217.cpp
 lib/hal/CST9217.h
+lib/hal/GT911.cpp
+lib/hal/GT911.h
 lib/hal/HalBus.h
 lib/hal/SX1262.cpp
 lib/hal/SX1262.h

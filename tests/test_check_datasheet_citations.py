@@ -311,8 +311,10 @@ class CitationGateTest(unittest.TestCase):
     # the CST9217 register protocol, which no Hynitron document states, so each
     # is a vendor-code-derived row in the cst9217.md Citation gaps table.
     # Plan 394 added REG_CHARGE_VOLTAGE (REG 64, section 6.13.2.62): one more
-    # cited token.
-    self.assertEqual((checked, cited, tolerated), (82, 66, 16))
+    # cited token. The LilyGO follow-up added the GT911 driver: 16 more tokens,
+    # all vendor-code-derived because no Goodix document exists, and each is a
+    # row in the gt911.md Citation gaps table.
+    self.assertEqual((checked, cited, tolerated), (98, 66, 32))
     counts = {
       "lib/hal/AXP2101.cpp": 21,
       "lib/hal/AXP2101.h": 1,
@@ -322,6 +324,8 @@ class CitationGateTest(unittest.TestCase):
       "lib/hal/BQ27220.h": 3,
       "lib/hal/CST9217.cpp": 13,
       "lib/hal/CST9217.h": 4,
+      "lib/hal/GT911.cpp": 10,
+      "lib/hal/GT911.h": 6,
       "lib/hal/HalBus.h": 0,
       "lib/hal/SX1262.cpp": 0,
       "lib/hal/SX1262.h": 7,

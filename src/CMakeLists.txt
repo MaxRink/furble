@@ -96,6 +96,7 @@ endif()
 if(FURBLE_LILYGO)
   list(APPEND furble_sources
        FurbleAxpPower.cpp
+       FurbleCst9217Port.cpp
        FurbleI2c.cpp
        FurbleLilyGo.cpp
        FurbleLilyGoDevice.cpp)

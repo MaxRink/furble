@@ -188,6 +188,40 @@ void checkTransfers(void) {
         "a write is the register byte then the payload, in one transfer");
   check(g_Fake.registers[0x34][0x91] == 0x22, "and lands on consecutive registers");
 
+  // Raw transfer capability: no register framing, one bounded packet each.
+  const uint8_t raw[] = {0xD1, 0x01};
+  check(pmic.transmit(raw, sizeof(raw)), "a raw transmit succeeds");
+  check(g_Fake.log.back().kind == "tx"
+            && g_Fake.log.back().written == std::vector<uint8_t> {0xD1, 0x01},
+        "a raw transmit sends the bytes with no register framing");
+  check(g_Fake.log.back().timeout == Device::TIMEOUT_MS, "a raw transmit is bounded");
+
+  const uint8_t command[] = {0xD1, 0xFC};
+  uint8_t reply[2] = {};
+  // The fake answers one write-then-read from the register file starting at
+  // the first transmitted byte, so place the expected reply there.
+  g_Fake.registers[0x34][0xD1] = 0x17;
+  g_Fake.registers[0x34][0xD2] = 0x92;
+  check(pmic.writeRead(command, sizeof(command), reply, sizeof(reply)),
+        "a raw write-then-read succeeds");
+  check(g_Fake.log.back().kind == "txrx"
+            && g_Fake.log.back().written == std::vector<uint8_t> {0xD1, 0xFC}
+            && g_Fake.log.back().readLength == 2,
+        "a raw write-then-read is one repeated-start transfer");
+  check(g_Fake.log.back().timeout == Device::TIMEOUT_MS, "and is bounded");
+  check(reply[0] == 0x17 && reply[1] == 0x92, "the read payload is returned");
+  check(!pmic.transmit(nullptr, 1) && !pmic.transmit(raw, 0)
+            && !pmic.writeRead(nullptr, 1, reply, 2) && !pmic.writeRead(command, 1, nullptr, 2)
+            && !pmic.writeRead(command, 1, reply, 0),
+        "raw transfers refuse a null or empty buffer");
+  g_Fake.next = ESP_ERR_INVALID_STATE;
+  check(!pmic.transmit(raw, sizeof(raw)) && pmic.lastResult() == Result::NACK,
+        "a raw transmit NACK is reported");
+  g_Fake.next = ESP_ERR_TIMEOUT;
+  check(!pmic.writeRead(command, sizeof(command), reply, sizeof(reply))
+            && pmic.lastResult() == Result::TIMEOUT,
+        "a raw write-then-read timeout is reported");
+
   uint8_t big[Device::MAX_WRITE] = {};
   const size_t before = g_Fake.log.size();
   check(!pmic.write(0x00, big, sizeof(big)), "a payload past the packet is refused");
@@ -233,6 +267,12 @@ void checkTransfers(void) {
   check(keyboard.receive(&key, 1) && key == 0x5A, "a plain read has no register byte");
   check(g_Fake.log.back().kind == "rx" && g_Fake.log.back().timeout == Device::TIMEOUT_MS,
         "and is bounded too");
+  Device unopened({1, 2, 0}, 0x10, 100000);
+  check(!unopened.transmit(raw, sizeof(raw)) && unopened.lastResult() == Result::NOT_OPEN,
+        "an unopened raw transmit reports NOT_OPEN");
+  check(!unopened.writeRead(command, sizeof(command), reply, sizeof(reply))
+            && unopened.lastResult() == Result::NOT_OPEN,
+        "an unopened raw write-then-read reports NOT_OPEN");
 
   Device badPort({1, 2, 7}, 0x10, 100000);
   check(!badPort.open(), "a port the SoC does not have is refused");

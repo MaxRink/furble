@@ -1304,6 +1304,7 @@ add_executable(hal_drivers_test
                ${FURBLE_ROOT}/lib/hal/BQ25896.cpp
                ${FURBLE_ROOT}/lib/hal/BQ27220.cpp
                ${FURBLE_ROOT}/lib/hal/CST9217.cpp
+               ${FURBLE_ROOT}/lib/hal/GT911.cpp
                ${FURBLE_ROOT}/lib/hal/SX1262.cpp
                ${FURBLE_ROOT}/lib/hal/TCA8418.cpp
                ${FURBLE_ROOT}/lib/hal/TCA9554.cpp
@@ -3570,6 +3571,22 @@ add_executable(i2c_adapter_test
 target_include_directories(i2c_adapter_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/i2c_shims
                            ${BOUNDARY_SHIM_DIR} ${FURBLE_ROOT}/include ${FURBLE_ROOT}/lib/hal)
 target_compile_options(i2c_adapter_test PRIVATE -Wall -Wextra -Werror)
+
+# The CST9217::Port adapter over the shared I2C device and raw transfers.
+add_executable(cst9217_port_test
+               cst9217_port_test.cpp
+               ${FURBLE_ROOT}/src/FurbleCst9217Port.cpp
+               ${FURBLE_ROOT}/src/FurbleI2c.cpp
+               ${FURBLE_ROOT}/lib/hal/CST9217.cpp)
+target_include_directories(cst9217_port_test BEFORE PRIVATE
+                           ${CMAKE_CURRENT_SOURCE_DIR}/i2c_shims
+                           ${CMAKE_CURRENT_SOURCE_DIR}/lilygo_power_stubs
+                           ${BOUNDARY_SHIM_DIR}
+                           ${CMAKE_CURRENT_SOURCE_DIR}/boundaries/platform_shims
+                           ${FURBLE_ROOT}/src
+                           ${FURBLE_ROOT}/include
+                           ${FURBLE_ROOT}/lib/hal)
+target_compile_options(cst9217_port_test PRIVATE -Wall -Wextra -Werror)
 # The T-Beam Supreme row, from the build macro that also selects the HAL power
 # backend. No M5 board_t names the board, so this needs its own target; the
 # capability macros are compile-time, so one target per board image.
@@ -3646,6 +3663,7 @@ if(BUILD_TESTING)
   add_test(NAME lilygo-power COMMAND lilygo_power_test)
   add_test(NAME axp-power COMMAND axp_power_test)
   add_test(NAME i2c-adapter COMMAND i2c_adapter_test)
+  add_test(NAME cst9217-port COMMAND cst9217_port_test)
   add_test(NAME board-profile-tbeam COMMAND board_profile_tbeam_test)
   add_test(NAME board-profile-cores3 COMMAND board_profile_cores3_test)
   add_test(NAME display-probe COMMAND display_probe_test)
