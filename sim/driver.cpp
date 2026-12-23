@@ -742,8 +742,7 @@ void validateSeed(const std::string &name, const std::string &value) {
     return;
   } else if (name == "battery_gauge") {
     if (value != "none" && value != "voltage" && value != "voltage_only"
-        && value != "voltage_current" && value != "voltage_charge"
-        && value != "four_level") {
+        && value != "voltage_current" && value != "voltage_charge" && value != "four_level") {
       std::cerr << "Invalid battery_gauge: " << value << '\n';
       std::exit(2);
     }

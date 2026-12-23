@@ -215,8 +215,7 @@ int main() {
   check(buttons.begin(), "a retried production begin() returns ready");
   check(buttons.pressed(Furble::LilyGo::Nav::SELECT),
         "a retried production begin() keeps a queued event");
-  check(!buttons.pressed(Furble::LilyGo::Nav::SELECT),
-        "and the event drains once");
+  check(!buttons.pressed(Furble::LilyGo::Nav::SELECT), "and the event drains once");
   buttons.reset();
 
   if (g_Failures == 0) {

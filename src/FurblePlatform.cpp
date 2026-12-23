@@ -104,8 +104,7 @@ class EspAdcPort final: public BatteryAdc::Port {
     caliConfig.chan = channel;
     caliConfig.atten = ADC_ATTEN_DB_12;
     caliConfig.bitwidth = ADC_BITWIDTH_12;
-    if (adc_cali_create_scheme_curve_fitting(&caliConfig, &m_Cali) != ESP_OK
-        || m_Cali == nullptr) {
+    if (adc_cali_create_scheme_curve_fitting(&caliConfig, &m_Cali) != ESP_OK || m_Cali == nullptr) {
       m_Cali = nullptr;
       (void)adc_oneshot_del_unit(m_Unit);
       m_Unit = nullptr;
@@ -141,8 +140,8 @@ class EspAdcPort final: public BatteryAdc::Port {
       return false;
     }
     int pinMillivolts = 0;
-    if (adc_cali_raw_to_voltage(m_Cali, raw, &pinMillivolts) != ESP_OK
-        || pinMillivolts < 0 || pinMillivolts > 0xFFFF) {
+    if (adc_cali_raw_to_voltage(m_Cali, raw, &pinMillivolts) != ESP_OK || pinMillivolts < 0
+        || pinMillivolts > 0xFFFF) {
       return false;
     }
     millivolts = static_cast<uint16_t>(pinMillivolts);
