@@ -289,10 +289,14 @@ The values are 48 on StickC and StickC Plus and 32 everywhere else
 
 The console reads the USB-Serial/JTAG peripheral on boards that make it primary,
 and UART0 on the ESP32 boards behind the USB-UART bridge
-(`src/FurbleConsole.cpp:3893-3917`). The ESP32 path takes an
-`ESP_PM_APB_FREQ_MAX` lock for the console's lifetime, which is why no power
-measurement may be taken from a build that contains it
-(`src/FurbleConsole.cpp:3904-3915`).
+(`src/FurbleConsole.cpp:3897-3921`). The three LilyGO sdkconfigs set
+`CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y` with no UART console, so UART0 never
+drives GPIO43/44, which the T-Deck Plus and T-Watch Ultra use for GNSS. The
+StickS3, headless and Waveshare sdkconfigs keep UART0 primary with USB
+Serial/JTAG as the output-only secondary, which the same driver path reads.
+The ESP32 path takes an `ESP_PM_APB_FREQ_MAX` lock for the console's lifetime,
+which is why no power measurement may be taken from a build that contains it
+(`src/FurbleConsole.cpp:3908-3919`).
 
 ## Board peripherals
 
@@ -355,8 +359,8 @@ output the board lacks is skipped rather than logged as a failure
 
 | Item | Value | Citation |
 | :--- | :--- | :--- |
-| S3 native USB | USB-Serial/JTAG, and the console reads it through its own driver | `src/FurbleConsole.cpp:3894-3898` |
-| ESP32 boards | UART0 behind a USB-UART bridge, read through the same driver the IDF REPL installs | `src/FurbleConsole.cpp:3899-3902` |
+| S3 native USB | USB-Serial/JTAG, and the console reads it through its own driver | `src/FurbleConsole.cpp:3898-3902` |
+| ESP32 boards | UART0 behind a USB-UART bridge, read through the same driver the IDF REPL installs | `src/FurbleConsole.cpp:3903-3906` |
 | Console capability | `FURBLE_HAS_USB_SERIAL_JTAG_CONSOLE` | `include/FurbleBoardCaps.h:70,58` |
 | VBUS sense | the Waveshare board has none, so it never infers external power | `include/FurbleBoardCaps.h:91,81` |
 | Reset on port open | the S3 resets on each host port open, which the flash helper uses as the safe state transition | `CLAUDE.md`, hardware traps |

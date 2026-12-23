@@ -40,7 +40,10 @@ clipped, so a truncated command cannot look like a complete one.
 
 The console distorts power measurements, so do not take power numbers from a
 build that contains it. On the ESP32 boards the console holds an APB frequency
-lock for its lifetime. On the M5StickS3 no lock is needed.
+lock for its lifetime. On the M5StickS3 and the LilyGO boards the console runs
+on the native USB Serial/JTAG peripheral and needs no APB lock. The LilyGO
+sdkconfigs make that peripheral the primary console, which leaves UART0's
+GPIO43/44 free for the GNSS pins those boards use.
 
 For a development build, `version` reports `dev+g<revision>`, where the suffix
 is Git's unambiguous abbreviation of the checked-out commit (at least eight
@@ -463,7 +466,7 @@ One provisioning line must fit the console line limit. The console runs at most
 buffer with `strlcpy()`. A longer line is refused with
 `error: line longer than 255 bytes, command not run` and is never handed to the
 command, so an oversized blob cannot be clipped into a shorter bundle that
-still applies (`src/FurbleConsole.cpp:3966-3971`). With the 17-character
+still applies (`src/FurbleConsole.cpp:3970-3975`). With the 17-character
 `provision base64:` prefix that leaves about 178 blob bytes per line.
 
 The [web installer](https://maxrink.github.io/furble/) sends this command over

@@ -40,7 +40,7 @@ Hard rules applied in this note:
   active-current number.
 - A developer console build is not a power measurement build. The ESP32 console
   holds `ESP_PM_APB_FREQ_MAX` for its lifetime
-  (`src/FurbleConsole.cpp:3913-3915`) and the S3 console uses the USB Serial/JTAG
+  (`src/FurbleConsole.cpp:3917-3919`) and the S3 console uses the USB Serial/JTAG
   path.
 
 ## The current power architecture
@@ -975,8 +975,8 @@ This is a documentation and build consistency item, not a separate power lever.
 
 - **Change:** Raise the 100 ms console read timeout to 1 s when idle.
 - **Current behavior:** `readByte()` waits 100 ms for a byte
-  (`src/FurbleConsole.cpp:3919-3925`), and the task loops on it
-  (`src/FurbleConsole.cpp:3944-3996`). That is 10 wakes per second in console
+  (`src/FurbleConsole.cpp:3923-3929`), and the task loops on it
+  (`src/FurbleConsole.cpp:3948-4000`). That is 10 wakes per second in console
   builds.
 - **Evidence:** inferred (code-read).
 - **Estimated saving:** Negligible. Console builds are developer builds and are
@@ -988,17 +988,17 @@ This is a documentation and build consistency item, not a separate power lever.
   and the `power log` cadence check (the task calls `powerLogTick()` before and
   after the read, so a 1 s timeout still meets a 1 s log interval only
   approximately; keep the timeout at or below the `power log` interval).
-- **Citation:** `src/FurbleConsole.cpp:3919-3925`, `3928-3980`.
+- **Citation:** `src/FurbleConsole.cpp:3923-3929`, `3928-3980`.
 
 ### Console and USB cost summary
 
 - **CON-03, ESP32 console APB lock.** The ESP32 console path holds
   `ESP_PM_APB_FREQ_MAX` for the whole console lifetime
-  (`src/FurbleConsole.cpp:3913-3915`). It defeats light sleep entirely. This is
+  (`src/FurbleConsole.cpp:3917-3919`). It defeats light sleep entirely. This is
   deliberate and developer-only. Do not copy it into release and do not use a
   console build for a power claim.
 - **CON-05, measurement tooling.** The S3 console path uses the USB Serial/JTAG
-  driver (`src/FurbleConsole.cpp:3894-3898`). With a host attached, the USJ lock
+  driver (`src/FurbleConsole.cpp:3898-3902`). With a host attached, the USJ lock
   keeps the chip out of light sleep. With no host attached, the console task
   still polls the driver every 100 ms. `power stats` and `power log` are
   measurement tools (`src/FurbleConsole.cpp:1975-1997`, `1993-2048`). They add
