@@ -820,9 +820,10 @@ profile at boot and would silently undo the trim. A malformed value,
 `psram_mode` from another source, `psram_largest` above `psram_free` and
 `psram_free` above the modelled 8 MiB module all fail at scenario load.
 `pmic_variant` is `m5pm1`, `axp192`, `axp2101`, `ip5306` or `none`.
-`battery_gauge` is `none`, `voltage`, `voltage_current`, `voltage_charge` or
-`four_level`. `battery_state` is `present`, `absent`, `charging`, `full` or
-`low`. `reset_reason` is `poweron`, `software`, `panic`, `int_wdt`, `task_wdt`,
+`battery_gauge` is `none`, `voltage`, `voltage_only`, `voltage_current`,
+`voltage_charge` or `four_level`. `voltage_only` carries the T-Deck's GPIO4
+divider: voltage is readable, level, current and charge state are not.
+`battery_state` is `present`, `absent`, `charging`, `full` or `low`. `reset_reason` is `poweron`, `software`, `panic`, `int_wdt`, `task_wdt`,
 `tg1wdt`, `other_wdt`, `brownout`, `usb_uart_chip_reset`, `jtag` or
 `power_glitch`. `task_stack_region` is `internal` or `psram`.
 

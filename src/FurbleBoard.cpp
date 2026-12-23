@@ -223,18 +223,18 @@ constexpr Profile UNKNOWN       = {"M5", {false, false, false, false}, 0, false,
 // display-less M5 board to stop the autodetect probes.
 //
 // The T-Deck (and the T-Deck Plus, which shares this mainboard mapping) has no
-// PMIC and no fuel gauge: battery voltage is a 2:1 divider on GPIO4, and no
-// battery column is claimed because this port does not drive that ADC yet (a
-// follow-up in plans/387: the pin and divider are vendor facts, the reading is
-// not implemented). It cannot cut its own power, so the Auto off and Low
-// battery policies stay off; the board has a mechanical power switch. Its
-// 2000 mAh figure is the vendor nominal cell, not a gauge result. GPS pins are
-// the Grove UART the T-Deck Plus repurposes for its MIA-M10Q, and on the base
-// T-Deck they are the same two pins on the Grove connector, so an external
-// module works there. No IR emitter, no LED, no vibration motor, no IMU wake
-// and no RTC part; the speaker is the MAX98357A behind I2S, and the SD card
-// selects on GPIO39 on the panel's SPI bus.
-[[maybe_unused]] constexpr Profile TDECK = {"T-Deck", {false, false, false, false}, 2000, false, false,
+// PMIC and no fuel gauge. It reports battery voltage only, through the 2:1
+// divider on GPIO4 (the ratio is the vendor example's, UNVERIFIED on a bench;
+// see include/FurbleBatteryAdc.h). The row claims no percentage, current or
+// charge state, and there is no invented level curve, so the Low battery and
+// Auto off policies stay off; the board has a mechanical power switch. Its
+// 2000 mAh figure is the vendor nominal cell, not a gauge result. It cannot cut
+// its own power. GPS pins are the Grove UART the T-Deck Plus repurposes for its
+// MIA-M10Q, and on the base T-Deck they are the same two pins on the Grove
+// connector, so an external module works there. No IR emitter, no LED, no
+// vibration motor, no IMU wake and no RTC part; the speaker is the MAX98357A
+// behind I2S, and the SD card selects on GPIO39 on the panel's SPI bus.
+[[maybe_unused]] constexpr Profile TDECK = {"T-Deck", {false, true, false, false}, 2000, false, false,
     -1,
     MotionWake::NONE, -1, TimedWake::NONE, -1, false, true, false, false, false, 16,
     true, false, false, -1, false, false, false,

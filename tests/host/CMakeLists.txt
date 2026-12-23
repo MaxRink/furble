@@ -372,6 +372,11 @@ target_include_directories(ui_memory_test PRIVATE ${FURBLE_ROOT}/include)
 target_compile_options(ui_memory_test PRIVATE -Wall -Wextra -Werror)
 add_test(NAME ui-memory COMMAND ui_memory_test)
 
+add_executable(battery_adc_test battery_adc_test.cpp)
+target_include_directories(battery_adc_test PRIVATE ${FURBLE_ROOT}/include)
+target_compile_options(battery_adc_test PRIVATE -Wall -Wextra -Werror)
+add_test(NAME battery-adc COMMAND battery_adc_test)
+
 add_executable(sim_webui_memory_model_test
                sim_webui_memory_model_test.cpp
                ${FURBLE_ROOT}/sim/clock.cpp

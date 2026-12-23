@@ -26,6 +26,13 @@
 // compile this file for an M5 board do not put on their include path.
 #include "FurbleLilyGo.h"
 #endif
+#if FURBLE_HAS_BATTERY_ADC
+#include <esp_adc/adc_cali.h>
+#include <esp_adc/adc_cali_scheme.h>
+#include <esp_adc/adc_oneshot.h>
+
+#include "FurbleBatteryAdc.h"
+#endif
 #include "FurblePlatform.h"
 #include "FurblePlatformPolicy.h"
 #include "FurblePmicIrq.h"
@@ -47,6 +54,115 @@
 namespace Furble {
 
 bool Platform::m_Ip5306BoostHeld = true;
+
+#if FURBLE_HAS_BATTERY_ADC
+namespace {
+
+/*
+ * The T-Deck's battery divider on GPIO4, read through the ESP-IDF 5.5 ADC
+ * oneshot driver and the curve-fitting calibration scheme. The pin comes from
+ * the facts row (LilyGo::Facts::batteryAdc), never a literal here, and the
+ * 2:1 ratio is the vendor example's (UNVERIFIED until a bench check; see
+ * include/FurbleBatteryAdc.h). The attenuation covers the 4.2 V cell through
+ * the divider (2.1 V at the pin) with headroom. One unit is claimed for the
+ * session; a failed calibration leaves the port unready so the board reports
+ * no voltage rather than an uncalibrated guess.
+ */
+class EspAdcPort final: public BatteryAdc::Port {
+ public:
+  EspAdcPort(void) {
+    const int pin = LilyGo::facts().batteryAdc;
+    if (pin < 0) {
+      return;
+    }
+    adc_unit_t unit = ADC_UNIT_1;
+    adc_channel_t channel = ADC_CHANNEL_0;
+    if (adc_oneshot_io_to_channel(pin, &unit, &channel) != ESP_OK) {
+      ESP_LOGW(LOG_TAG, "battery ADC pin %d has no channel", pin);
+      return;
+    }
+    adc_oneshot_unit_init_cfg_t unitConfig = {};
+    unitConfig.unit_id = unit;
+    unitConfig.ulp_mode = ADC_ULP_MODE_DISABLE;
+    if (adc_oneshot_new_unit(&unitConfig, &m_Unit) != ESP_OK || m_Unit == nullptr) {
+      m_Unit = nullptr;
+      ESP_LOGW(LOG_TAG, "battery ADC unit did not start");
+      return;
+    }
+    adc_oneshot_chan_cfg_t channelConfig = {};
+    channelConfig.atten = ADC_ATTEN_DB_12;
+    channelConfig.bitwidth = ADC_BITWIDTH_12;
+    if (adc_oneshot_config_channel(m_Unit, channel, &channelConfig) != ESP_OK) {
+      (void)adc_oneshot_del_unit(m_Unit);
+      m_Unit = nullptr;
+      ESP_LOGW(LOG_TAG, "battery ADC channel did not configure");
+      return;
+    }
+#if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
+    adc_cali_curve_fitting_config_t caliConfig = {};
+    caliConfig.unit_id = unit;
+    caliConfig.chan = channel;
+    caliConfig.atten = ADC_ATTEN_DB_12;
+    caliConfig.bitwidth = ADC_BITWIDTH_12;
+    if (adc_cali_create_scheme_curve_fitting(&caliConfig, &m_Cali) != ESP_OK
+        || m_Cali == nullptr) {
+      m_Cali = nullptr;
+      (void)adc_oneshot_del_unit(m_Unit);
+      m_Unit = nullptr;
+      ESP_LOGW(LOG_TAG, "battery ADC calibration unavailable");
+      return;
+    }
+    m_Channel = channel;
+    m_Ready = true;
+#else
+    (void)adc_oneshot_del_unit(m_Unit);
+    m_Unit = nullptr;
+    ESP_LOGW(LOG_TAG, "battery ADC has no curve-fitting calibration on this target");
+#endif
+  }
+
+  ~EspAdcPort(void) override {
+#if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
+    if (m_Cali != nullptr) {
+      (void)adc_cali_delete_scheme_curve_fitting(m_Cali);
+    }
+#endif
+    if (m_Unit != nullptr) {
+      (void)adc_oneshot_del_unit(m_Unit);
+    }
+  }
+
+  bool readMillivolts(uint16_t &millivolts) override {
+    if (!m_Ready) {
+      return false;
+    }
+    int raw = 0;
+    if (adc_oneshot_read(m_Unit, m_Channel, &raw) != ESP_OK) {
+      return false;
+    }
+    int pinMillivolts = 0;
+    if (adc_cali_raw_to_voltage(m_Cali, raw, &pinMillivolts) != ESP_OK
+        || pinMillivolts < 0 || pinMillivolts > 0xFFFF) {
+      return false;
+    }
+    millivolts = static_cast<uint16_t>(pinMillivolts);
+    return true;
+  }
+
+ private:
+  adc_oneshot_unit_handle_t m_Unit = nullptr;
+  adc_cali_handle_t m_Cali = nullptr;
+  adc_channel_t m_Channel = ADC_CHANNEL_0;
+  bool m_Ready = false;
+};
+
+BatteryAdc::Port &batteryAdcPort(void) {
+  static EspAdcPort port;
+  return port;
+}
+
+}  // namespace
+#endif
 
 #if FURBLE_HAS_AXP2101_HAL
 namespace {
@@ -1682,6 +1798,16 @@ Platform::battery_t Platform::readBattery(void) {
     battery.charging = reading.charging;
   }
   return battery;
+#elif FURBLE_HAS_BATTERY_ADC
+  // Voltage only, decoded through the T-Deck's 2:1 divider. The row claims no
+  // level, current or charging field, so no percentage curve is invented here.
+  if (m_BatteryCaps.voltage) {
+    uint16_t mv = 0;
+    if (BatteryAdc::readMillivolts(batteryAdcPort(), mv)) {
+      battery.voltage = mv;
+    }
+  }
+  return battery;
 #else
   if (m_BatteryCaps.level) {
     int32_t level = M5.Power.getBatteryLevel();
@@ -1773,6 +1899,17 @@ Platform::battery_status_t Platform::getBatteryStatus(void) {
   raw.charging = static_cast<int>(reading.charging);
   battery_status_t status = BatteryStatus::gate(getBatteryCaps(), raw);
   status.vbus = BatteryStatus::vbus(true, (reading.vbusValid && reading.vbus) ? raw.voltage : 0);
+  return status;
+#elif FURBLE_HAS_BATTERY_ADC
+  // The same voltage-only reading the policy uses; the divider has no charge
+  // or VBUS sense, so those fields stay unknown.
+  const battery_t battery = readBattery();
+  raw.level = battery.level;
+  raw.voltage = battery.voltage;
+  raw.current = battery.current;
+  raw.charging = battery.charging;
+  battery_status_t status = BatteryStatus::gate(getBatteryCaps(), raw);
+  status.vbus = BatteryStatus::vbus(false, 0);
   return status;
 #else
   raw.level = M5.Power.getBatteryLevel();

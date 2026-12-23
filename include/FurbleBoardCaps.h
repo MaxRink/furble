@@ -170,6 +170,16 @@
 #define FURBLE_PANEL_128X64 0
 #endif
 
+// A battery voltage divider read through the ADC. The T-Deck and T-Deck Plus
+// route the cell through a 2:1 divider to GPIO4; only voltage is claimed, with
+// no percentage curve, current or charge state. The ratio is the vendor
+// example's value and stays UNVERIFIED until a bench measurement.
+#if defined(FURBLE_LILYGO_TDECK)
+#define FURBLE_HAS_BATTERY_ADC 1
+#else
+#define FURBLE_HAS_BATTERY_ADC 0
+#endif
+
 // Panel controller drivers that M5GFX 0.2.27 does not carry, one macro per
 // controller: an ST7796 over SPI, an RM67162 or a 466x466 CO5300 over quad
 // SPI, and a UC8253 e-paper. They are driver capabilities, not layout tiers,

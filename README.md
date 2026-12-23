@@ -220,7 +220,8 @@ Three [LilyGO](https://lilygo.cc/) boards are also supported, with their own
 image each because M5Unified cannot detect them. None has run on a device yet:
 * LilyGO T-Deck, and the T-Deck Plus which shares its image and adds the GNSS.
   Its trackball steps the focus and its keyboard's Enter and Backspace select
-  and go back; the microSD slot is on the panel's SPI bus.
+  and go back; the microSD slot is on the panel's SPI bus. The GPIO4 divider
+  reports battery voltage only (no level, current or charge state).
 * LilyGO T-Watch Ultra, drawn in portrait at the AMOLED's native 410x502. BOOT
   selects, a click of the power key moves the focus and a 0.8 s hold goes back;
   its touch controller has no driver yet. The AXP2101 reports the battery and
