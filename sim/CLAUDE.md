@@ -70,7 +70,15 @@ certify physical M5 configuration.
   firmware body, gated per field by `Sim::hwGauge*()`. Those fold in the runtime
   `batteryPresent` state, unlike the board-static firmware capabilities, so a
   scenario that removes the battery reads every companion battery field as
-  unknown. No scenario asserts those fields yet.
+  unknown. `seed battery_gauge voltage_only` models the T-Deck's GPIO4 2:1
+  divider: with a battery present `hwGaugeVoltage()` is true while
+  `hwGaugeLevel()`, `hwGaugeCurrent()` and `hwGaugeCharge()` are false, so
+  `Platform::getBatteryCaps()` and `readBattery()` report voltage only and the
+  Low battery and Auto off policies stay off. The T-Deck hardware row
+  defaults to `voltage_only`; `sim/driver.cpp` accepts it beside `none`,
+  `voltage`, `voltage_current`, `voltage_charge` and `four_level`, and
+  `board-row-tdeck` asserts it. No scenario asserts those companion battery
+  fields yet.
 - `sim/main.cpp` initializes BLE with `Device::init(Control::savedTxPower())`,
   the same call as firmware `app_main()`.
 

@@ -72,16 +72,20 @@ touch and second expander drivers are `plans/401-hal-next-board-drivers.md`.
 - Never switch off a rail the board lists as protected, and never add VRTC to
   the AXP2101 rail list: the chip has no switch for it. `setDcdcVoltage()` also
   refuses a protected rail.
-- A fact with no datasheet section (the CST9217 register protocol) is cited to
-  the vendor code at a pinned commit, file and line, marked
-  VENDOR-CODE-DERIVED in the header, and listed in the page's Citation gaps
-  table. Keep such a block at least seven lines from any section reference, or
-  the gate attributes the section to it. Write timing literals without digit
-  separators: the gate does not read `10'000` as a token. For CST9217, an ACK
-  frame with a zero point count is no data, not a valid empty sample, matching
-  the vendor decoder (SensorLib `.cpp` lines 75 to 81). The read still
-  acknowledges it and clears the previous sample; the cover gesture returns
-  before the count check and stays a valid no-point event.
+- A fact with no datasheet section (the CST9217 and GT911 register protocols)
+  is cited to the vendor code at a pinned commit or library version, file and
+  line, marked VENDOR-CODE-DERIVED in the header, and listed in the page's
+  Citation gaps table. Neither has a datasheet register map: CST9217 comes from
+  SensorLib at a pinned commit, and GT911 comes from the pinned M5GFX 0.2.36
+  `Touch_GT911.inl` with no Goodix document opened. Its whole protocol stays
+  UNVERIFIED and its open rows C-GT911-1 and C-GT911-2 record the missing
+  datasheet and touch wiring. Keep such a block at least seven lines from any
+  section reference, or the gate attributes the section to it. Write timing
+  literals without digit separators: the gate does not read `10'000` as a
+  token. For CST9217, an ACK frame with a zero point count is no data, not a
+  valid empty sample, matching the vendor decoder (SensorLib `.cpp` lines 75 to
+  81). The read still acknowledges it and clears the previous sample; the cover
+  gesture returns before the count check and stays a valid no-point event.
 - A charger register that resets on a PMIC power-on reset only (AXP2101
   REG 64, section 6.13.2.62) survives every ESP32 reset, so its setter is the
   board's to call; never round a charge target to the nearest step, refuse it

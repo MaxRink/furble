@@ -359,8 +359,12 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   the `AxpPower::panelRailUp()` answer with `Display::setPanelRailReady()`, and
   polls the power key at 50 Hz into `LilyGo::Buttons::pmicKey()`, and answers
   the battery, the GPS rail and the soft power off on the T-Watch Ultra and the
-  T-Beam alike. `Display::begin()` refuses before `powerOn()` when the rail is
-  not up, and the UI's fallback `Display::begin()` is simulator-only, so a
+  T-Beam alike. The T-Deck has no PMIC: it reads its GPIO4 2:1 divider through
+  `FurbleBatteryAdc.h` with the ESP-IDF ADC oneshot driver and curve-fitting
+  calibration, reporting voltage only (level, current and charging stay false,
+  and the ratio is bench-UNVERIFIED). `Display::begin()` refuses before
+  `powerOn()` when the rail is not up, and the UI's fallback `Display::begin()`
+  is simulator-only, so a
   failed panel rail never enables the XL9555 output or sends controller init
   into an unpowered panel; `powerOn(false)` also returns before any gate or
   select. Power off disables the key interrupts and drains REG 49 before the
@@ -370,7 +374,13 @@ Application layer on top of lib/furble. Headers live in include/, sources here.
   as a press; `Buttons` counts the steps, up to `MAX_QUEUED_STEPS` per
   direction, so a fast roll is not merged into one. The keyboard is polled by
   elapsed time, at most 20 ms apart with the panel on or off, because its
-  firmware drives no interrupt line and keeps one byte. The boot screen takes a
+  firmware drives no interrupt line and keeps one byte. `Buttons::begin()`
+  configures pins and resets state only on the first call (`m_Configured`,
+  cleared by the `reset()` test seam), so a retry while the keyboard is probed
+  preserves queued keys, trackball steps, held roles and the PMIC key level.
+  The three LilyGO sdkconfigs make USB Serial/JTAG the primary console with no
+  UART console, leaving UART0 and GPIO43/44 free for GNSS; `FurbleConsole.cpp`
+  already reads that path. The boot screen takes a
   compact layout on a panel of 64 rows or fewer (the T-Beam's SH1106): wordmark,
   version, board, label and a 4-row bar, with the reset reason as the first
   label. `LilyGo::powerOn()` raises the T-Deck's GPIO10 gate or the Ultra's

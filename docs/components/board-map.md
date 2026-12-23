@@ -179,8 +179,8 @@ slider switches rather than dims.
 | AXP2101 PMIC, CoreS3 | 0x34 | M5Unified `Power_Class`, internal bus | [axp2101.md](axp2101.md) |
 | BMI270 IMU | 0x68 | M5Unified internal bus | `src/FurbleIMUMotionBMI270.cpp:24` |
 | MPU6886 IMU | 0x68 | M5Unified internal bus | `src/FurbleIMUMotionMPU6886.cpp:18` |
-| BM8563 RTC | 0x51 | M5Unified internal bus, 400 kHz | `src/FurblePlatform.cpp:56-169` |
-| M5PM1 PMIC | vendor library | M5Unified internal bus | `src/FurblePlatform.cpp:254` |
+| BM8563 RTC | 0x51 | M5Unified internal bus, 400 kHz | `src/FurblePlatform.cpp:295-299,304,316-321` |
+| M5PM1 PMIC | vendor library | M5Unified internal bus | `src/FurblePlatform.cpp:471` |
 | AXP2101 PMIC | 0x34 | `I2c::Device` (`src/FurbleI2c.cpp`) on the facts bus; `lib/hal/AXP2101` drives the T-Watch Ultra and T-Beam Supreme | `lib/hal/AXP2101.h:30` |
 | BQ27220 gauge | 0x55 | `lib/hal` `RegisterBus`, future boards only | `lib/hal/BQ27220.h:30` |
 | XL9555 expander | 0x20 to 0x27 | `I2c::Device` on the T-Watch Ultra facts bus (0x20), pin 7 the panel supply enable | `lib/hal/XL9555.h:27` |
