@@ -8,9 +8,14 @@
 namespace Furble {
 namespace UIMemory {
 
-/** Largest panel any supported controller has. */
-inline constexpr int32_t MAX_WIDTH = 320;
-inline constexpr int32_t MAX_HEIGHT = 240;
+/**
+ * Largest panel any supported controller has: the T-Watch Ultra's native
+ * 410x502 CO5300 panel. The clamp bounds a bad caller, never a supported
+ * panel, so the 410x502 buffers are sized for the whole width and 33 rows
+ * (502 / 15) instead of being cut to 320x240.
+ */
+inline constexpr int32_t MAX_WIDTH = 410;
+inline constexpr int32_t MAX_HEIGHT = 502;
 
 /**
  * LVGL renders in partial rows. Sixteen rows was the old fixed choice for a

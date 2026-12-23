@@ -77,7 +77,7 @@ Verified, no change needed:
 | Port A is ignored by the row | Holds, and the host test pins it. M5Unified's StampS3 Port A is 15/13, which the row never reads. | `tests/host/board_profile_test.cpp:333-339`; `M5Unified.cpp:93`. |
 | The 1-bit conversion agrees between device and sim | Holds. M5GFX converts through `swap565_t` (`Panel_SSD1306.cpp:157-171`), which cancels LVGL's `push` swap exactly as `toMono()` does. | `src/FurbleDisplay.cpp:71-82`; `Panel_SSD1306.cpp:151-178`. |
 | The sdkconfig carries only the two board facts | Holds. | `diff <(grep ^CONFIG_ sdkconfig.m5stick-s3) <(grep ^CONFIG_ sdkconfig.lilygo-tbeam-supreme)`. |
-| The scenario draw-buffer assertions are real | Hold: `drawBufferBytes(128, 64, 2)` is 512 and `singleDrawBuffer(128)` is true, which is what the scenarios assert. | `include/FurbleUIMemory.h:15-63`; `sim/scenarios/e2e/tbeam-supreme-m10s.txt:18-19`. |
+| The scenario draw-buffer assertions are real | Hold: `drawBufferBytes(128, 64, 2)` is 512 and `singleDrawBuffer(128)` is true, which is what the scenarios assert. | `include/FurbleUIMemory.h:20-68`; `sim/scenarios/e2e/tbeam-supreme-m10s.txt:18-19`. |
 | The heap model matches the plan | Holds: 47,312 static, 284,208 at app start, 86,944 attributable, 197,264 derived, tagged `derived`. | `sim/coverage/board_heap.json`, `lilygo-tbeam-supreme` entry. |
 
 Verification run by the reviewer on this head, macOS host, no device attached:

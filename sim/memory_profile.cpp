@@ -66,13 +66,13 @@ const profile_budget_t BUDGETS[] = {
      false,                                                                                                       0,     32768, "esp32s3"},
     // The LilyGO boards share the ESP32-S3 memory map. The draw buffer follows
     // UIMemory::drawBufferBytes for the panel: a 320x240 panel keeps the two
-    // 320x16 buffers the Core uses, and the 410x502 panel is clamped to
-    // UIMemory::MAX_WIDTH, so it renders the same 320-wide bands. Neither has an
+    // 320x16 buffers the Core uses, and the 410x502 Ultra panel gets two
+    // 410x33 buffers (410 * (502 / 15) * 2 = 27060 bytes each). Neither has an
     // IR task, so the IR stack is zero.
     {"tdeck",            512 * 1024, 8 * 1024 * 1024, 16384, 16384, 3840, 10240, 4096, 4096, 320 * 16 * 2,
      false,                                                                                                       0,     32768, "esp32s3"},
     {"twatch-ultra",     512 * 1024, 8 * 1024 * 1024, 16384, 16384, 3840, 10240, 4096, 4096,
-     320 * 16 * 2,                                                                                         false, 0,     32768, "esp32s3"},
+     410 * 33 * 2,                                                                                         false, 0,     32768, "esp32s3"},
     // LilyGO T-Beam Supreme: an ESP32-S3 with 8 MB quad PSRAM and a 128x64
     // 1-bit panel. The draw buffer is UIMemory::drawBufferBytes(128, 64, 2):
     // 64 / PARTIAL_LINES = 4 bands, halved for a narrow panel, times 128 px and

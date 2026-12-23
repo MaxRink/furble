@@ -266,11 +266,11 @@ the SPI panel and cannot live in PSRAM (`src/FurbleUI.cpp:574-586`).
 
 | Rule | Value | Citation |
 | :--- | :--- | :--- | :--- |
-| Largest panel | 320x240, the bound used for clamping | `include/FurbleUIMemory.h:12-13` |
-| Partial rows divisor | 15 | `include/FurbleUIMemory.h:20` |
-| Narrow panel width | at or below 160 px | `include/FurbleUIMemory.h:23` |
-| Single buffer | narrow panels use one buffer and wait for DMA before reporting the flush complete | `include/FurbleUIMemory.h:36-38`, `src/FurbleUI.cpp:583-607` |
-| Bytes per buffer | width times partial lines, halved again on a narrow panel | `include/FurbleUIMemory.h:56-64` |
+| Largest panel | 410x502, the T-Watch Ultra panel; the clamp bound | `include/FurbleUIMemory.h:17-18` |
+| Partial rows divisor | 15 | `include/FurbleUIMemory.h:25` |
+| Narrow panel width | at or below 160 px | `include/FurbleUIMemory.h:28` |
+| Single buffer | narrow panels use one buffer and wait for DMA before reporting the flush complete | `include/FurbleUIMemory.h:41-43`, `src/FurbleUI.cpp:583-607` |
+| Bytes per buffer | width times partial lines, halved again on a narrow panel | `include/FurbleUIMemory.h:61-69` |
 | Second buffer missing | falls back to single buffering with a warning instead of aborting | `src/FurbleUI.cpp:597-607` |
 | First buffer missing | logs and aborts, because every sdkconfig aborts on a failed allocation | `src/FurbleUI.cpp:587-592` |
 

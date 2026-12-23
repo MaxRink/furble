@@ -231,8 +231,8 @@ def single_draw_buffer(width: int) -> bool:
 
 def draw_buffer_bytes(width: int, height: int, bytes_per_pixel: int = 2) -> int:
     """UIMemory::drawBufferBytes in include/FurbleUIMemory.h, line for line."""
-    width = min(max(width, 1), 320)
-    height = min(max(height, 15), 240)
+    width = min(max(width, 1), 410)
+    height = min(max(height, 15), 502)
     lines = max(1, height // 15)
     if width <= 160:
         lines = max(1, lines // 2)

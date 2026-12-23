@@ -85,8 +85,9 @@ class ProfileSdkconfigTest(unittest.TestCase):
         self.assertEqual(DERIVE.draw_buffer_bytes(135, 240), 2160)
         self.assertEqual(DERIVE.draw_buffer_bytes(80, 160), 800)
         self.assertEqual(DERIVE.draw_buffer_bytes(240, 135), 4320)
+        self.assertEqual(DERIVE.draw_buffer_bytes(410, 502), 27060)
         self.assertEqual(DERIVE.draw_buffer_bytes(0, 0), 2)
-        self.assertEqual(DERIVE.draw_buffer_bytes(1000, 1000), 10240)
+        self.assertEqual(DERIVE.draw_buffer_bytes(1000, 1000), 27060)
 
 
 class DerivedHeapTest(unittest.TestCase):
