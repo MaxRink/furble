@@ -93,7 +93,7 @@ setTouchCalibrate`, `M5.getBoard()`, `M5.Power.getBatteryLevel/
 getBatteryCurrent`, `M5.Touch.isEnabled/getCount/getDetail`, and
 `M5.BtnPWR/BtnA/BtnB/BtnC` with `isPressed/isReleased/wasDoubleClicked`. Every
 one of those exists in the M5Unified PC build. The display flush at
-`src/FurbleUI.cpp:372-379` calls `M5.Display.pushImageDMA<uint16_t>`, which
+`src/FurbleUI.cpp:380-387` calls `M5.Display.pushImageDMA<uint16_t>`, which
 `Panel_sdl` implements. So the display and the buttons need no furble change at
 all.
 
@@ -153,7 +153,7 @@ What it buys:
 - Menu and layout iteration measured in seconds.
 - All five board geometries from one machine, by changing one build flag.
 - Deterministic screenshots. `src/FurbleUI.cpp:84` already calls
-  `lv_tick_set_cb(tick)` and `src/FurbleUI.cpp:381-383` routes that to
+  `lv_tick_set_cb(tick)` and `src/FurbleUI.cpp:389-391` routes that to
   `Platform::tick()`. The host build controls `Platform::tick()`, so it controls
   LVGL's clock. That makes animations and the 250 ms icon timer reproducible,
   which is what a golden image test needs.
@@ -203,7 +203,7 @@ What it does not model, and this is where furble dies:
 
 To get a usable boot you would need a QEMU-specific build that skips
 `M5.begin()`, skips NimBLE, and routes the LVGL flush at
-`src/FurbleUI.cpp:372-379` to `esp_lcd_qemu_rgb` instead of
+`src/FurbleUI.cpp:380-387` to `esp_lcd_qemu_rgb` instead of
 `M5.Display.pushImageDMA`. That is the same abstraction layer Option 1 needs,
 built a second time, on an emulator that renders a display furble does not have,
 and it still cannot test BLE. Estimated two days minimum, with a permanent
@@ -270,7 +270,7 @@ disconnects with no real hardware in the room.
 The new idea here is a screenshot command over that console. It is cheaper than
 it sounds, and it does not need `LV_USE_SNAPSHOT`.
 
-`src/FurbleUI.cpp:372-379` is the flush callback. It receives every rendered
+`src/FurbleUI.cpp:380-387` is the flush callback. It receives every rendered
 region as an `lv_area_t` plus an RGB565 buffer, already byte swapped by
 `lv_draw_sw_rgb565_swap` on line 375. A debug build sets a capture flag from a
 console command, and the flush callback then writes each region to the console
@@ -416,7 +416,7 @@ Scope. Make the hard-to-reach UI states reachable from a script.
 - `sim/FurblePlatformSim.cpp` gains a settable battery level and current for the
   icon timer at `src/FurbleUI.cpp:160-182`.
 - `sim/FurbleGPSSim.cpp` gains fix, no fix and stale fix modes for
-  `src/FurbleUI.cpp:1562-1596`.
+  `src/FurbleUI.cpp:1577-1611`.
 
 Effort: one day.
 
@@ -428,7 +428,7 @@ These are exactly the states that regress silently today.
 Depends on PR27. Independent of phases A to D and can be done by a different
 person.
 
-- `src/FurbleUI.cpp:372-379`, `UI::displayFlush`. Add a capture hook behind the
+- `src/FurbleUI.cpp:380-387`, `UI::displayFlush`. Add a capture hook behind the
   same compile-time gate PR27 uses.
 - `src/FurbleConsole.cpp` from PR27. Add a `screenshot` command that arms the
   hook, invalidates the active screen and disarms when the frame is complete.

@@ -61,15 +61,15 @@ Settings
 └─ GPS      Enable · Baud · Update rate · Sentences · Constellation · GPS Data
 ```
 
-`addGPSMenu` at `src/FurbleUI.cpp:1534-1724` currently builds one flat page with
-the Enable switch (`:1524`), the 115200 baud switch (`:1528-1553`) and the
-GPS Data subpage (`:1555-1610`). Keep Enable and Baud in place, add three roller
+`addGPSMenu` at `src/FurbleUI.cpp:1549-1739` currently builds one flat page with
+the Enable switch (`:1539`), the 115200 baud switch (`:1543-1568`) and the
+GPS Data subpage (`:1570-1625`). Keep Enable and Baud in place, add three roller
 subpages, and keep GPS Data where it is. Register the new page names in
 `UI::m_Menu` at `src/FurbleUI.cpp:58-81` with `{col,row}` positions so the Core
 grid layout still works.
 
 The Enable switch already hides the dependent widgets when GPS is off
-(`src/FurbleUI.cpp:1570-1573`). Extend that list with the new subpage buttons.
+(`src/FurbleUI.cpp:1585-1588`). Extend that list with the new subpage buttons.
 
 Raw NMEA and satellite page goes under Settings -> Diagnostics, created by PR05.
 

@@ -336,6 +336,8 @@ const lv_font_t *fontForTextSize(uint8_t textSize) {
       return &lv_font_montserrat_10;
 #elif FURBLE_PANEL_135X240
       return &lv_font_montserrat_12;
+#elif FURBLE_PANEL_128X64
+      return &lv_font_montserrat_10;
 #else
       return &lv_font_montserrat_16;
 #endif
@@ -345,13 +347,19 @@ const lv_font_t *fontForTextSize(uint8_t textSize) {
       return &lv_font_montserrat_14;
 #elif FURBLE_PANEL_135X240
       return &lv_font_montserrat_22;
+#elif FURBLE_PANEL_128X64
+      return &lv_font_montserrat_12;
 #else
       return &lv_font_montserrat_28;
 #endif
 
     case Settings::TEXT_SIZE_NORMAL:
     default:
+#if FURBLE_PANEL_128X64
+      return &lv_font_montserrat_10;
+#else
       return LV_FONT_DEFAULT;
+#endif
   }
 }
 
@@ -852,7 +860,14 @@ UI::UI(const interval_t &interval)
       500, &m_Status);
 
   lv_obj_update_layout(m_Header);
+#if FURBLE_PANEL_128X64
+  // The 64-row panel spends its height on rows, so the header takes only the
+  // line it draws and the compact icons define the bar below it.
+  lv_obj_set_height(
+      m_Header, lv_font_get_line_height(fontForTextSize(Settings::load<Settings::TEXT_SIZE>())));
+#else
   lv_obj_set_height(m_Header, 1.2f * lv_font_get_line_height(LV_FONT_DEFAULT));
+#endif
 
   lv_obj_t *x = lv_win_get_content(m_Root);
   lv_obj_set_width(x, LV_PCT(100));
@@ -2192,7 +2207,12 @@ void UI::initInputDevices(void) {
 
 void UI::setTheme(const std::string &name, uint8_t textSize) {
   lv_display_t *display = lv_display_get_default();
-  lv_color_t primary = lv_palette_main(LV_PALETTE_BLUE);
+  // The default theme fills focused rows, selected roller parts and buttons
+  // with the primary colour and draws their text in white. The stock blue and
+  // orange only reach 3.1:1 and 2.2:1 against white, so both accents use a
+  // darker shade that clears 4.5:1 for normal-size text. The Default theme's
+  // focus ring is darkened to stay above 3:1 on its white page.
+  lv_color_t primary = LV_COLOR_MAKE(0x19, 0x76, 0xD2);
   lv_color_t secondary = lv_color_black();
   bool dark = false;
   static lv_theme_t theme;
@@ -2233,8 +2253,11 @@ void UI::setTheme(const std::string &name, uint8_t textSize) {
     lv_style_set_outline_color(&style_button, LV_COLOR_MAKE(127, 255, 0));
   } else if (name == "Mono Furble") {
     dark = true;
-    primary = lv_palette_main(LV_PALETTE_ORANGE);
-    lv_style_set_image_recolor(&style_img, primary);
+    // Dark orange keeps white text and white focused icons above 4.5:1 on the
+    // filled selection. Recolouring icons white instead of the fill colour
+    // also keeps the icon of the selected row visible.
+    primary = LV_COLOR_MAKE(0xC4, 0x50, 0x00);
+    lv_style_set_image_recolor(&style_img, lv_color_white());
     lv_style_set_image_recolor(&style_button, lv_color_white());
     lv_style_set_bg_color(&style_bg, lv_color_black());
     lv_style_set_outline_color(&style_button, lv_color_white());
@@ -2245,7 +2268,7 @@ void UI::setTheme(const std::string &name, uint8_t textSize) {
     // lighten focused images
     lv_style_set_image_recolor_opa(&style_button, LV_OPA_50);
 
-    lv_style_set_outline_color(&style_button, lv_palette_main(LV_PALETTE_ORANGE));
+    lv_style_set_outline_color(&style_button, LV_COLOR_MAKE(0xE6, 0x51, 0x00));
   }
 
   lv_theme_t *theme_default =
@@ -2903,23 +2926,27 @@ lv_obj_t *UI::addMenuItem(const menu_t &menu,
   [[maybe_unused]] const bool mainPage = menu.page == m_MainMenu.page;
 #if FURBLE_PANEL_320X240
   lv_obj_set_flex_flow(cont, LV_FLEX_FLOW_COLUMN);
-  // Home rows follow their wrapped icon labels at every text size. Other Core
-  // grids use content rows only at Large. A content-sized row is as tall as the
-  // container in it asks to be; leaving that container at the default full-page
-  // height makes it swallow the rows below.
-  if (mainPage
-      || (TextSizePolicy::clamp(Settings::load<Settings::TEXT_SIZE>())
-          >= Settings::TEXT_SIZE_LARGE)) {
-    lv_obj_set_height(cont, LV_SIZE_CONTENT);
-  }
+  // Every grid row is content-sized so the name under its icon is never
+  // clipped below a fixed-height slice. The tighter horizontal and vertical
+  // padding gives a 14 px name room in the 80 px cell without touching the
+  // neighbouring label, and the page scrolls once four rows stop fitting.
+  lv_obj_set_height(cont, LV_SIZE_CONTENT);
+  lv_obj_set_style_pad_all(cont, 2, LV_STATE_DEFAULT);
+  lv_obj_set_style_pad_row(cont, 2, LV_STATE_DEFAULT);
 #else
   lv_obj_set_flex_flow(cont, LV_FLEX_FLOW_ROW);
 #if FURBLE_PANEL_135X240
   // The device walk kept the home row spacing and accepted vertical scrolling
-  // instead of shrinking the chosen font or removing its icons.
+  // instead of shrinking the chosen font or removing its icons. A 2 px
+  // icon-to-label gap and 6 px side padding free enough width for a short row
+  // like "Sensors" to fit beside the floating right indicator instead of
+  // splitting its last letter.
   const int32_t pad = connectedPage ? 0 : (mainPage ? 3 : 6);
   lv_obj_set_style_pad_top(cont, pad, LV_STATE_DEFAULT);
   lv_obj_set_style_pad_bottom(cont, pad, LV_STATE_DEFAULT);
+  lv_obj_set_style_pad_left(cont, 6, LV_STATE_DEFAULT);
+  lv_obj_set_style_pad_right(cont, 6, LV_STATE_DEFAULT);
+  lv_obj_set_style_pad_column(cont, 2, LV_STATE_DEFAULT);
 #elif FURBLE_PANEL_80X160
   // 80x160 is the shortest panel. Trim the per-row padding so the home menu
   // (Connect, Scan, Delete, IR, Settings, Level, Power off) fits without
@@ -2935,6 +2962,13 @@ lv_obj_t *UI::addMenuItem(const menu_t &menu,
   const int32_t pad = (connectedPage || mainPage) ? 0 : 1;
   lv_obj_set_style_pad_top(cont, pad, LV_STATE_DEFAULT);
   lv_obj_set_style_pad_bottom(cont, pad, LV_STATE_DEFAULT);
+#elif FURBLE_PANEL_128X64
+  // A 64-row panel has no vertical room for the theme's menu_cont padding.
+  lv_obj_set_style_pad_top(cont, 0, LV_STATE_DEFAULT);
+  lv_obj_set_style_pad_bottom(cont, 0, LV_STATE_DEFAULT);
+  lv_obj_set_style_pad_left(cont, 2, LV_STATE_DEFAULT);
+  lv_obj_set_style_pad_right(cont, 2, LV_STATE_DEFAULT);
+  lv_obj_set_style_pad_column(cont, 2, LV_STATE_DEFAULT);
 #endif
 #endif
   lv_obj_clear_flag(cont, LV_OBJ_FLAG_SCROLLABLE);
@@ -2947,14 +2981,9 @@ lv_obj_t *UI::addMenuItem(const menu_t &menu,
     lv_obj_set_size(img, ICON_MENU_SIZE, ICON_MENU_SIZE);
     lv_image_set_inner_align(img, LV_IMAGE_ALIGN_STRETCH);
     lv_image_set_src(img, icon);
-    // Start where the rows are content sized, stretch where they are equal
-    // slices. A stretched container reports the whole page as its height, which
-    // a content row would then swallow.
-    const bool contentRows = mainPage
-                             || (TextSizePolicy::clamp(Settings::load<Settings::TEXT_SIZE>())
-                                 >= Settings::TEXT_SIZE_LARGE);
-    lv_obj_set_grid_cell(cont, LV_GRID_ALIGN_STRETCH, col_pos, 1,
-                         contentRows ? LV_GRID_ALIGN_START : LV_GRID_ALIGN_STRETCH, row_pos, 1);
+    // Every 320x240 grid cell starts at the top of its content-sized row, so
+    // the icon and its name define the row height together.
+    lv_obj_set_grid_cell(cont, LV_GRID_ALIGN_STRETCH, col_pos, 1, LV_GRID_ALIGN_START, row_pos, 1);
   }
 #endif
 
@@ -2971,6 +3000,10 @@ lv_obj_t *UI::addMenuItem(const menu_t &menu,
     if (icon) {
 #if FURBLE_PANEL_320X240
       lv_obj_set_style_text_font(label, fontForIconMenu(Settings::load<Settings::TEXT_SIZE>()), 0);
+      // Tighten the grid label tracking instead of pulling another LVGL font
+      // face into the binary. A 76 px cell then holds names like "Connect",
+      // "Settings" and "Bluetooth" on one line; Large keeps its larger face.
+      lv_obj_set_style_text_letter_space(label, -1, 0);
       // Wrap inside the cell rather than scroll across it. The rows size to
       // their content now, so the name is visible instead of clipped away, and
       // a scrolling name would animate every visible cell for as long as the
@@ -3023,6 +3056,14 @@ lv_obj_t *UI::addMenuItem(const menu_t &menu,
 lv_obj_t *UI::addSettingItem(lv_obj_t *page, const char *symbol, Settings::type_t setting) {
   lv_obj_t *obj = lv_menu_cont_create(page);
   lv_obj_set_flex_flow(obj, LV_FLEX_FLOW_ROW_WRAP);
+#if FURBLE_PANEL_128X64
+  // Keep each switch row to the compact line height on the 64-row OLED.
+  lv_obj_set_style_pad_top(obj, 0, LV_STATE_DEFAULT);
+  lv_obj_set_style_pad_bottom(obj, 0, LV_STATE_DEFAULT);
+  lv_obj_set_style_pad_left(obj, 2, LV_STATE_DEFAULT);
+  lv_obj_set_style_pad_right(obj, 2, LV_STATE_DEFAULT);
+  lv_obj_set_style_pad_row(obj, 0, LV_STATE_DEFAULT);
+#endif
 
   // The timed-wake switch is the fifth row on the Stick timer page and sits
   // beside the floating right indicator. Keep only this newly added row clear;
@@ -3049,10 +3090,11 @@ lv_obj_t *UI::addSettingItem(lv_obj_t *page, const char *symbol, Settings::type_
   lv_obj_set_width(label, LV_PCT(100));
 
   lv_obj_t *sw = lv_switch_create(obj);
-#if FURBLE_PANEL_80X160
+#if FURBLE_PANEL_80X160 || FURBLE_PANEL_128X64
   // Sized to the row's text rather than to the theme's 50x25 default, which ate
   // most of an 80 px row. A track twice as wide as it is tall still reads as a
-  // switch and still shows its state at a glance.
+  // switch and still shows its state at a glance. The 128x64 OLED needs the
+  // same fit to leave room for the menu rows above it.
   const int32_t swHeight =
       lv_font_get_line_height(fontForTextSize(Settings::load<Settings::TEXT_SIZE>()));
   lv_obj_set_size(sw, swHeight * 2, swHeight);
@@ -9429,18 +9471,10 @@ UI::menu_t &UI::addConnectedMenu(void) {
   // Four by two, not three by two. Eight entries in six cells put Infrared with
   // GPS data and Cameras with Level, so one of each pair drew over the other and
   // could not be opened. A fourth column gives each entry a cell without adding
-  // a row, so the page is the same height as master's and still fits at Small
-  // and Normal. A name too wide for an 80 px cell scrolls.
-  // Equal rows at Small and Normal, where eight entries fit the page as they do
-  // on master, and content sized rows at Large, where a name needs more than
-  // half the page and the grid scrolls rather than clipping it away.
-  static int32_t row_dsc_even[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
+  // a row. Content-sized rows keep every wrapped name above the cell edge;
+  // equal-height slices clipped the second line of the longer names.
   static int32_t row_dsc_content[] = {LV_GRID_CONTENT, LV_GRID_CONTENT, LV_GRID_TEMPLATE_LAST};
-  int32_t *row_dsc =
-      (TextSizePolicy::clamp(Settings::load<Settings::TEXT_SIZE>()) >= Settings::TEXT_SIZE_LARGE)
-          ? row_dsc_content
-          : row_dsc_even;
-  lv_obj_set_grid_dsc_array(menuConnected.page, column_dsc, row_dsc);
+  lv_obj_set_grid_dsc_array(menuConnected.page, column_dsc, row_dsc_content);
   lv_obj_center(menuConnected.page);
   lv_obj_set_layout(menuConnected.page, LV_LAYOUT_GRID);
 #endif
@@ -10284,31 +10318,37 @@ void UI::addGPSDataMenu(const menu_t &parent) {
           }
         }
 
+        // Before the first valid fix TinyGPSPlus keeps its zeroed defaults and
+        // an age of UINT32_MAX. Show explicit placeholders instead of a huge
+        // seconds count, zero coordinates and a year-2000 zero-month stamp.
+        const bool hasPosition = status.position_valid;
+
         static lv_obj_t *age = lv_label_create(gpsData->page);
-        setLabelTextFmtIfChanged(age, "%lus ago", status.location_age / 1000);
+        setLabelTextFmtIfChanged(age, hasPosition ? "%lus ago" : "no fix",
+                                 static_cast<unsigned long>(status.location_age / 1000));
 
         static lv_obj_t *satellites = lv_label_create(gpsData->page);
         setLabelTextFmtIfChanged(satellites, "%lu satellites", status.satellites);
 
         static lv_obj_t *speed = lv_label_create(gpsData->page);
-        setLabelTextFmtIfChanged(speed, "%.1f km/h", status.speed_kmph);
+        setLabelTextFmtIfChanged(speed, hasPosition ? "%.1f km/h" : "-- km/h", status.speed_kmph);
 
         static lv_obj_t *lat = nullptr;
         if (lat == nullptr) {
           lat = lv_label_create(gpsData->page);
           lv_obj_set_style_text_font(lat, &lv_font_montserrat_12, 0);
         }
-        setLabelTextFmtIfChanged(lat, "%.5f°", status.latitude);
+        setLabelTextFmtIfChanged(lat, hasPosition ? "%.5f°" : "--°", status.latitude);
 
         static lv_obj_t *lon = nullptr;
         if (lon == nullptr) {
           lon = lv_label_create(gpsData->page);
           lv_obj_set_style_text_font(lon, &lv_font_montserrat_12, 0);
         }
-        setLabelTextFmtIfChanged(lon, "%.5f°", status.longitude);
+        setLabelTextFmtIfChanged(lon, hasPosition ? "%.5f°" : "--°", status.longitude);
 
         static lv_obj_t *alt = lv_label_create(gpsData->page);
-        setLabelTextFmtIfChanged(alt, "%.2f m", status.altitude);
+        setLabelTextFmtIfChanged(alt, status.altitude_valid ? "%.2f m" : "-- m", status.altitude);
 
 #if !FURBLE_PANEL_80X160
         static lv_obj_t *datetime = nullptr;
@@ -10320,14 +10360,17 @@ void UI::addGPSDataMenu(const menu_t &parent) {
           lv_obj_set_style_text_font(datetime, &lv_font_montserrat_12, 0);
 #endif
         }
-        setLabelTextFmtIfChanged(datetime, "%4u-%02u-%02u %02u:%02u:%02u", status.year,
-                                 status.month, status.day, status.hour, status.minute,
+        const bool hasDateTime = status.date_valid && status.time_valid;
+        setLabelTextFmtIfChanged(datetime, hasDateTime ? "%4u-%02u-%02u %02u:%02u:%02u" : "--",
+                                 status.year, status.month, status.day, status.hour, status.minute,
                                  status.second);
 #else
         static lv_obj_t *date = lv_label_create(gpsData->page);
-        setLabelTextFmtIfChanged(date, "%4u-%02u-%02u", status.year, status.month, status.day);
+        setLabelTextFmtIfChanged(date, status.date_valid ? "%4u-%02u-%02u" : "--", status.year,
+                                 status.month, status.day);
         static lv_obj_t *time = lv_label_create(gpsData->page);
-        setLabelTextFmtIfChanged(time, "%02u:%02u:%02u", status.hour, status.minute, status.second);
+        setLabelTextFmtIfChanged(time, status.time_valid ? "%02u:%02u:%02u" : "--", status.hour,
+                                 status.minute, status.second);
 #endif
 
 #if FURBLE_PANEL_80X160
@@ -13168,13 +13211,11 @@ void UI::addSettingsMenu(void) {
   menu_t &menu = addMenu(m_SettingsStr, &icon_settings);
 
 #if FURBLE_PANEL_320X240
-  // Same rule as the Connected grid: equal rows while the entries fit, content
-  // rows at Large so a name is never clipped away below its icon.
-  lv_obj_set_grid_dsc_array(
-      menu.page, m_GridLayoutColDsc.data(),
-      (TextSizePolicy::clamp(Settings::load<Settings::TEXT_SIZE>()) >= Settings::TEXT_SIZE_LARGE)
-          ? m_SettingsGridLayoutRowDscContent.data()
-          : m_SettingsGridLayoutRowDscEven.data());
+  // Content-sized rows at every text size: equal row slices gave each cell
+  // less height than the 48 px icon plus its name, so the names were clipped
+  // away below the icon. The page scrolls when four rows stop fitting.
+  lv_obj_set_grid_dsc_array(menu.page, m_GridLayoutColDsc.data(),
+                            m_SettingsGridLayoutRowDscContent.data());
   lv_obj_set_layout(menu.page, LV_LAYOUT_GRID);
 #else
 #endif

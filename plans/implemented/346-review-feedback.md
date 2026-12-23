@@ -54,11 +54,11 @@ retired with `#451` as the plan documents.
 
 ## Verified true
 
-- **The plan 167 justification holds at the lines it cites.** `src/FurbleUI.cpp:2822`
-  is `if (checkbox) {`, and the branch returns at `:2828`, before
-  `} else if (wrapText) {` opens at `:2849`, whose `LV_LABEL_LONG_WRAP` is set at
-  `:2864`. `addCameraItem()` passes `checkbox = (mode == MODE_MULTICONNECT)` and
-  `wrapText = true` to the same call (`src/FurbleUI.cpp:3237`, `:3243`), so the
+- **The plan 167 justification holds at the lines it cites.** `src/FurbleUI.cpp:2845`
+  is `if (checkbox) {`, and the branch returns at `:2851`, before
+  `} else if (wrapText) {` opens at `:2872`, whose `LV_LABEL_LONG_WRAP` is set at
+  `:2887`. `addCameraItem()` passes `checkbox = (mode == MODE_MULTICONNECT)` and
+  `wrapText = true` to the same call (`src/FurbleUI.cpp:3279`, `:3285`), so the
   wrap branch is genuinely unreachable for those rows. Plan 167 also carries a
   `## Follow-up, not in this change` section with four open items, so it still
   owes implementation work and `plans/CLAUDE.md` keeps it at top level.

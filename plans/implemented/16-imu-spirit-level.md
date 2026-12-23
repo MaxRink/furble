@@ -75,7 +75,7 @@ PR05 is not merged yet, put the live page under `Sensors` and move it in a
 follow-up.
 
 `m_Menu` grid coordinates are only meaningful for the Core grid layout
-(`src/FurbleUI.cpp:453-453`). Take the next free `{col,row}` on the Settings
+(`src/FurbleUI.cpp:461-461`). Take the next free `{col,row}` on the Settings
 page. PR01 (Power), PR05 (Diagnostics) and PR08 (Bluetooth) also add cells, so
 the final grid must be settled by whichever of those lands last.
 
@@ -114,7 +114,7 @@ pitch = atan2(-x, sqrt(y*y + z*z))
 Draw a bubble as an `lv_obj` circle offset from the page centre, clamped to a
 fixed radius, plus numeric roll and pitch labels. Refresh from an `lv_timer` at
 about 20 Hz, and pause the timer when the page is not shown. Use the same
-timer start/stop pattern as the GPS Data page (`src/FurbleUI.cpp:1720-1731`).
+timer start/stop pattern as the GPS Data page (`src/FurbleUI.cpp:1735-1746`).
 
 Apply a light low pass filter (EWMA, alpha around 0.2) to the accelerometer
 vector. Raw BMI270 output is noisy enough to make the bubble jitter.
@@ -125,7 +125,7 @@ style at `src/FurbleUI.cpp:100-114`. Get the S3 orientation right first, then
 correct the AXP192 sticks.
 
 Toggling `IMU` needs a restart because `cfg.internal_imu` is only consumed by
-`M5.begin()`. Copy the Theme page pattern at `src/FurbleUI.cpp:2121-2132`: a
+`M5.begin()`. Copy the Theme page pattern at `src/FurbleUI.cpp:2136-2147`: a
 Restart button that saves the setting and calls `esp_restart()`.
 
 Cameras stay untouched. No BLE code changes.

@@ -867,11 +867,18 @@ class UI {
 
 #if FURBLE_PANEL_320X240
   static constexpr int32_t ICON_MENU_SIZE = 48;
+#elif FURBLE_PANEL_128X64
+  // A 128x64 1-bit module fits its rows only with compact icons.
+  static constexpr int32_t ICON_MENU_SIZE = 10;
 #else
   static constexpr int32_t ICON_MENU_SIZE = 24;
 #endif
 
+#if FURBLE_PANEL_128X64
+  static constexpr int32_t ICON_HEADER_SIZE = 10;
+#else
   static constexpr int32_t ICON_HEADER_SIZE = 24;
+#endif
 
   // Measured width of the floating right legend, or 0 where there is none.
   static int32_t m_LegendWidth;
@@ -966,12 +973,10 @@ class UI {
   // each pair could not be opened.
   //
   // Sized to their content, not to equal slices of the page. Equal slices make
-  // the cell shorter as rows are added and at the larger text sizes the name
-  // under the icon was clipped away below it. A content row is as tall as the
-  // icon plus its name at whatever size is chosen, and the page scrolls when
-  // four of them no longer fit. It never squeezes.
-  const std::vector<int32_t> m_SettingsGridLayoutRowDscEven = {
-      LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
+  // the cell shorter as rows are added and clip the name under the icon away
+  // at the default text size as well as the larger ones. A content row is as
+  // tall as the icon plus its name at whatever size is chosen, and the page
+  // scrolls when four of them no longer fit. It never squeezes.
   const std::vector<int32_t> m_SettingsGridLayoutRowDscContent = {
       LV_GRID_CONTENT, LV_GRID_CONTENT, LV_GRID_CONTENT, LV_GRID_CONTENT, LV_GRID_TEMPLATE_LAST};
 

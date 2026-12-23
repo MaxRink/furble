@@ -51,13 +51,13 @@ staged dim-then-off path.
 Key code:
 
 - APB lock acquired for the whole screen-on lifetime:
-  `src/FurbleUI.cpp:372-375`.
-- Brightness loaded and applied at startup: `src/FurbleUI.cpp:384-386`.
-- Per-board dim floor: `src/FurbleUI.cpp:397-412`.
-- Sleep and wake: `src/FurbleUI.cpp:1301-1355`.
-- Inactivity state machine: `src/FurbleUI.cpp:9851-9905`.
-- Flush path: `src/FurbleUI.cpp:1373-1383`.
-- UI task loop: `src/FurbleUI.cpp:10191-10232`.
+  `src/FurbleUI.cpp:380-383`.
+- Brightness loaded and applied at startup: `src/FurbleUI.cpp:392-394`.
+- Per-board dim floor: `src/FurbleUI.cpp:405-420`.
+- Sleep and wake: `src/FurbleUI.cpp:1316-1370`.
+- Inactivity state machine: `src/FurbleUI.cpp:9885-9939`.
+- Flush path: `src/FurbleUI.cpp:1388-1398`.
+- UI task loop: `src/FurbleUI.cpp:10225-10266`.
 - Defaults: brightness 128, inactivity 0 (Never), screen off 0 (Dim):
   `src/FurbleSettings.cpp:569-575`.
 - Battery Saver override: `include/FurbleBatterySaver.h:22-27`.
@@ -107,13 +107,13 @@ quoting 81.2 mA as the default case.
 - Panel sleep is real SLPIN, not just backlight zero:
   M5GFX `sleep()` is `setBrightness(0)` then `setSleep(true)`; `wakeup()` is
   `setSleep(false)` then restore brightness. `Panel_LCD::setSleep()` writes
-  SLPIN/SLPOUT. Code: `src/FurbleUI.cpp:1864` for SLPIN and
-  `src/FurbleUI.cpp:1902` for SLPOUT.
+  SLPIN/SLPOUT. Code: `src/FurbleUI.cpp:1879` for SLPIN and
+  `src/FurbleUI.cpp:1917` for SLPOUT.
 - The panel dwell rule is per panel, and the code enforces both waits through
   one constant: `DISPLAY_SLEEP_DWELL_MS` is 120 ms,
-  `include/FurbleUI.h:1136`. `UI::sleepDisplay()` refuses to sleep within that
-  window of the last wake, `src/FurbleUI.cpp:1844-1846`, and `UI::wakeDisplay()`
-  waits the window out before waking, `src/FurbleUI.cpp:1895-1898`. The
+  `include/FurbleUI.h:1141`. `UI::sleepDisplay()` refuses to sleep within that
+  window of the last wake, `src/FurbleUI.cpp:1859-1861`, and `UI::wakeDisplay()`
+  waits the window out before waking, `src/FurbleUI.cpp:1910-1913`. The
   datasheets, re-read on 2026-11-26, split the rule in two. ILI9342C needs
   120 ms in both directions, SLPIN to SLPOUT and SLPOUT to the next SLPIN
   (V101 sections 8.2.11 and 8.2.12, pages 100 and 101). ST7789V v1.3 sections
@@ -123,20 +123,20 @@ quoting 81.2 mA as the default case.
   SLPOUT to the next SLPIN only. All of them also ask for 5 ms after SLPIN and
   after SLPOUT before any other command. The SLPIN side is covered, because the
   next command is the SLPOUT the wake gate holds back 120 ms. On the SLPOUT side
-  the wake path writes only the backlight (`src/FurbleUI.cpp:1902`, `:1906`),
+  the wake path writes only the backlight (`src/FurbleUI.cpp:1917`, `:1921`),
   which is the LEDC channel or the AXP192, not a panel command. Enforcing both
   directions everywhere is therefore correct for every panel and costs wake
   latency only on the ST parts. Do not restate this as a one-way rule, and do
   not restate it as a two-way datasheet rule for the ST parts; the direction
   depends on the panel.
 - The APB lock is released when the panel sleeps and reacquired before wake:
-  `src/FurbleUI.cpp:1880`, `src/FurbleUI.cpp:1901`.
+  `src/FurbleUI.cpp:1895`, `src/FurbleUI.cpp:1916`.
 - The icon timer is paused while the panel is off:
-  `src/FurbleUI.cpp:1873`, `src/FurbleUI.cpp:1921`.
+  `src/FurbleUI.cpp:1888`, `src/FurbleUI.cpp:1936`.
 - StickS3 status LED is cut on display off and restored on wake:
   `src/FurblePlatform.cpp:260-293`.
 - LVGL uses partial rendering, two DMA buffers, and `pushImageDMA`:
-  `src/FurbleUI.cpp:436-439`, `src/FurbleUI.cpp:1380-1381`.
+  `src/FurbleUI.cpp:444-447`, `src/FurbleUI.cpp:1395-1396`.
 - Page-local timers are mostly paused when their page is closed, for example
   diagnostics, GPS data, NMEA, satellites, level, interval, and bulb.
 - Most periodic labels already use changed-only setters. The battery page is the
@@ -201,8 +201,8 @@ absolute model.
   settings navigation, level page, SD write, touch. Scope SPI clock and the
   backlight rail. Confirm no visual artifact and at least a 5 percent whole
   device current reduction on menu idle. Repeat on Core if time allows.
-- Citation: `src/FurbleUI.cpp:372-375`, `src/FurbleUI.cpp:1323-1324`,
-  `src/FurbleUI.cpp:1340-1341`; M5GFX `Light_M5StickC` and
+- Citation: `src/FurbleUI.cpp:380-383`, `src/FurbleUI.cpp:1338-1339`,
+  `src/FurbleUI.cpp:1355-1356`; M5GFX `Light_M5StickC` and
   `Light_M5StackCore2`; ESP-IDF Power Management, lock table and DFS section.
 
 ### D-002 Add a staged dim then off display policy
@@ -226,8 +226,8 @@ absolute model.
 - Required test: host state machine test for Active to Dim to Off and wake from
   each state; simulator scenario with a short timeout; hardware 30 minute soak;
   confirm one SLPIN per timeout and wake below 150 ms; docs and UI screenshots.
-- Citation: `src/FurbleUI.cpp:9851-9905`, `src/FurbleUI.cpp:1301-1355`,
-  `include/FurbleUI.h:659-663`, `include/FurbleUI.h:897-898`;
+- Citation: `src/FurbleUI.cpp:9885-9939`, `src/FurbleUI.cpp:1316-1370`,
+  `include/FurbleUI.h:659-663`, `include/FurbleUI.h:904-905`;
   `tools/power-model/baseline/screen-dimmed-30s.json` and
   `screen-off-30s.json`.
 
@@ -254,7 +254,7 @@ absolute model.
 - Required test: extend `blind-remote-shutter` to assert flushed pixels are
   zero while off; wake screenshot matches the pre-sleep screen; 100 sleep and
   wake cycles; no tearing or stale pixels.
-- Citation: `src/FurbleUI.cpp:1373-1383`, `src/FurbleUI.cpp:1301-1325`,
+- Citation: `src/FurbleUI.cpp:1388-1398`, `src/FurbleUI.cpp:1316-1340`,
   `sim/power_profiler.cpp:1669-1673`,
   `tools/power-model/baseline/blind-remote-shutter.json`.
 
@@ -279,8 +279,8 @@ absolute model.
 - Required test: extend `redraw-steady` to menu idle and the Battery page;
   assert the invalidation count stays low and values still update within one
   sample period; check the header battery label and icon.
-- Citation: `src/FurbleUI.cpp:578`, `src/FurbleUI.cpp:8400-8430`,
-  `src/FurbleUI.cpp:8440-8484`; `sim/scenarios/e2e/redraw-steady.txt`.
+- Citation: `src/FurbleUI.cpp:586`, `src/FurbleUI.cpp:8442-8472`,
+  `src/FurbleUI.cpp:8482-8526`; `sim/scenarios/e2e/redraw-steady.txt`.
 
 ### D-005 Reduce the icon timer from 4 Hz to 1 Hz
 
@@ -296,7 +296,7 @@ absolute model.
 - Effort: tiny.
 - Required test: confirm the battery icon and GPS icon update within 1.2 s of a
   state change; confirm the timer stays paused while the panel is off.
-- Citation: `src/FurbleUI.cpp:584-633`,
+- Citation: `src/FurbleUI.cpp:592-641`,
   `tools/power-model/baseline/menu-idle-30s.json` (`icon_timer` count 120).
 
 ### D-006 Remove permanent scroll animations from settings and menu rows
@@ -321,8 +321,8 @@ absolute model.
 - Required test: add a `redraw-steady` variant on Settings > Display and
   Settings > Power, assert the invalidation count over 1 s stays at or below the
   existing threshold, and capture screenshots for text readability.
-- Citation: `src/FurbleUI.cpp:1880-1901`, `src/FurbleUI.cpp:1922-1925`,
-  `src/FurbleUI.cpp:8156`, `src/FurbleUI.cpp:8210`, `src/FurbleUI.cpp:8241`;
+- Citation: `src/FurbleUI.cpp:1895-1916`, `src/FurbleUI.cpp:1937-1940`,
+  `src/FurbleUI.cpp:8198`, `src/FurbleUI.cpp:8252`, `src/FurbleUI.cpp:8283`;
   `sim/scenarios/e2e/redraw-steady.txt`.
 
 ### D-007 S3: move the backlight PWM to RC_FAST and keep it alive in light sleep
@@ -354,7 +354,7 @@ absolute model.
   Reject if flicker is visible or if light sleep residency does not improve.
 - Citation: M5GFX `src/M5GFX.cpp` StickS3 backlight setup and
   `src/lgfx/v1/platforms/esp32/Light_PWM.inl`; ESP-IDF LEDC Power Management
-  section, RC_FAST and `LEDC_SLEEP_MODE_KEEP_ALIVE`; `src/FurbleUI.cpp:372-375`.
+  section, RC_FAST and `LEDC_SLEEP_MODE_KEEP_ALIVE`; `src/FurbleUI.cpp:380-383`.
 
 ### D-008 Throttle UI polling and housekeeping while the panel is off
 
@@ -381,7 +381,7 @@ absolute model.
   delays; measure wake latency from each input; run the intervalometer 5 frame
   scenario and blind remote; 24 hour soak with the watchdog enabled; confirm no
   missed feed and no BLE drop.
-- Citation: `src/FurbleUI.cpp:10231`, `src/FurbleUI.cpp:10191-10232`,
+- Citation: `src/FurbleUI.cpp:10265`, `src/FurbleUI.cpp:10225-10266`,
   `sdkconfig.m5stick-s3:2466`, `sdkconfig.m5stick-s3:2491-2492`,
   `sdkconfig.m5stick-s3:2115`; `sim/power_profiler.cpp:1675-1699`.
 
@@ -409,7 +409,7 @@ absolute model.
   wake latency; user-facing docs and screenshots. Do not flip until the bench
   measurement in the measurement plan supports it.
 - Citation: `src/FurbleSettings.cpp:569-575`,
-  `include/FurbleBatterySaver.h:22-27`, `src/FurbleUI.cpp:387-391`;
+  `include/FurbleBatterySaver.h:22-27`, `src/FurbleUI.cpp:395-399`;
   `plans/98-power-optimization-audit.md:124-156`,
   `plans/implemented/77-battery-saver-profile.md:45-62`,
   `plans/111-power-recommendations.md:29-86`.
@@ -431,7 +431,7 @@ absolute model.
 - Required test: bench brightness sweep with a fixed page, current and lux or
   photo measurement; outdoor readability check; document the new default and
   the slider range.
-- Citation: `src/FurbleSettings.cpp:569-571`, `src/FurbleUI.cpp:8159-8205`,
+- Citation: `src/FurbleSettings.cpp:569-571`, `src/FurbleUI.cpp:8201-8247`,
   `tools/power-model/board-currents.yaml` StickS3 `backlight_full`.
 
 ### D-011 Teach the model effective brightness and per-board dim floors
@@ -455,7 +455,7 @@ absolute model.
   regenerate baselines with a stated reason; run `compare.py` in both
   directions; document the model change and the new digest.
 - Citation: `sim/power_profiler.cpp:1232-1236`,
-  `tools/power-model/board-currents.yaml`, `src/FurbleUI.cpp:397-412`,
+  `tools/power-model/board-currents.yaml`, `src/FurbleUI.cpp:405-420`,
   `src/FurbleSettings.cpp:569-571`.
 
 ### D-012 Lower the panel frame rate while idle
@@ -495,7 +495,7 @@ absolute model.
 - Required test: touch controller current in monitor mode versus idle; tap
   wake from panel off; 24 hour soak; calibration retained.
 - Citation: `plans/implemented/12-display-off.md:121-124`, the touch read at
-  `src/FurbleUI.cpp:1676-1690`, and the sleep path at `src/FurbleUI.cpp:1837-1921`.
+  `src/FurbleUI.cpp:1691-1705`, and the sleep path at `src/FurbleUI.cpp:1852-1936`.
 - A second touch part has a document. Hynitron CST9217 V1.0, 10 pages, read
   2026-11-26, gives 1.3 mA dynamic at 100 Hz, 12 uA in monitor mode at 30 Hz and
   2 uA asleep (section 9.1, page 5), with TPOR 100 ms, TPR 1 ms, TRON 100 ms and
@@ -518,7 +518,7 @@ absolute model.
 - Required test: current delta at panel off; 100 wake cycles; backlight restore
   at every brightness; no flicker.
 - Citation: M5GFX `LGFXBase.hpp` `sleep()` and `Light_PWM.inl`;
-  `src/FurbleUI.cpp:1312`, `src/FurbleUI.cpp:1342`.
+  `src/FurbleUI.cpp:1327`, `src/FurbleUI.cpp:1357`.
 
 ## Ranked lists
 
@@ -713,7 +713,7 @@ These are arithmetic bounds, not measurements.
   continuous transition animation to remove.
 - The level page rotation is the only forced synchronous full repaint:
   `lv_obj_invalidate(screen)` then `lv_refr_now(display)` then
-  `M5.Display.waitDMA()` at `src/FurbleUI.cpp:6265-6273`. It exists to avoid a
+  `M5.Display.waitDMA()` at `src/FurbleUI.cpp:6307-6315`. It exists to avoid a
   half-written rotated screen. Keep it.
 - Short animations on the connect progress bar, sliders, and rollers are
   bounded to an interaction. They are not idle loads.

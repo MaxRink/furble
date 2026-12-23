@@ -1,43 +1,70 @@
 # furble UI walkthrough
 
-This is a screen by screen tour of the furble interface. Every screenshot is a
-real render captured from the original PR273 SDL simulator work over a modeled
-M5StickS3 (135x240) panel. The preserved images were regenerated after its
-later master integration. Where a page depends on hardware the simulator does
-not model, the page is described in words and the reason is noted.
+This is a screen by screen, screenshot-based tour of the furble interface. Every
+screenshot is a deterministic render from the SDL host simulator over a modeled
+panel, never a photograph of physical hardware. The primary detail set is the
+M5StickS3 (135x240) panel in the Default theme; the same UI is also captured on
+the M5StickC (80x160), M5Stack Core (320x240), LilyGO T-Deck (320x240), LilyGO
+T-Watch Ultra (410x502) and LilyGO T-Beam Supreme (128x64). The T-Deck,
+T-Watch Ultra and T-Beam Supreme have not run on a device; their screenshots
+show the shared UI code with synthetic fixtures, not hardware verification.
 
-This document shows what each page looks like and how you reach it. For the
-exhaustive per setting tables (default, values, when a change applies, board
-gating), see the companion reference:
-[settings and controls](settings-and-controls.md).
+This document shows what each page looks like, what the elements do and how you
+reach them. For the exhaustive per setting tables (default, values, when a
+change applies, board gating), see the companion reference:
+[settings and controls](settings-and-controls.md). For the screenshot-driven
+layout and contrast review, including every implemented fix and the open
+limitations, see the [UI screenshot audit](ui/UI_AUDIT.md).
 
 ## How to read this tour
 
 - Screenshots are the M5StickS3 135x240 board class, default theme, unless a
-  section says otherwise.
-- "Focus" is the highlighted item. The blue bar (default theme) or green
-  outline (dark theme) marks it.
+  section says otherwise. The board-by-board galleries and complete page sets
+  are in [Panels and themes](#panels-and-themes); the directory layout is
+  described there.
+- "Focus" is the highlighted item. The filled accent bar (dark blue in Default
+  and Dark, dark orange in Mono Furble) or the focus outline marks it. All three
+  themes keep focused text and icons at or above a 4.5:1 contrast ratio against
+  the filled row; see the [UI screenshot audit](ui/UI_AUDIT.md).
 - Navigation is described with the three logical inputs: previous, select, next.
-  See [Controls](#controls) for how those map to real buttons on each board.
+  See [Controls](#controls) for how those map to real controls on each board.
 - Some settings pages are longer than the screen and scroll. For those the tour
   shows the top of the page and then a strip of the lower rows, so every option
   is pictured. Narrower boards show fewer rows per screen, so the same page takes
-  more scrolling there.
-- Some row labels wrap onto a second line and a few long roller options are
-  clipped on the 135 px panel. The text beside each picture gives the full
-  option list, and [settings and controls](settings-and-controls.md) gives each
-  value's default and when it applies.
+  more scrolling there. The 128x64 T-Beam Supreme shows two to three rows at a
+  time and scrolls every long list.
+- Some row labels wrap onto a second line and a few long roller options or page
+  titles are clipped on the 135 px panel. The text beside each picture gives the
+  full option list, and [settings and controls](settings-and-controls.md) gives
+  each value's default and when it applies.
+- Screenshots are captured with the optional-hardware simulator flags enabled
+  (`FURBLE_SIM_IR`, `FURBLE_SIM_FEEDBACK`, `FURBLE_SIM_SD`), so IR, Feedback and
+  Storage pages are pictured on every modeled panel. Those flags report
+  capabilities in the simulator; they do not add hardware to a board. Pages
+  gated by a missing board feature or a missing receiver are noted in the
+  coverage matrix.
+- All screenshots are losslessly recompressed PNGs. The committed files are
+  small, but they decode to the same pixels the simulator wrote.
 
 ## Controls
 
 furble drives the whole interface with three logical inputs. They map to real
-buttons per board.
+controls per board.
 
 | Board family | Previous / Back | Select / Shutter | Next / Focus |
 | :--- | :--- | :--- | :--- |
 | M5StickC, StickC Plus | Power (PEK) button | BtnA (front) | BtnB (top) |
 | M5StickC Plus2, StickS3 | Side power button | BtnA (front) | BtnB (top) |
 | M5Stack Core, Core2, Tough | BtnA (left) | BtnB (middle) | BtnC (right) |
+| LilyGO T-Deck, T-Deck Plus | Keyboard Backspace, trackball left/up step | Keyboard Enter, trackball click | Trackball right/down step |
+| LilyGO T-Watch Ultra | Power key click (wraps), hold 0.8 s for Back | BOOT button | Not fitted; the previous key wraps to every row |
+| LilyGO T-Beam Supreme | BOOT button; hold for Back | Power key | Not fitted; the previous key wraps to every row |
+
+The LilyGO rows are two-control or trackball/keyboard hardware, not three-button
+M5 panels. The T-Beam Supreme image compiles the two-control input tier, so one
+direction wraps and there is no third key to move focus forward. The physical
+T-Deck/T-Beam/T-Watch have not been used as a benchmark; see
+[supported hardware](supported-hardware.md).
 
 Two-button navigation is the default and only navigation model:
 
@@ -79,7 +106,11 @@ The main menu is the home screen. Its entries in order are:
   present.
 - **Off**: power the device off.
 
-The header shows the connection state and the battery indicator.
+The header shows the connection state and the battery indicator. With no saved
+camera the Connect and Delete rows are disabled rather than dropping into an
+empty list, and the main menu scrolls on the smallest panels:
+
+![Main menu with no saved camera](img/states/main-no-saved-camera.png)
 
 ### Connect, Scan, Delete
 
@@ -99,6 +130,13 @@ entry:
   connects to it.
 - **Delete** lists saved cameras so you can remove one.
 
+A finite scan ends with a `Scan finished` notice and a `Rescan` button. Pairing
+a camera that is already saved is refused with an `Already saved` dialog rather
+than starting a second link:
+
+![Scan finished](img/states/scan-finished.png)
+![Already saved dialog](img/states/already-saved.png)
+
 The connecting overlay they lead to is shown next.
 
 ### IR
@@ -117,7 +155,13 @@ render. The Connected menu carries the same page as **IR**.
 
 When you connect, furble shows a progress overlay naming the camera with a
 Cancel button. Selecting Cancel aborts the attempt and returns to the menu. When
-the link comes up the device moves to the Connected page. On physical-button
+the link comes up the device moves to the Connected page. A failed initial
+connection puts up a readable error dialog whose OK button owns the focus, so
+the physical buttons can always dismiss it:
+
+![Connect failed dialog](img/states/connect-failed-notouch.png)
+
+On physical-button
 boards, the three on-screen button hints are hidden while this initial overlay
 is active and restored when Cancel returns to Main. A terminal connection
 failure follows the same return path after its error is dismissed.
@@ -255,6 +299,15 @@ The 80x160 M5StickC does not show these rows. That panel has no room left on the
 page, and the page carries no focusable control for the buttons to scroll it
 with, so the rows would render below the fold with no way to reach them. Raw
 NMEA carries the HDOP, degraded state, and receiver counters on that board.
+
+Without a valid position fix the numeric rows use explicit placeholders rather
+than TinyGPSPlus defaults: `no fix` for the age, `-- km/h`, `--°` for the
+coordinates, `-- m` for altitude and `--` for the date and time. `0 satellites`
+and the receiver detail rows still show what the receiver is doing, so a board
+with no GPS UART (the M5Stack Core) and a cold receiver both read as idle rather
+than as a year-2000 coordinate. The Core capture shows that state:
+
+![GPS Data with no fix on the 320x240 Core](img/core/pages/gps-data.png)
 
 ### Satellites
 
@@ -667,14 +720,27 @@ Storage:
 
 ## Panels and themes
 
-furble ships three themes (Default, Dark, Mono Furble) and runs on three panel
-classes. The simulator renders each at its native resolution. This gallery is a
-representative sample of the boards x themes matrix; the full per page capture for
-every cell lives under `docs/img/<board>/<theme>/`. The narrow Stick panels use
-the non-touch layout (physical L / OK / R button indicators are always on
-screen); the Core gallery models the physical-button M5Stack Core Basic. Core2
-touch behavior remains covered by supplemental simulator scenarios, not these
-hardware-labelled captures.
+furble ships three themes (Default, Dark, Mono Furble) and the simulator builds
+six panel models at their native geometry: M5StickS3 135x240, M5StickC 80x160,
+M5Stack Core 320x240, LilyGO T-Deck 320x240, LilyGO T-Watch Ultra 410x502 and
+LilyGO T-Beam Supreme 128x64. Every image is a simulator render in the
+physical-button layout (`FURBLE_SIM_NO_TOUCH=1`); Core2 touch behavior remains
+a supplemental scenario lane and is not presented as a hardware-labelled
+screenshot.
+
+The output under `docs/img/` is organized per board:
+
+| Path | Contents |
+| :--- | :--- |
+| `docs/img/<board>/pages/` | Complete default-theme page set for that panel: 55 pages on StickS3 and StickC, and 54 on Core, T-Deck, T-Watch Ultra and T-Beam Supreme, which omit Legend. |
+| `docs/img/<board>/<theme>/` | Representative 12-page gallery for `default`, `dark` and `mono` on every board. |
+| `docs/img/<board>/boot-splash.png` | Boot splash drawn before LVGL starts, one per board. |
+| `docs/img/*.png`, `dark-*.png` | Flat StickS3 primary detail set used by the sections above, plus the volume pass. |
+| `docs/img/scroll/<theme>/` | StickS3 scroll continuation frames for the long settings pages. |
+| `docs/img/textsize/<size>/` | StickS3 Default-theme Text size gallery (Small, Normal, Large). |
+| `docs/img/states/` | Error and empty-state captures from dedicated scenarios. |
+
+The representative galleries for the three original M5 panels follow.
 
 ### M5StickS3, M5StickC-Plus (135x240)
 
@@ -686,6 +752,10 @@ hardware-labelled captures.
 | ![](img/s3/default/settings.png) | ![](img/s3/dark/settings.png) | ![](img/s3/mono/settings.png) |
 | ![](img/s3/default/remote.png) | ![](img/s3/dark/remote.png) | ![](img/s3/mono/remote.png) |
 
+The 135x240 layout uses 24 px menu icons and wraps long names. The Default and
+Dark themes fill the focused row with dark blue and white text; Mono Furble
+uses a dark orange fill with white text and white icons.
+
 ### M5StickC (80x160)
 
 ![Boot splash](img/stickc/boot-splash.png)
@@ -696,6 +766,9 @@ hardware-labelled captures.
 | ![](img/stickc/default/settings.png) | ![](img/stickc/dark/settings.png) | ![](img/stickc/mono/settings.png) |
 | ![](img/stickc/default/remote.png) | ![](img/stickc/dark/remote.png) | ![](img/stickc/mono/remote.png) |
 
+The 80x160 layout drops menu icons, clamps the text size to Normal, and scrolls
+pages longer than the panel.
+
 ### M5Stack Core Basic (320x240)
 
 ![Boot splash](img/core/boot-splash.png)
@@ -705,6 +778,77 @@ hardware-labelled captures.
 | ![](img/core/default/main.png) | ![](img/core/dark/main.png) | ![](img/core/mono/main.png) |
 | ![](img/core/default/settings.png) | ![](img/core/dark/settings.png) | ![](img/core/mono/settings.png) |
 | ![](img/core/default/remote.png) | ![](img/core/dark/remote.png) | ![](img/core/mono/remote.png) |
+
+The 320x240 layout uses a four-column icon grid for the Home, Settings and
+Connected pages and 48 px icons. Grid rows are content-sized so every name is
+visible under its icon; Settings scrolls because four rows are taller than the
+viewport. The physical-button Core Basic has three indicators in a bottom
+navigation bar, and its row has no GPS UART, so GPS Data shows the no-fix state
+above.
+
+### LilyGO T-Deck (320x240)
+
+![Boot splash](img/tdeck/boot-splash.png)
+
+| Default | Dark | Mono Furble |
+| :--- | :--- | :--- |
+| ![](img/tdeck/default/main.png) | ![](img/tdeck/dark/main.png) | ![](img/tdeck/mono/main.png) |
+| ![](img/tdeck/default/settings.png) | ![](img/tdeck/dark/settings.png) | ![](img/tdeck/mono/settings.png) |
+| ![](img/tdeck/default/remote.png) | ![](img/tdeck/dark/remote.png) | ![](img/tdeck/mono/remote.png) |
+
+The T-Deck shares the 320x240 landscape grid with the Core. Its controls are
+the trackball roll/click and the keyboard Backspace/Enter keys; there is no
+touch panel. The simulator page set is under `docs/img/tdeck/pages/`. The board
+row has no PMIC or full battery gauge: it reads battery voltage only from the
+GPIO4 2:1 divider (the ratio comes from the vendor example and is bench
+UNVERIFIED), with no level, current or charge state, so Low battery and Auto off
+stay off. There is no software power-off, IR, IMU or RTC. The pure GT911 touch
+driver and its host test are groundwork for the T-Deck Plus panel only; the
+part is bench-gated and not wired into the image. Optional IR, Feedback and
+Storage pages in the captures use the simulator capability flags and are not
+claims about fitted T-Deck hardware. The T-Deck and T-Deck Plus have not been
+hardware-verified.
+
+### LilyGO T-Watch Ultra (410x502)
+
+![Boot splash](img/twatch-ultra/boot-splash.png)
+
+| Default | Dark | Mono Furble |
+| :--- | :--- | :--- |
+| ![](img/twatch-ultra/default/main.png) | ![](img/twatch-ultra/dark/main.png) | ![](img/twatch-ultra/mono/main.png) |
+| ![](img/twatch-ultra/default/settings.png) | ![](img/twatch-ultra/dark/settings.png) | ![](img/twatch-ultra/mono/settings.png) |
+| ![](img/twatch-ultra/default/remote.png) | ![](img/twatch-ultra/dark/remote.png) | ![](img/twatch-ultra/mono/remote.png) |
+
+The 410x502 portrait AMOLED uses the wide list layout rather than the 320x240
+grid. Its two keys are BOOT (select) and the power key (click moves focus and
+wraps; hold 0.8 s goes back). The CST9217 touch driver and its I2C port adapter
+exist as host-tested groundwork, but neither is wired into the image yet and
+the touch path is bench-gated, so no touch controls are claimed here. The
+complete default page set is under `docs/img/twatch-ultra/pages/`; the hardware
+is unverified and the simulator does not model the physical AMOLED
+brightness/contrast.
+
+### LilyGO T-Beam Supreme (128x64)
+
+![Boot splash](img/tbeam-supreme/boot-splash.png)
+
+| Default | Dark | Mono Furble |
+| :--- | :--- | :--- |
+| ![](img/tbeam-supreme/default/main.png) | ![](img/tbeam-supreme/dark/main.png) | ![](img/tbeam-supreme/mono/main.png) |
+| ![](img/tbeam-supreme/default/settings.png) | ![](img/tbeam-supreme/dark/settings.png) | ![](img/tbeam-supreme/mono/settings.png) |
+| ![](img/tbeam-supreme/default/remote.png) | ![](img/tbeam-supreme/dark/remote.png) | ![](img/tbeam-supreme/mono/remote.png) |
+
+The 128x64 panel uses a compact layout: 10 px icons and header glyphs, 10 px
+menu type (12 px at the Large text setting), a 13 px header and two to three
+visible rows with vertical scrolling for the rest. The complete page set is
+under `docs/img/tbeam-supreme/pages/`. The hardware is an untested bench port
+with a 128x64 1-bit SH1106 OLED; the simulator renders colour at the same
+geometry rather than modeling the 1-bit panel, so the screenshots do not prove
+readability or contrast on the physical OLED. The T-Beam has only BOOT (left)
+and the power key (select), with no third key. The simulator and firmware both
+pin M5GFX at the display-less StampS3 family, so the T-Beam layout has no Stick
+Legend submenu and its complete default page set is the 54-page set without
+`settings-legend`.
 
 ## Level and IMU diagnostics
 
@@ -741,11 +885,141 @@ page:
 
 Every other page in the map is pictured in this tour.
 
+## Screen coverage matrix
+
+The matrix lists every page in the simulator's page map and the panels where a
+complete default-theme capture exists. `yes` means the page was captured on
+that panel; `n/a` means the page is not built in that panel's layout. Every file
+stem resolves to `docs/img/<board>/pages/<stem>.png`, except `boot-splash`
+which is `docs/img/<board>/boot-splash.png` and `feedback-volume` which is the
+flat `docs/img/feedback-volume.png`.
+
+| Page (`ui.page`) | File stem(s) | S3 135x240 | StickC 80x160 | Core 320x240 | T-Deck 320x240 | T-Watch Ultra 410x502 | T-Beam 128x64 | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Boot splash | `boot-splash` | yes | yes | yes | yes | yes | yes | Drawn before LVGL at `docs/img/<board>/boot-splash.png`; one per board. |
+| Main / home | `main` | yes | yes | yes | yes | yes | yes | Core/T-Deck/T-Beam scroll at the normal text size; T-Beam shows 2-3 rows. |
+| Connect list | `connect-list` | yes | yes | yes | yes | yes | yes | Saved-camera list; Connect/Delete stay disabled when empty. |
+| Scan list | `scan-list` | yes | yes | yes | yes | yes | yes | Fake scan fixture; see also `docs/img/states/scan-finished.png`. |
+| Delete list | `delete-list` | yes | yes | yes | yes | yes | yes | Saved-camera list. |
+| Connecting overlay | `connecting` | yes | yes | yes | yes | yes | yes | Progress modal. |
+| Connected menu | `connected` | yes | yes | yes | yes | yes | yes | Live session page. |
+| Remote shutter | `remote` | yes | yes | yes | yes | yes | yes | Physical-button layout. |
+| IR page | `ir` | yes | yes | yes | yes | yes | yes | Capability-gated; simulator capture flag reports an IR LED. |
+| Cameras | `cameras` | yes | yes | yes | yes | yes | yes | Live session page. |
+| Bulb page | `bulb-menu` | yes | yes | yes | yes | yes | yes | Duration row, bulb hint and Start. |
+| Bulb duration | `bulb` | yes | yes | yes | yes | yes | yes | Duration spinner. |
+| Bulb run | `bulb-run` | yes | yes | yes | yes | yes | yes | Opened through Start in the scenario. |
+| Intervalometer run | `timer-run` | yes | yes | yes | yes | yes | yes | Run page opened through Interval/Start. |
+| Timer settings | `settings-timer` | yes | yes | yes | yes | yes | yes | Count, Delay, Shutter, Wait rows. |
+| Timer value pages | `timer-count`, `timer-delay`, `timer-shutter`, `timer-wait` | yes | yes | yes | yes | yes | yes | Count/Delay/Shutter/Wait spinners. |
+| GPS Data | `gps-data` | yes | yes | yes | yes | yes | yes | Core has no GPS UART: its capture shows the no-fix placeholders. |
+| GPS Satellites | `gps-satellites` | yes | yes | yes | yes | yes | yes | Fixed eight-satellite simulator fixture. |
+| Raw NMEA | `gps-nmea` | yes | yes | yes | yes | yes | yes | Scrolls on the smallest panels. |
+| Settings root | `settings` | yes | yes | yes | yes | yes | yes | Legend row appears only on StickS3 and StickC. |
+| Display | `settings-display`, `settings-display-bottom` | yes | yes | yes | yes | yes | yes | Top view and scrolled bottom view. |
+| Features | `settings-features` | yes | yes | yes | yes | yes | yes | Long scrolling list. |
+| Sensors | `settings-sensors` | yes | yes | yes | yes | yes | yes | IMU switch and Gestures entry. |
+| Gestures | `settings-gestures` | yes | yes | yes | yes | yes | yes | Wake gesture, double-tap shutter, warning. |
+| Infrared settings | `settings-infrared` | yes | yes | yes | yes | yes | yes | Capability-gated. |
+| GPS settings | `settings-gps` | yes | yes | yes | yes | yes | yes | Receiver rows appear when GPS is on. |
+| GPS receiver subpages | `gps-baud`, `gps-rate`, `gps-sentences`, `gps-constellation`, `gps-power`, `gps-assist`, `gps-hold`, `gps-platform` | yes | yes | yes | yes | yes | yes | One page per receiver option. |
+| Time | `settings-time` | yes | yes | yes | yes | yes | yes | Zone roller and clock rows. |
+| Theme | `settings-theme` | yes | yes | yes | yes | yes | yes | Roller plus Restart. |
+| Text size | `settings-text-size` | yes | yes | yes | yes | yes | yes | Options vary by board clamp. |
+| Bluetooth | `settings-bluetooth` | yes | yes | yes | yes | yes | yes | TX Power and radio settings. |
+| TX Power | `tx-power` | yes | yes | yes | yes | yes | yes | Adaptive switch and transmit-power slider. |
+| About | `settings-about` | yes | yes | yes | yes | yes | yes | Scrolls on all panels except the 410x502 T-Watch Ultra. |
+| Power | `settings-power` | yes | yes | yes | yes | yes | yes | Battery Saver, CPU speed, display/battery policy rows. |
+| Battery | `battery` | yes | yes | yes | yes | yes | yes | Rows depend on the battery capabilities. |
+| Feedback | `settings-feedback` | yes | yes | yes | yes | yes | yes | Capability-gated submenu. |
+| Feedback Events | `feedback-events` | yes | yes | yes | yes | yes | yes | Per-event switch mask. |
+| Feedback Volume | `feedback-volume` | flat only | n/a | n/a | n/a | n/a | n/a | Exists only while the output includes sound; captured at `docs/img/feedback-volume.png` by `docs-screenshots-volume.txt`. |
+| Diagnostics | `settings-diagnostics` | yes | yes | yes | yes | yes | yes | Menu of status pages. |
+| Device info | `diag-device-info` | yes | yes | yes | yes | yes | yes | Chip, cores, flash, heap, uptime, reset reason. |
+| Power state | `diag-power-state` | yes | yes | yes | yes | yes | yes | CPU, sleep, power-lock rows. |
+| BLE | `diag-ble` | yes | yes | yes | yes | yes | yes | Live BLE status. |
+| Storage | `settings-storage` | yes | yes | yes | yes | yes | yes | Capability-gated; simulator flags report a mounted card. |
+| Legend | `settings-legend` | yes | yes | n/a | n/a | n/a | n/a | Only the Stick legend layout carries it. |
+| Camera pairing modal | `camera-pairing` | yes | yes | yes | yes | yes | yes | Needs a camera pairing request seam. |
+| Companion pairing modal | `companion-pairing` | yes | yes | yes | yes | yes | yes | Injected pending pairing PIN. |
+| Level / IMU diagnostics | supplemental | pending-28 | n/a | n/a | n/a | n/a | n/a | `docs/img/pending-28/` preserves the existing Level and IMU captures; scenarios cover all panels. |
+
+The page-map names `power_off`, `remote_disconnect`, `remote_timer` and
+`remote_gps` are action entries, not screens of their own; see
+[Pages that are actions, not screens](#pages-that-are-actions-not-screens).
+
+### Error and empty states
+
+| State | Capture | How it is reached |
+| :--- | :--- | :--- |
+| No saved cameras | `img/states/main-no-saved-camera.png` | `sim/scripts/docs-states.txt` (`seed fauxny false`, `seed ble_peers fuji`): Connect and Delete stay disabled. |
+| Scan finished with no automatic connect | `img/states/scan-finished.png` | Same `docs-states.txt` walk: Scan page left open until the 60 s timeout; shows `Scan finished` and Rescan. |
+| Camera already saved | `img/states/already-saved.png` | `sim/scenarios/e2e/scan-already-saved.txt`: `seed ble_peers fuji`, `seed ble_saved true`, scan row 0; `Already saved` dialog. |
+| Connection failed | `img/states/connect-failed-notouch.png` | `sim/scenarios/e2e/connect-error-notouch-dismiss.txt`: `seed connect_fail true`, Connect; error dialog with OK focused for physical buttons. |
+| No fix / no receiver | `img/core/pages/gps-data.png` | Core page without a GPS UART, or any receiver before its first fix; placeholder rows and receiver state rows. |
+
+### Status surfaces without a device screen
+
+The device UI does not have dedicated screens for network, MQTT, WebUI or OTA
+status. The LVGL pages that are present are the status pages listed above
+(header connection/battery/GPS icons, GPS Data/Satellites/Raw NMEA, Battery,
+Device info, Power state and BLE). Wi-Fi/Ethernet configuration, the HTTPS
+WebUI, MQTT connection state and OTA update state are reached through the USB
+console commands or the WebUI itself; their reference is
+[WebUI and REST API](webui.md), [console commands](console-commands.md) and the
+[MQTT protocol](protocols/mqtt.md). No screenshot here claims a device screen
+for those services.
+
+## Capturing the screenshots
+
+All images are generated headlessly from the SDL simulator with synthetic
+fixtures (`fauxny`, `gps`, `saved_camera`, `imu` and optional capability flags);
+no Wi-Fi password, token or real camera data is present in any capture. The
+reproducible entry point is:
+
+```sh
+FURBLE_DEP_ROOT=<m5stick-s3 libdeps> FURBLE_LVGL_DIR=<lvgl-9.4.0> \
+  sh sim/scripts/docs-capture.sh
+```
+
+`sim/scripts/docs-capture.sh` builds each panel with `FURBLE_SIM_RIG=0`, captures
+the boot splash, the three-theme representative gallery, and the complete
+default-theme page set for all six boards, then runs the StickS3 flat default,
+dark, volume, scroll-strip and text-size passes. It also runs
+`sim/scripts/docs-states.txt` and the two certified error-dialog scenarios into
+`docs/img/states/`, so the single command reproduces every image referenced
+here. It finishes with `python3 tools/optimize_png.py docs/img` to recompress
+every PNG losslessly and syncs the existing `docs/wiki/img` mirror files from
+the same outputs.
+
+The board list is configurable for a quicker run:
+
+```sh
+FURBLE_SIM_BOARDS="s3 core" sh sim/scripts/docs-capture.sh
+```
+
+A single page set can be recaptured with the built simulator:
+
+```sh
+SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
+  FURBLE_SIM_NO_TOUCH=1 FURBLE_SIM_IR=1 FURBLE_SIM_FEEDBACK=1 FURBLE_SIM_SD=1 \
+  sim/build-docs/s3/furble-sim --script sim/scripts/docs-screenshots.txt \
+  --out /tmp/furble-capture
+```
+
+The directory can be any scratch path; the capture uses only synthetic fixtures.
+
+The four error/empty state captures come from `sim/scripts/docs-states.txt`,
+`sim/scenarios/e2e/connect-error-notouch-dismiss.txt` and
+`sim/scenarios/e2e/scan-already-saved.txt`; see `docs/img/states/` and the
+[UI screenshot audit](ui/UI_AUDIT.md).
+
 ## What the simulator models
 
-The screenshots come from the SDL simulator, which runs the real UI code over the
-modeled M5StickC, M5StickS3, and M5Stack Core panels. The simulator now models
-the pages that used to be described in words only:
+The screenshots come from the SDL simulator, which runs the real UI code over
+modeled M5StickC, M5StickS3, M5Stack Core, LilyGO T-Deck, LilyGO T-Watch Ultra
+and LilyGO T-Beam Supreme panels. The simulator now models the pages that used
+to be described in words only:
 
 - **Boot splash**: captured through a dedicated hook that snapshots the splash
   before the LVGL UI replaces it (`FURBLE_SIM_CAPTURE_SPLASH`).
@@ -756,25 +1030,29 @@ the pages that used to be described in words only:
   `FURBLE_SIM_FEEDBACK`, and `FURBLE_SIM_SD` capture flags) so the submenus
   render. These flags are sim only and never change the on-device hardware
   detection.
-
 - **Scroll strips for long pages**: pages taller than the panel are captured
   frame by frame with the sim scroll action, so the walkthrough pictures every
   row and not just the top (`sim/scripts/docs-scroll.txt`, output under
   `docs/img/scroll/<theme>/`).
 - **Connected-session pages and settings submenus**: the Cameras list, the
   Interval and Bulb run pages (opened through their real Start buttons), the IR
-  page and every GPS and Timer submenu are captured too, so each page in the
-  page map is either pictured above or explained in
+  page and every GPS and Timer submenu are captured too, so each page in the page
+  map is either pictured above or explained in
   [Pages that are actions, not screens](#pages-that-are-actions-not-screens).
+- **Every modeled panel**: `docs/img/<board>/pages/` holds the complete default
+  page set for each board, and `docs/img/<board>/<theme>/` holds the
+  representative theme gallery. The T-Watch Ultra, T-Deck and T-Beam Supreme
+  screenshots use the same production UI compiled for their panel tier; they do
+  not certify the physical panels, 1-bit SH1106 rendering, touch hardware or
+  radio timing. The T-Deck simulator models the voltage-only GPIO4 battery path
+  and the T-Beam uses the same display-less StampS3 M5GFX mapping as the
+  firmware; the CST9217 and GT911 touch drivers are host-tested groundwork and
+  are not wired into either board image.
 
 To regenerate the whole matrix, build the simulator (see `sim/CLAUDE.md`) and run
 `sim/scripts/docs-capture.sh`, which rebuilds the sim once per panel class and
 drives the capture scenarios for each theme with every optional feature enabled.
 The single-board default and dark sets come from `sim/scripts/docs-screenshots.txt`
 and `sim/scripts/docs-screenshots-dark.txt`, and the scroll strips from
-`sim/scripts/docs-scroll.txt`.
-
-The new pages are captured at the end of `docs-screenshots.txt`, after the pages
-that render a virtual clock value, so the earlier images stay byte-identical. The
-Feedback Volume page has its own pass, `sim/scripts/docs-screenshots-volume.txt`,
-because it only exists while the selected output includes sound.
+`sim/scripts/docs-scroll.txt`. The default page set for the panels without the
+Stick Legend submenu comes from `sim/scripts/docs-screenshots-nolegend.txt`.

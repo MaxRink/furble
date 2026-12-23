@@ -37,15 +37,15 @@ mixed-input session. A scenario seed of `no_touch true` or
 The SDL panel attaches a mouse-driven touch device by default, so an unseeded
 scripted run renders the touch layout on every modeled board. `FURBLE_SIM_NO_TOUCH=1`
 or a scenario's `no_touch true` selects the physical-button layout. None of the
-three modeled boards has a touch panel. The Sticks and the M5Stack Core Basic
-ship the non-touch layout, whose navbar is 26 px high and whose legend buttons
-are 24x24 px. On Stick boards Left and OK are bottom-edge indicators; the
-default Buttons placement keeps Right partway down the right edge and reserves
-its column in page rows. Bottom placement moves Right into the navbar. The
-reserve keeps page content clear,
-but Buttons placement intentionally draws the Right indicator over the content
-area. Only the Core2, which `sim/build.sh` does not model, ships the touch
-layout.
+six modeled boards has a touch panel. The Sticks, M5Stack Core Basic and the
+LilyGO panels ship the non-touch layout, whose navbar is 26 px high and whose
+legend buttons are 24x24 px. The T-Beam's compact 128x64 tier uses 10 px
+indicator buttons inside a 12 px navigation band. On Stick boards Left and OK
+are bottom-edge indicators; the default Buttons placement keeps Right partway
+down the right edge and reserves its column in page rows. Bottom placement
+moves Right into the navbar. The reserve keeps page content clear, but Buttons
+placement intentionally draws the Right indicator over the content area. Only
+the Core2, which `sim/build.sh` does not model, ships the touch layout.
 
 `bughunt/stick-notouch-layout-135.txt`, `bughunt/stick-notouch-layout-80.txt`
 and `bughunt/core-notouch-layout.txt` seed `no_touch` and are each certified for
@@ -248,8 +248,16 @@ SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
 defaulting to `sim/scenarios/e2e`. It exports `FURBLE_SIM_IR`,
 `FURBLE_SIM_FEEDBACK`, and `FURBLE_SIM_SD` as optional capabilities for that
 run. The capture helpers use `--out` to choose the capture directory.
-`sim/scripts/docs-capture.sh` rebuilds the three panel classes and regenerates
-the documentation screenshot gallery in each board's physical no-touch layout.
+`sim/scripts/docs-capture.sh` rebuilds all six modeled panels (override with
+`FURBLE_SIM_BOARDS`) and regenerates the documentation screenshots in each
+board's physical no-touch layout: the boot splash, the representative
+Default/Dark/Mono Furble gallery and the complete default-theme page set under
+`docs/img/<board>/pages/`, plus the flat StickS3 default/dark/volume, scroll,
+text-size and error/empty state sets. The state images under `docs/img/states/`
+come from `docs-states.txt` and the certified `connect-error-notouch-dismiss`
+and `scan-already-saved` scenarios. It finishes with a lossless
+`tools/optimize_png.py` pass over `docs/img` and refreshes existing
+`docs/wiki/img` mirrors from those files.
 Core2 touch remains a supplemental scenario lane rather than a Core Basic
 screenshot. The script uses `FURBLE_SIM_BOARDS` and `FURBLE_SIM_BUILD_ROOT` to
 limit the matrix or relocate its build trees.

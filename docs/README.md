@@ -38,7 +38,8 @@ Start at the top level [README](../README.md) for the product overview, or
 | :--- | :--- |
 | [Settings and controls](settings-and-controls.md) | Every setting and control, with defaults and constraints. |
 | [Console commands](console-commands.md) | Every serial console command, its subcommands and its output. |
-| [UI walkthrough](ui-walkthrough.md) | Every screen, with screenshots per panel size. |
+| [UI walkthrough](ui-walkthrough.md) | Every screen, with screenshots per panel size, error states and a coverage matrix. |
+| [UI screenshot audit](ui/UI_AUDIT.md) | Screenshot-driven layout, contrast and empty-state findings with resolved and open items. |
 | [WebUI and REST API](webui.md) | HTTPS server, memory budget, pressure handling, REST routes. |
 | [Companion app](companion.md) | The phone app, its source priority and platform notes. |
 | [Web installer](web-installer.md) | The browser flasher, its one-chip-family manifest, and the Pages gate. |

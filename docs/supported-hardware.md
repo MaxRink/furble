@@ -53,7 +53,8 @@ cleared at boot and before every power off, so a press before the boot is not
 a click. The panel is started only when its ALDO1 rail reads back on. The OLED runs
 through M5GFX's `Panel_SH110x` on bus 0 (SDA 17, SCL 18) with its address
 probed at 0x3C and then 0x3D, and is drawn at its real 128x64 geometry with
-24 px menu icons. BOOT is the left role and a press of the power key selects;
+the compact 10 px menu icons and 10 px metric font. BOOT is the left role and a
+press of the power key selects;
 there is no third key, so the focus moves one way and wraps. ALDO4 is the
 receiver's supply and the only rail furble switches; ALDO1 (OLED, BME280,
 magnetometer and their I2C pull-ups) is never cut. No enable pin is driven, because GPIO7 is the L76K's
