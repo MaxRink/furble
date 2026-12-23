@@ -1290,12 +1290,12 @@
       "profile": "tbeam-supreme",
       "chip": "esp32s3",
       "elf_symbols": {
-        "_data_start": "0x3fc9f800",
-        "_heap_start": "0x3fcaaf18",
-        "_iram_end": "0x4038f800",
+        "_data_start": "0x3fc9f700",
+        "_heap_start": "0x3fcaad88",
+        "_iram_end": "0x4038f700",
         "_iram_start": "0x40374000"
       },
-      "static_dram_bytes": 46872,
+      "static_dram_bytes": 46728,
       "dwarf_sizes": {
         "StaticTask_t": 336,
         "StaticQueue_t": 84,
@@ -1307,8 +1307,8 @@
         "esp_event_loop_instance_t": 24,
         "esp_event_post_instance_t": 16
       },
-      "heap_at_app_start": 282856,
-      "largest_span_at_app_start": 282856,
+      "heap_at_app_start": 283256,
+      "largest_span_at_app_start": 283256,
       "attributable_boot": [
         {
           "term": "idle0",
@@ -1423,14 +1423,14 @@
         }
       ],
       "attributable_bytes": 87456,
-      "derived_free_upper_bound": 195400,
+      "derived_free_upper_bound": 195800,
       "derived_free_without": {
-        "wifi": 212140,
-        "companion": 199704,
-        "wifi_and_companion": 216444
+        "wifi": 212540,
+        "companion": 200104,
+        "wifi_and_companion": 216844
       },
       "condition": "WiFi with an SSID and the companion enabled, as in the measured seeds",
-      "derived_largest_upper_bound": 195400,
+      "derived_largest_upper_bound": 195800,
       "status": "derived",
       "internal_reserved_for_caps_only": 32768
     }
