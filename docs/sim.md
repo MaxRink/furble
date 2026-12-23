@@ -19,8 +19,9 @@ together:
 | M5Stack Core, 320x240 | `FURBLE_M5COREX` | `board_M5Stack` |
 | LilyGO T-Deck, 320x240 | `FURBLE_LILYGO_TDECK` | `board_M5StampS3` |
 | LilyGO T-Watch Ultra, 410x502 | `FURBLE_LILYGO_TWATCH_ULTRA` | `board_M5StampS3` |
+| LilyGO T-Beam Supreme, 128x64 | `FURBLE_LILYGO_TBEAM_SUPREME` | `board_M5StampS3` |
 
-The two LilyGO panels are not M5GFX boards: the simulator builds the same
+The three LilyGO panels are not M5GFX boards: the simulator builds the same
 `lgfx::Panel_sdl` device the firmware's display seam builds, at the geometry the
 LilyGO facts row carries, and M5GFX is pinned at the display-less StampS3 so
 M5Unified opens no panel of its own. `src/FurbleDisplay.cpp` is the only place
@@ -764,11 +765,11 @@ gaps advance on the virtual clock.
 
 `hw_profile` selects a supported board identity from `stickc`, `stickc-plus`,
 `stickc-plus2`, `sticks3`, `core-4mb`, `core-16mb`, `core2`, `tough`, `cores3`,
-`headless-s3`, `waveshare-s3-eth`, `tdeck`, `twatch-ultra` or the Core USB-UART
-fallback. The two LilyGO profiles are the only ones whose `Board::profile()` row
-does not come from this hook: their image is built for one board, so
-`Board::compiledProfile()` answers from the build macro and the seeded profile
-only chooses the model row. The two Core
+`headless-s3`, `waveshare-s3-eth`, `tdeck`, `twatch-ultra`, `tbeam-supreme` or
+the Core USB-UART fallback. The three LilyGO profiles are the only ones whose
+`Board::profile()` row does not come from this hook: their image is built for
+one board, so `Board::compiledProfile()` answers from the build macro and the
+seeded profile only chooses the model row. The two Core
 names are the flash variants of one board: the committed `m5stack-core` image is
 built for 4 MB (`CONFIG_ESPTOOLPY_FLASHSIZE_4MB`), while current Basic units ship
 16 MB. The bare name `core` is refused so a scenario always states which

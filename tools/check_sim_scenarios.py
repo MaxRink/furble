@@ -23,11 +23,10 @@ SUITE_BOARDS = {"power-gate": {"m5stick-s3"},
 REQUIRED_SELECTIONS = {
   "power-gate": {"m5stick-s3"},
   "bughunt": {"m5stick-s3", "m5stick-c", "m5stack-core"},
-  # The T-Beam Supreme is a bench board, but the two scenarios that cover the
-  # runtime receiver choice are the only executable proof that the row's GPS
-  # pins and panel geometry reach the firmware, so it is required rather than
-  # optional.
-  "e2e": {"m5stick-s3", "m5stick-c", "m5stack-core", "lilygo-tbeam-supreme"},
+  # The three LilyGO images are built and their scenarios run by sim-e2e, so
+  # each lane must keep at least one certified end-to-end scenario.
+  "e2e": {"m5stick-s3", "m5stick-c", "m5stack-core", "lilygo-tbeam-supreme",
+          "lilygo-tdeck", "lilygo-twatch-ultra"},
   "invalid": {"m5stick-s3"},
 }
 EXACT_BOARDS = {
